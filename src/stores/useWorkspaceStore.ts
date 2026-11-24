@@ -17,6 +17,8 @@ const LS_LAYOUTS = 'SYCORE_WORKSPACE_LAYOUTS'
 const LS_CLASSIC = 'SYCORE_WORKSPACE_CLASSIC'
 const LS_SLOTS = 'SYCORE_WORKSPACE_SLOTS'
 const FOOTER_H = 40 // AppFooter h-10
+/** Open in every workspace when opened (the footer's Mixer button): never closed by a switch. */
+const GLOBAL_FLOATING = ['audio-mixer']
 
 type Layouts = Record<string, Record<string, TileRect>> // workspace → panel → px rect
 /** Classic as it was left: the panels open and the managed panels' places (a workspace moves them). */
@@ -104,7 +106,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     applyEffects()
     const l = layout(ws.id)
     if (!l) return
-    const floating = ws.floating ?? []
+    const floating = [...(ws.floating ?? []), ...GLOBAL_FLOATING]
     const inSlot = slotPanelOf(ws.id)
     const shown = inSlot ? [...l.panels, inSlot] : l.panels
     for (const id of [...uiStore.openPanelIds]) if (!shown.includes(id) && !floating.includes(id)) uiStore.closePanel(id)

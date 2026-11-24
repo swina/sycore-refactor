@@ -89,6 +89,7 @@ export interface PanelVisibility {
   isMicroFreakEditorOpen: boolean
   isSoundDevicesOpen: boolean
   isProjectsListOpen: boolean
+  isHomeOpen: boolean
 }
 
 /** A sound-folder-assign target descriptor */
@@ -197,6 +198,8 @@ export const useUiStore = defineStore('ui', () => {
   const isMicroFreakEditorOpen        = ref(false)
   const isSoundDevicesOpen            = ref(false)
   const isProjectsListOpen            = ref(false)
+  // Home (the workspaces, components/HomeWorkspaces.vue): at the first start (no workspace chosen yet), and the footer's Home
+  const isHomeOpen                    = ref(false)
   const isSessionTakesOpen            = ref(false)
   const isSessionBrowserOpen          = ref(false)
   const midiActionsActiveTab = ref('mapper')
@@ -751,7 +754,7 @@ export const useUiStore = defineStore('ui', () => {
     isMainMenuOpen, mainMenuSelectedIndex, isSideMenuOpen, isSessionOpen, isLooperOpen, isMidiMatrixOpen, isAboutOpen,
     isMidiPerformanceOpen, isProgramChangeBrowserOpen, isDeviceProgramChangePanelOpen, isMidiMonitorOpen, isSoundEngineOpen, isGuidesOpen, isChordProgOpen, isAudioMixerOpen, isSoundFolderBrowserOpen, soundFolderAssignTarget,
     isFreesoundBrowserOpen, isLoopMachineOpen, isDrumMachineOpen, isSamplerOpen, isLiveInputOpen, isMidiControllerDesignerOpen,
-    isMidiDevicesOpen, isInstrumentCockpitOpen, isAiAgentOpen, isFm1EmulatorOpen, isAudioDiagnosticsOpen, isVirtualDevicePanelOpen, isRigControllerOpen, isLiveMapOpen, isRigControlsOpen, isChordNowOpen, isSessionTakesOpen, isSessionBrowserOpen, isMicroFreakEditorOpen, isSoundDevicesOpen, isProjectsListOpen,
+    isMidiDevicesOpen, isInstrumentCockpitOpen, isAiAgentOpen, isFm1EmulatorOpen, isAudioDiagnosticsOpen, isVirtualDevicePanelOpen, isRigControllerOpen, isLiveMapOpen, isRigControlsOpen, isChordNowOpen, isSessionTakesOpen, isSessionBrowserOpen, isMicroFreakEditorOpen, isSoundDevicesOpen, isProjectsListOpen, isHomeOpen,
     isLivePerformancePadOpen, isLiveTimelineOpen, isHelpSlideshowOpen, isCaptureRecording,
     showUnifiedMidiManager, unifiedMidiManagerTab, isMidiWizardOpen, isMidiFlowOpen, midiFlowTab,
     midiActionsActiveTab, midiActionsSelectedDevice, enabledControllerDesignerPresetIds,

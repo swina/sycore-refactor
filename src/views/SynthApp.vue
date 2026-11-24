@@ -69,6 +69,7 @@ import { useExternalClockStore } from '@/stores/useExternalClockStore'
 import MicroFreakEditorPanel from '@/components/MicroFreakEditorPanel.vue'
 import SoundDevicesPanel from '@/components/SoundDevicesPanel.vue'
 import ProjectsListPanel from '@/components/ProjectsListPanel.vue'
+import HomeWorkspaces from '@/components/HomeWorkspaces.vue'
 import LiveMapPanel from '@/components/LiveMapPanel.vue'
 import RigControlsPanel from '@/components/RigControlsPanel.vue'
 import ChordNowPanel from '@/components/ChordNowPanel.vue'
@@ -387,6 +388,8 @@ onMounted(() => {
       <div :style="focusStyle('drumMachine')">
         <DrumMachine v-if="uiStore.isDrumMachineOpen" />
       </div>
+      <!-- Home: the workspaces (first start, the footer's Home) -->
+      <HomeWorkspaces />
       <template v-for="m in simpleTogglePanels" :key="m.openId">
         <div :style="focusStyle(m.focusKey)">
           <Transition v-if="m.transition" :name="m.transition">

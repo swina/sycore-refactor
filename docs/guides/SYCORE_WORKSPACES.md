@@ -6,6 +6,8 @@
 
 ## Switching
 
+**Home** (footer, left) shows the workspaces on the studio picture: the tablet is Arrange, the top rack Sound Design, the audio interface MIDI Flow, the Launchpad Performance, the synth Studio — click one (or its box below). It opens by itself the first time. **Alt+0…5** switch from anywhere: 0 Classic, 1 Studio, 2 Arrange, 3 Performance, 4 Sound Design, 5 MIDI Flow. **MIX** (footer) opens / closes the Audio Mixer in any workspace (right-click: MIDI Learn).
+
 The **workspace switch** is in the footer: **Classic | Studio | Arrange | Performance | Sound Design | MIDI Flow**. The workspace of the last session comes back at start.
 
 | Workspace | What it does |
