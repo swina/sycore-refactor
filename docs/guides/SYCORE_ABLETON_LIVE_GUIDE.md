@@ -171,15 +171,15 @@ The **Transport / Clock** box (Rig layout, Rig Controls):
 
 With a MIDI clock master (EXT over a MIDI port) the tempo is the master's: the display says so. All of them can be MIDI-learned (right-click): *Rig Tap tempo*, *Rig Tempo −*, *Rig Tempo +*, *Rig Tempo round*, *Rig Tempo (knob)* — the knob is **relative** (0.5 BPM per step it moves), so a knob picked up anywhere never jumps the tempo.
 
-### The Performance workspace
+### The Studio workspace
 
-The footer's workspace switch (**Classic | Performance**) lays out a stage screen: the panels side by side, no overlap, the others closed, lighter visual effects; what plays keeps playing.
+The footer's workspace switch (**MIDI Flow · Studio · Arranger · Performance · Sound Design · Desktop**, Alt+1…6) lays out each screen: the panels side by side, no overlap, the others closed, lighter visual effects; what plays keeps playing. **Studio** is where the parts are composed and tried (all the workspaces: [Workspaces](./SYCORE_WORKSPACES.md)):
 
 - **Left**: Drum Machine, Chord Prog and Sequencer as **play views** (what plays, the settings folded away; **EDIT** in the header opens the full panel **full screen**, **Play view** puts it back where and as big as it was). The slots A–H show the **current** one outlined while stopped (after a restart too; none when it's empty). With **Chain** on, the slots narrow and the chain follows them on the same row. **Seq Chain** (Rig) turns on the chain of every Sequencer lane that has one (the lane cards show **CHN**). **Now / Next** — the chord sounding and the next one with their lengths (`1/1` = a bar) and a bar filling over the chord — is in the middle column (Rig Controls), right above **Play**.
 - **Middle**: **Rig Controls** — the Rig Controller's Transport / Clock, Performance (Fill with its *Now / Bar* switch, Repeat, Seq Free, key, knobs, Generate mode), Safety, and a big **Play** (the Controller template is in the Rig's EDIT layout).
-- **Right**: the Rig Controller (its Launchpad layout, labels on) and, with Live set up in MIDI Flow ("Live (M4L)"), **Map · Live Instruments** under it.
+- **Right**: the Rig Controller (its Launchpad layout, labels on) and, with Live set up in MIDI Flow ("Live (M4L)"), **Map · Live Instruments** under it while SY.CORE Link is connected (not connected: the **Virtual Device** in its place).
 - The headers: name, **EDIT**, window buttons; the Drum Machine's and the Sequencer's carry their **style** menu (what GEN writes). The Chord Prog's pads show each chord with its length.
-- Every panel resizes from any edge or corner, by mouse or touch, and can be made smaller than in Classic; a panel moved or resized stays there in Performance (**↺** puts them back on their tiles).
+- Every panel resizes from any edge or corner, by mouse or touch, and can be made smaller than on the Desktop; a panel moved or resized stays there in Studio (**↺** puts them back on their tiles).
 - **Map · Live Instruments**: **TILES** (drag a slot up / down), **SLIDERS** (two rows of eight vertical faders: a finger on a fader sets the value there — for touch screens) or **KNOBS** (Live-style encoders, dragged up / down), switched in the panel's header with the track, FOLLOW and Pickup; a value moved on the screen goes straight to Live (no pickup).
 
 ---
