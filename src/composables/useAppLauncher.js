@@ -56,7 +56,11 @@ export function useAppLauncher() {
     persist()
   }
 
+  // the Admin Panel: the admin's only (in APPS › System), whatever the toolbar config says (its old
+  // entry point, the side bar, is gone)
+  const ADMIN_ONLY = ['admin']
   function isEligible(m, includeUtilities) {
+    if (ADMIN_ONLY.includes(m.id)) return includeUtilities && !!authStore.isAdmin
     if (!includeUtilities && m.showOnLauncher === false) return false
     return configStore.isModuleEnabled(m.id)
   }

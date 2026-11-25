@@ -30,7 +30,7 @@ const appVersion     = ref('v. 0.0.1')
 const appEngine      = ref('AGAS - 01')
 const appOsTarget    = ref('ROLAND S-1 - v1.02')
 const appName        = ref('SY.CORE')
-const appSubtitle    = ref('for ROLAND S-1 Tweak Synth')
+const appSubtitle    = ref('Chords, patterns and grooves generated while you play')
 const toolbarIconSize = ref(6)
 
 const controllers  = ref([])

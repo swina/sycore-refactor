@@ -66,7 +66,7 @@ export const useConfigStore = defineStore('config', () => {
   const appVersion: Ref<string> = ref('')
   const appEngine: Ref<string> = ref('')
   const appName: Ref<string> = ref('SY.CORE')
-  const appSubtitle: Ref<string> = ref('for ROLAND S-1 Tweak Synth')
+  const appSubtitle: Ref<string> = ref('Chords, patterns and grooves generated while you play')
   const osTarget: Ref<string> = ref('')
   const toolbarConfig: Ref<ToolbarButton[]> = ref([])
   const toolbarIconSize: Ref<number> = ref(6)
@@ -153,7 +153,8 @@ export const useConfigStore = defineStore('config', () => {
         appVersion.value = appData.appVersion || ''
         appEngine.value = appData.appEngine || ''
         appName.value = appData.appName || 'SY.CORE'
-        appSubtitle.value = appData.appSubtitle || 'for ROLAND S-1 Tweak Synth'
+        // the old S-1 subtitle saved in the settings (SY.CORE is no longer an S-1 tool): the current one
+        appSubtitle.value = !appData.appSubtitle || appData.appSubtitle === 'for ROLAND S-1 Tweak Synth' ? 'Chords, patterns and grooves generated while you play' : appData.appSubtitle
         osTarget.value = appData.osTarget || ''
         if (Array.isArray(appData.toolbar)) {
           toolbarConfig.value = appData.toolbar
@@ -342,6 +343,7 @@ export const useConfigStore = defineStore('config', () => {
     // within its own panel permanently locks it (and every other module)
     // out, since openPanel()/togglePanel() gate on this function.
     if (id === 'module-manager') return true
+    if (id === 'admin') return true // the settings' own panel (the admin's only: useAppLauncher)
     const entry = toolbarConfig.value.find(b => b.id === id)
     return entry?.enabled ?? true
   }

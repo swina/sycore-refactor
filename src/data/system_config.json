@@ -7,7 +7,7 @@
       "appOsTarget": "ROLAND S-1-v1.02",
       "toolbarIconSize": 6,
       "appName": "SY.CORE",
-      "appSubtitle": "for ROLAND S-1 Tweak Synth",
+      "appSubtitle": "Chords, patterns and grooves generated while you play",
       "toolbar": [
         {
           "id": "types",

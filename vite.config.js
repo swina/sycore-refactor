@@ -92,10 +92,10 @@ export default defineConfig(({ mode }) => {
           ],
         },
         manifest: {
-          name: 'SY.CORE | Roland S-1 Tweak Synth',
+          name: 'SY.CORE',
           short_name: 'SY.CORE',
           description:
-            'SY.CORE - The ultimate performance and sound design toolset for the Roland S-1 Tweak Synth.',
+            'SY.CORE — chords, patterns and grooves generated while you play, in time with your hardware rig and Ableton Live.',
           theme_color: '#1a1a2e',
           background_color: '#0f0f1a',
           display: 'standalone',

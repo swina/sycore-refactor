@@ -18,7 +18,7 @@ export async function seedConfigIfNeeded(): Promise<void> {
     appVersion: config.appVersion,
     appEngine: config.appEngine,
     appName: appSettingsConfig.appName || 'SY.CORE',
-    appSubtitle: appSettingsConfig.appSubtitle || 'for ROLAND S-1 Tweak Synth',
+    appSubtitle: appSettingsConfig.appSubtitle || 'Chords, patterns and grooves generated while you play',
     osTarget: appSettingsConfig.osTarget || '',
     toolbar: appSettingsConfig.toolbar || [],
     toolbarIconSize: appSettingsConfig.toolbarIconSize || 6,
