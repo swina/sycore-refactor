@@ -2544,7 +2544,6 @@ function createRigEngine() {
       const lane = i + lanePageOffset.value
       const p = laneParams[lane]
       return {
-    view,
         title: `Lane ${lane + 1}`,
         knobs: [
           { label: 'CC A', get: () => p.k1, set: v => { p.k1 = v } },
@@ -2811,6 +2810,7 @@ function createRigEngine() {
   return {
     uiStore,
     s,
+    view,
     focusApp,
     flowConfig,
     FLOW_CONFIGS,
