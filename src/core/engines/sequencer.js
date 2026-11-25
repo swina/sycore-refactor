@@ -39,6 +39,7 @@ import { externalGrid } from '@/core/midi/external-grid'
 import { intGrid } from '@/core/midi/int-grid'
 import { stopGate } from '@/core/midi/stop-gate'
 import { densityKeeps, densityFor } from '@/lib/rig-density'
+import { swingFraction, swingDelay, gateFactor } from '@/lib/rig-feel'
 import { audioTimeToPerfMs, perfMsToAudioTime } from '@/lib/audio-clock'
 import { userKey } from '@/lib/userKey'
 import { rigReports, rigLaneRows } from '@/lib/rig-live'
@@ -1930,8 +1931,15 @@ function createSequencerEngine(lane = 'main') {
             const stepDurationMs = 60000 / (state.bpm * 4) * (tempoMultiplier.value.beatsPerStep * 4)
             let noteDurationMs = stepDurationMs * (step.gate / 100)
             if (step.tieSteps > 0) noteDurationMs += stepDurationMs * Math.min(step.tieSteps, state.steps.length - 1)
+            // the Rig's row (LIVE): Gate shortens the notes; Swing delays the off-beat 16ths (steps of a 16th)
+            const rigDriven = isMain || rigLaneRows[lane]
+            if (rigDriven) noteDurationMs *= gateFactor(cfg.rigRow)
             noteDurationMs = Math.max(noteDurationMs, 10)
+            const swingMs = rigDriven && !chase && tempoMultiplier.value.beatsPerStep === 0.25
+              ? Math.max(0, swingDelay(stepIdx, stepDurationMs, swingFraction(cfg.rigRow)) - (isMain && !systemClock.value ? stepDurationMs * swingAmount.value / 200 : 0))
+              : 0
             if (chase) { tMs = chase.onMs; noteDurationMs = chase.durMs }
+            else if (tMs != null && swingMs > 0) tMs += swingMs
 
             // Accent boosts velocity the same way the style generator's own
             // accentGrid already does (see generateSequence() below).
@@ -1965,16 +1973,23 @@ function createSequencerEngine(lane = 'main') {
                 }, undefined, 'SEQ note-off')
                 return
               }
-              midiStore.sendNoteOn(clampedNote, velocity, state.channel, SRC, null, undefined, chOpts())
-            
               const noteKey = `${clampedNote}-${state.channel}`
-              activeMidiNotes.value.add(noteKey)
+              const ch = state.channel
+              const noteOn = () => {
+                midiStore.sendNoteOn(clampedNote, velocity, ch, SRC, null, undefined, chOpts())
+                activeMidiNotes.value.add(noteKey)
+              }
+              // the Rig's Swing on the transport's clock: the note-on later by its delay
+              if (swingMs > 0) {
+                const onId = window.setTimeout(() => { activeTimeouts.value = activeTimeouts.value.filter(id => id !== onId); noteOn() }, swingMs)
+                activeTimeouts.value.push(onId)
+              } else noteOn()
 
               const timeoutId = window.setTimeout(() => {
-                midiStore.sendNoteOff(clampedNote, 0, state.channel, SRC, null, undefined, chOpts())
+                midiStore.sendNoteOff(clampedNote, 0, ch, SRC, null, undefined, chOpts())
                 activeMidiNotes.value.delete(noteKey)
                 activeTimeouts.value = activeTimeouts.value.filter(id => id !== timeoutId)
-              }, noteDurationMs)
+              }, swingMs + noteDurationMs)
               activeTimeouts.value.push(timeoutId)
             })
           }

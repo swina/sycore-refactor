@@ -158,6 +158,12 @@ function onPlayerSync(e) {
   if (d.playingTrackKey    !== undefined) btPlayingTrackKey.value   = d.playingTrackKey
 }
 
+/** Footer Play: the playlist from its first track, the player floating. */
+function playPlaylist() {
+  if (!btPlaylist.value.length) return
+  playerShown.value = true
+  window.dispatchEvent(new CustomEvent('playlist-play', { detail: { idx: 0, source: 'footer' } }))
+}
 function btPlayStop()     { window.dispatchEvent(new CustomEvent('playlist-play-stop')) }
 function btPrev()         { window.dispatchEvent(new CustomEvent('playlist-prev')) }
 function btNext()         { window.dispatchEvent(new CustomEvent('playlist-next')) }
@@ -266,9 +272,15 @@ onUnmounted(() => {
           <span v-if="btIsPlaylistMode" class="text-[9px] font-black font-mono bg-synth-neon/20 px-1.5 rounded">{{ btPlaylistIdx + 1 }}/{{ btPlaylist.length }}</span>
         </button>
 
+        <!-- Playlist: shows / hides the floating player; Play: the playlist from its first track (only with a playlist) -->
         <button @click="playerShown = !playerShown"
-          :class="['text-[10px] font-black tracking-[0.2em] px-1 transition-colors', btIsPlaying ? 'text-synth-neon' : playerShown ? 'text-white' : 'text-neutral-500 hover:text-white']"
-          :title="btIsPlaying ? 'Track playing — the player floats (drag it anywhere)' : (playerShown ? 'Hide the track player' : 'Show the track player')">Track Player</button>
+          :class="['text-[10px] font-black tracking-[0.2em] uppercase px-1 transition-colors', btIsPlaying ? 'text-synth-neon' : playerShown ? 'text-white' : 'text-neutral-500 hover:text-white']"
+          :title="btIsPlaying ? 'Track playing — the player floats (drag it anywhere)' : (playerShown ? 'Hide the track player' : 'Show the track player')">Playlist</button>
+        <button v-if="btPlaylist.length && !btIsPlaying" @click="playPlaylist"
+          class="w-6 h-6 flex items-center justify-center rounded-full bg-synth-neon/10 text-synth-neon hover:bg-synth-neon hover:text-black transition-all active:scale-90"
+          :title="`Play the playlist from its first track (${btPlaylist[0]?.label ?? 'track 1'})`">
+          <Play class="w-3 h-3 fill-current ml-px" />
+        </button>
       </div>
 
       <!-- The track player: floating while it plays (or shown from TRACK PLAYER), draggable anywhere (its place kept) -->

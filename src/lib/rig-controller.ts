@@ -172,7 +172,7 @@ export function createRigState(): RigState {
       solo: false,
       density: 64,
       swing: 0,
-      gate: 80,
+      gate: 127, // the Rig's Gate (rig-feel.ts): 127 = as written
       intensity: 127, // 127 = notes as the app plays them (LIVE: velocity scale)
     })),
     section: null,

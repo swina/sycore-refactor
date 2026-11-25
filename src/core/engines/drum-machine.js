@@ -25,6 +25,7 @@ import { externalGrid } from '@/core/midi/external-grid'
 import { intGrid } from '@/core/midi/int-grid'
 import { stopGate } from '@/core/midi/stop-gate'
 import { densityKeeps, densityFor } from '@/lib/rig-density'
+import { swingFraction, gateFactor } from '@/lib/rig-feel'
 import { drumPerform, applyDynamics, humanizeOffsets } from '@/lib/drum-perform'
 import { useTransportManager } from '@/composables/useTransportManager'
 import { useDrumMachineStore, drumStyleOf } from '@/stores/useDrumMachineStore'
@@ -505,10 +506,11 @@ function createDrumMachineEngine() {
     }
 
     const stepTimeSec = 60 / (state.bpm * 4)
-    const swingOffset = (globalStep % 2 === 1)
-      ? stepTimeSec * (state.swing / 200)
-      : 0
-    const fireTime = time + swingOffset
+    // the Drum Machine's own swing, or the Rig's Drum Swing (LIVE) when larger; the bassline: its row's
+    const swingOf = rigId => (globalStep % 2 === 1) ? stepTimeSec * Math.max(state.swing / 200, swingFraction(rigId)) : 0
+    const fireTime = time + swingOf('drum')
+    const bassFireTime = time + swingOf('bass')
+    const drumGate = gateFactor('drum'), bassGate = gateFactor('bass') // the Rig's Gate (LIVE): shorter notes
 
     const soloActive = state.tracks.some(t => t.solo)
 
@@ -542,7 +544,7 @@ function createDrumMachineEngine() {
       if (rigParts.drumMuted) return
 
       // Gate duration: tie=0 → 1 step, tie=N → N steps
-      const stepDur = step.tie > 0 ? step.tie * stepTimeSec : stepTimeSec
+      const stepDur = (step.tie > 0 ? step.tie * stepTimeSec : stepTimeSec) * drumGate
 
       const divisions = state.repeaterActive
         ? state.repeaterDivision
@@ -607,9 +609,9 @@ function createDrumMachineEngine() {
         const trackStep = stepCounter % (voice.length || 16)
         const step = voice.steps[trackStep]
         if (!step.active) return
-        const bassDur = step.tie > 0 ? step.tie * stepTimeSec : stepTimeSec
+        const bassDur = (step.tie > 0 ? step.tie * stepTimeSec : stepTimeSec) * bassGate
         if (midiOutOnly.value) {
-          _sendMidiNote(step.note ?? 36, step.velocity * rigParts.bassVelocity, step.accent ?? false, fireTime, bassDur, drumStore.basslineMidiChannel)
+          _sendMidiNote(step.note ?? 36, step.velocity * rigParts.bassVelocity, step.accent ?? false, bassFireTime, bassDur, drumStore.basslineMidiChannel)
           return
         }
         if (_silentStep) return
@@ -618,7 +620,7 @@ function createDrumMachineEngine() {
         drumEngine.triggerPadWithNote(padIdx, step.note ?? 36, {
           velocity: step.velocity,
           accent: step.accent ?? false,
-          time: fireTime,
+          time: bassFireTime,
           duration: bassDur,
           filterFreq: voice.filterFreq ?? 20000,
         })

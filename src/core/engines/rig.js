@@ -27,6 +27,7 @@ import { FADE_KEYS, defaultFades, parseFades, planFadeIn, planFadeOut, rampAt, f
 import { useAudioMixerStore } from '@/stores/useAudioMixerStore'
 import { audioTimeToPerfMs } from '@/lib/audio-clock'
 import { rigDensity, DENSITY_APPS } from '@/lib/rig-density'
+import { rigSwing, rigGate, FEEL_APPS } from '@/lib/rig-feel'
 import { RIG_ACTION_APPS, rigLedState, parseRigAction, ledPaletteFor } from '@/lib/rig-actions'
 import { exportRigTemplate, parseRigTemplate, applyRigTemplate, clearRigMappings, rigMappedDevices, templateMatches, sysexBytes, templateFileName } from '@/lib/rig-template'
 import { useMappingStore } from '@/stores/useMappingStore'
@@ -217,6 +218,8 @@ function createRigEngine() {
       }
       else if (a.id === 'bass') applySnapshot(a, bassSnapshot(drumStore.basslineSequences, drumStore.basslineEnabled, drumStore.basslineSequence ?? drumStore.activeSequence, drumStore.isPlaying && drumStore.bassOn, rigReports.queued.bass ?? rigArmed.bass))
       else if (a.id === 'arp') { applySnapshot(a, arpSnapshot(arpStore.arpEnabled, arpStore.arpMode)); mirrorArp(a) }
+      // Swing / Gate (rig-feel.ts): the row's knobs on the real apps
+      if (FEEL_APPS.includes(a.id)) { rigSwing[a.id] = a.swing; rigGate[a.id] = a.gate }
       // Density: the panel's value and a MIDI-learned encoder both drive rigDensity (the one that moved wins).
       if (densityRow(a.id)) {
         if (a.density !== lastDensity[a.id]) rigDensity[a.id] = a.density
@@ -258,6 +261,12 @@ function createRigEngine() {
     return v
   }
   function knobTitle(key) {
+    const id = focused.value?.id
+    if (key === 'swing') return id === 'chord' ? 'Swing: not on the Chord Prog (its steps are chords). Right-click: MIDI Learn'
+      : arpeggiatorRow(id) && live.value ? 'Swing: not on the Arpeggiator (only on the Seq Arp lane). Right-click: MIDI Learn'
+      : 'Swing (LIVE): 0 = as written, higher delays the off-beat 16ths (up to half a 16th; the app\'s own swing if larger). Right-click: MIDI Learn'
+    if (key === 'gate') return arpeggiatorRow(id) && live.value ? 'Gate: not on the Arpeggiator (only on the Seq Arp lane). Right-click: MIDI Learn'
+      : 'Gate (LIVE): 127 = notes as long as written, lower shortens them (down to 10%). Right-click: MIDI Learn'
     if (key !== 'density' && key !== 'intensity') return ''
     if (arpKnobs()) return `${key === 'density' ? "The Arpeggiator's octave range (−3…+3)" : "The Arpeggiator's rate"}. Right-click: MIDI Learn`
     if (key === 'density' && live.value && densityRow(focused.value.id)) return 'Density on the real app: 127 = as written, lower thins the weakest steps out. Right-click: MIDI Learn'

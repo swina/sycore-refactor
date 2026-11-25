@@ -13,6 +13,7 @@
  * transpose, the progression data has its own loader, the transport ticks are read by a getter.
  */
 import { chordBassNote } from '@/lib/chord-custom'
+import { gateFactor } from '@/lib/rig-feel'
 import { journaled } from '@/lib/session-takes'
 import { ref, computed, watch, effectScope, onScopeDispose } from 'vue'
 import { getTransport, start as toneStart } from 'tone'
@@ -702,7 +703,7 @@ function createChordProgEngine() {
           if (!holdSkip && step?.active && step.velocity > 0 && step.notes?.length > 0 && effectiveMode !== 'arp') {
             const tickMs = 60000 / (state.bpm * 96)
             const stepMs = tickMs * ticksNeeded
-            const noteDurationMs = holdNew ? HOLD_MS : Math.max(10, stepMs * ((step.gate ?? 80) / 100))
+            const noteDurationMs = holdNew ? HOLD_MS : Math.max(10, stepMs * ((step.gate ?? 80) / 100) * gateFactor('chord'))
             const held = holdNew ? _hold : null
             const channel = state.channel
 
@@ -785,7 +786,7 @@ function createChordProgEngine() {
             if (_stopPending) return
             const tickMs = 60000 / (state.bpm * 96)
             const arpMs = tickMs * arpTicks
-            const noteDurationMs = Math.max(10, arpMs * ((step.gate ?? 80) / 100))
+            const noteDurationMs = Math.max(10, arpMs * ((step.gate ?? 80) / 100) * gateFactor('chord'))
             const channel = state.channel
 
             if (!state.arpPatternStates.has(state.stepPointer)) {
