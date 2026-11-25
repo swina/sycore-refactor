@@ -24,7 +24,13 @@ Every Generate is kept as a session take, so nothing it replaces is lost.
 
 ## Performance
 
-- **Workspaces** — *Classic* (free panels) or *Performance*: a play view per app (banks, the pattern on one row, Now / Next), with EDIT one click away. See [Workspaces](./docs/guides/SYCORE_WORKSPACES.md).
+- **Workspaces** — one screen per way of working, picked from **Home** (the studio picture) or **Alt+1…6**; switching never stops the music. See [Workspaces](./docs/guides/SYCORE_WORKSPACES.md).
+  - **Studio** — compose and try parts: the players (play views, EDIT one click away), Rig Controls and the Rig; Play loops the slots picked.
+  - **Arranger** — build the song: the Session Browser full screen (sections, lanes, clips, Tracks / Capture / Samples).
+  - **Performance** — the song on stage: the song, Rig Controls, the Rig and the Virtual Device; the Audio Mixer floating.
+  - **Sound Design** — the sound of each device cabled in MIDI Flow: its editor (S-1, MicroFreak, Virtual Device) and Multi Sound.
+  - **MIDI Flow** — the setup: MIDI Flow and the Projects.
+  - **Desktop** — empty: any app from the launcher, placed freely.
 - **Rig Controller** — one panel, rows Drum · Chord · Seq · Bass · Arp: Trigger sync, arming, Mute / Solo, Intensity, Density, Fill, GEN and Mutate during playback, sections, Seq Free, Latch. Mapped to a Launchpad Mini MK1 and an AKAI MIDImix, or any controller through MIDI Learn and templates.
 - **Live Timeline**, **Live Set** pads, **Samples Machine** (24 synced loop pads), **Deck** with Solo Performance Sets (Program Change recall A–H).
 

@@ -10,6 +10,10 @@ import { readStoredTheme, applyTheme } from '@/lib/theme'
 import { IS_DEMO, seedDemoRouting } from '@/lib/demo'
 import { useMidiStore } from './stores/useMidiStore'
 import { MidiSource } from '@/types/midi'
+import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
+import { userKey } from '@/lib/userKey'
+import { startupLoading } from '@/lib/startup'
+import { watch } from 'vue'
 import './assets/main.css'
 
 // Applied synchronously, before any Vue/Pinia work, so the correct theme is
@@ -17,9 +21,7 @@ import './assets/main.css'
 applyTheme(readStoredTheme())
 import App from './App.vue'
 import SynthApp from './views/SynthApp.vue'
-import HomeView from './views/HomeView.vue'
 import { reportQuota } from '@/lib/big-storage'
-import MainPageOptimized from './views/MainPageOptimized.vue'
 
 // A localStorage save that doesn't fit (the ~5 MB per site full): said on screen once
 // (StorageQuotaBanner.vue) instead of each app's save failing silently; the error goes on as before.
@@ -39,9 +41,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', redirect: '/workspace' },
-    { path: '/new', component: MainPageOptimized },
     { path: '/workspace', component: SynthApp },
-    { path: '/home', component: HomeView },
   ]
 })
 
@@ -78,6 +78,25 @@ function openStartupPanels() {
   }
 }
 
+// Start: Home in the background while the setup loads (MIDI Flow opens to apply the routing, the Deck,
+// the Chord Prog); once MIDI Flow has loaded it, the last workspace comes in under Home (its panels, the
+// others closed). Home stays: its Continue (or Start, at the first start) closes it.
+uiStore.isHomeOpen = true
+let workspaceEntered = false
+function enterLastWorkspace() {
+  if (workspaceEntered) return
+  workspaceEntered = true
+  window.removeEventListener('midi-flow-ready', enterLastWorkspace)
+  // once signed in (the workspace is the user's): the last workspace comes in under Home, Continue / Start shown
+  const whenSignedIn = () => {
+    useWorkspaceStore(pinia).enter()
+    startupLoading.value = false
+  }
+  if (authStore.user) whenSignedIn()
+  else { const stop = watch(() => authStore.user, u => { if (u) { stop(); whenSignedIn() } }) }
+}
+window.addEventListener('midi-flow-ready', enterLastWorkspace)
+
 // Initialize critical stores asynchronously
 console.log('[Main] Starting store initialization...')
 configStore.init().then(() => {
@@ -85,10 +104,12 @@ configStore.init().then(() => {
   authStore.init()
   uiStore.isAppInitializing = false
   openStartupPanels()
+  setTimeout(enterLastWorkspace, 4000) // MIDI Flow never ready (module off, an error): the workspace anyway
 }).catch(err => {
   console.error('[Main] Initialization failed', err)
   uiStore.isAppInitializing = false
   openStartupPanels()
+  setTimeout(enterLastWorkspace, 4000)
 })
 
 console.log('[Main] Mounting app...')

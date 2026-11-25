@@ -7,7 +7,7 @@ import {
 } from 'lucide-vue-next'
 import type { ModuleManifest, ModuleCategory } from './types'
 
-/** Section title + icon per category — shared by MainPageOptimized.vue's launcher and ModuleManagerPanel.vue. */
+/** Section title + icon per category — shared by the app launcher (ui/AppLauncher.vue) and ModuleManagerPanel.vue. */
 export const CATEGORY_META: Record<ModuleCategory, { title: string; icon: unknown }> = {
   'midi-config': { title: 'MIDI Configuration', icon: Cpu },
   'sound-design': { title: 'Sound Design', icon: Zap },

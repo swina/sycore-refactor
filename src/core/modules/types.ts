@@ -1,6 +1,6 @@
 import type { Component } from 'vue'
 
-/** Section groupings — used by both MainPageOptimized.vue's launcher and ModuleManagerPanel.vue */
+/** Section groupings — used by both the app launcher (ui/AppLauncher.vue) and ModuleManagerPanel.vue */
 export type ModuleCategory =
   | 'midi-config'
   | 'sound-design'
@@ -16,10 +16,10 @@ export interface ModuleManifest {
   icon: Component
   category: ModuleCategory
   badge?: string
-  /** Launcher card background image (MainPageOptimized.vue) */
+  /** Launcher card background image (ui/AppLauncher.vue) */
   bg?: string
   /**
-   * Whether this module gets a launcher card on MainPageOptimized.vue.
+   * Whether this module gets a launcher card in the app launcher.
    * Defaults to true when unset. Toolbar/footer-only utilities (Profile,
    * Help, Admin, Panic, ...) set this to false — they're still fully
    * tracked in ModuleManagerPanel.vue and AppFooter/MainMenuDial, just not

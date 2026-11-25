@@ -782,7 +782,7 @@ function createRigEngine() {
   function songForPlay() {
     if (!live.value || playOn.value || countIn.active || songRun.value) return null
     // Studio: Play loops the slots picked on each row (the transport only); the song plays from
-    // Performance / Arrange (and the Session Browser's own Play)
+    // Performance / Arranger (and the Session Browser's own Play)
     if (useWorkspaceStore().active === 'studio') return null
     const song = currentSong()
     if (!song?.sections.length) return null

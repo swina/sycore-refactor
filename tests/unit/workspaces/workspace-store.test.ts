@@ -5,6 +5,7 @@ import { useUiStore } from '@/stores/useUiStore'
 import { useMidiStore } from '@/stores/useMidiStore'
 import { tileToPx, WORKSPACES, PANEL_STORAGE_KEYS } from '@/core/workspaces/registry'
 import { userKey } from '@/lib/userKey'
+import { useLinkStore } from '@/stores/useLinkStore'
 
 describe('workspaces', () => {
   beforeEach(() => {
@@ -32,7 +33,7 @@ describe('workspaces', () => {
     for (const id of ['rig-controls', 'rig-controller', 'drum-machine', 'chord-prog', 'sequencer2']) expect(ui.isPanelOpen(id)).toBe(false)
     expect(usePlayView('session-browser').play.value).toBe(false) // EDIT: its Slots pane there
     expect(JSON.parse(localStorage.getItem(userKey('SYCORE_POS_SESSION_BROWSER'))!)).toMatchObject({ x: 0, y: 0, w: 1920, h: 1040 })
-    expect(WORKSPACES.map(w => w.id)).toEqual(['classic', 'studio', 'arrange', 'performance', 'sound-design', 'midi-flow'])
+    expect(WORKSPACES.map(w => w.id)).toEqual(['midi-flow', 'studio', 'arrange', 'performance', 'sound-design', 'classic'])
   })
 
   it('Sound Design: devices, Multi Sound and the slot (one editor at a time, remembered); MIDI Flow: projects', () => {
@@ -42,16 +43,20 @@ describe('workspaces', () => {
     ws.switchTo('sound-design')
     for (const id of ['sound-devices', 'device-program-change', 'virtual-device']) expect(ui.isPanelOpen(id)).toBe(true) // the slot's default
     expect(ui.isPanelOpen('drum-machine')).toBe(false)
-    expect(ui.isPanelOpen('sound-folder-browser')).toBe(true) // floating
+    expect(ui.isPanelOpen('sound-folder-browser')).toBe(false) // floating here, but open from before: closed on entering
+    ui.openPanel('sound-folder-browser')
+    ws.switchTo('sound-design') // applied again while in it: opened here, it stays
+    expect(ui.isPanelOpen('sound-folder-browser')).toBe(true)
     ws.showInSlot('sound-engine')
     expect(ui.isPanelOpen('sound-engine')).toBe(true)
     expect(ui.isPanelOpen('virtual-device')).toBe(false)
     expect(JSON.parse(localStorage.getItem(userKey('SYCORE_POS_SOUND_ENGINE'))!)).toMatchObject({ x: Math.round(0.14 * 1920 + 2), y: 0 })
-    ui.openPanel('midi-monitor')
     ws.switchTo('midi-flow')
     for (const id of ['midi-flow', 'projects-list']) expect(ui.isPanelOpen(id)).toBe(true)
     for (const id of ['sound-engine', 'sound-devices', 'sound-folder-browser']) expect(ui.isPanelOpen(id)).toBe(false)
-    expect(ui.isPanelOpen('midi-monitor')).toBe(true) // floating
+    ui.openPanel('midi-monitor')
+    ws.apply(true) // applied again (a layout change) while in it: the MIDI Monitor floats on
+    expect(ui.isPanelOpen('midi-monitor')).toBe(true)
     ws.switchTo('sound-design')
     expect(ui.isPanelOpen('sound-engine')).toBe(true) // the slot remembered
     expect(ui.isPanelOpen('virtual-device')).toBe(false)
@@ -83,7 +88,7 @@ describe('workspaces', () => {
     expect(document.documentElement.classList.contains('low-effects')).toBe(true)
   })
 
-  it('back to Classic: the panels open and their places as Classic was left, effects back to normal', () => {
+  it('back to Desktop (was Classic): empty, the free places as they were left, effects back to normal', () => {
     const ui = useUiStore()
     localStorage.setItem(userKey('SYCORE_POS_CHORD_PROG'), JSON.stringify({ x: 100, y: 50, w: 900, h: 640, minimized: false }))
     ui.openPanel('midi-flow')
@@ -92,8 +97,8 @@ describe('workspaces', () => {
     ws.switchTo('performance')
     expect(ui.isPanelOpen('midi-flow')).toBe(false)
     ws.switchTo('classic')
-    expect(ui.isPanelOpen('midi-flow')).toBe(true)
-    expect(ui.isPanelOpen('chord-prog')).toBe(true)
+    expect(ui.isPanelOpen('midi-flow')).toBe(false)
+    expect(ui.isPanelOpen('chord-prog')).toBe(false)
     expect(ui.isPanelOpen('drum-machine')).toBe(false)
     expect(JSON.parse(localStorage.getItem(userKey('SYCORE_POS_CHORD_PROG'))!)).toMatchObject({ x: 100, y: 50, w: 900, h: 640 })
     expect(document.documentElement.classList.contains('low-effects')).toBe(false)
@@ -104,11 +109,25 @@ describe('workspaces', () => {
     setActivePinia(createPinia())
     expect(useWorkspaceStore().active).toBe('performance')
   })
-  it('Studio with Live (M4L) set up in MIDI Flow: Map · Live Instruments too, under the Rig', () => {
+  it('Studio with Live (M4L) set up in MIDI Flow: not connected, the Virtual Device under the Rig', () => {
     const ui = useUiStore()
     useMidiStore().addRegistration('Live (M4L)')
     useWorkspaceStore().switchTo('studio')
+    expect(ui.isPanelOpen('live-map')).toBe(false)
+    expect(ui.isPanelOpen('virtual-device')).toBe(true)
+    const vd = JSON.parse(localStorage.getItem(userKey('SYCORE_POS_VIRTUAL_DEVICE'))!)
+    const rig = JSON.parse(localStorage.getItem(userKey('SYCORE_POS_RIG_CONTROLLER'))!)
+    expect(vd.x).toBe(rig.x)
+    expect(vd.y).toBe(rig.y + rig.h + 4)
+    expect(vd.y + vd.h).toBe(1040)
+  })
+  it('Studio with Live (M4L) set up and SY.CORE Link connected: Map · Live Instruments under the Rig', () => {
+    const ui = useUiStore()
+    useMidiStore().addRegistration('Live (M4L)')
+    useLinkStore().state = 'connected'
+    useWorkspaceStore().switchTo('studio')
     expect(ui.isPanelOpen('live-map')).toBe(true)
+    expect(ui.isPanelOpen('virtual-device')).toBe(false)
     const map = JSON.parse(localStorage.getItem(userKey('SYCORE_POS_LIVE_MAP'))!)
     const rig = JSON.parse(localStorage.getItem(userKey('SYCORE_POS_RIG_CONTROLLER'))!)
     expect(map.x).toBe(rig.x)

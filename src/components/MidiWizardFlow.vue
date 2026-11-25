@@ -812,6 +812,8 @@ onMounted(() => {
   } else if (!canvasNodes.value.length) {
     withSuppressedAutoApply(() => initFromStore())
   }
+  // the setup is loaded (main.js: the last workspace comes in, Home goes)
+  nextTick(() => window.dispatchEvent(new CustomEvent('midi-flow-ready')))
 })
 onUnmounted(() => window.removeEventListener('mouseup', onCanvasMouseup))
 

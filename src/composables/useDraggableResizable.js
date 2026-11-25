@@ -365,9 +365,11 @@ export function useDraggableResizable({
 
     // Silent/background activation — open the panel for MIDI processing but
     // keep it visually hidden until the user explicitly opens it.
+    // immediate: a panel mounted while already silent (MIDI Flow opens its apps' panels hidden at start,
+    // e.g. the Piano Roll node's MIDI Capture) starts hidden too — it showed over the workspace
     watch(() => uiStore.silentPanels[panelId], (isSilent) => {
       if (isSilent) isMinimized.value = true
-    })
+    }, { immediate: true })
   }
 
   // EDIT full screen (setEditFullscreen, from usePlayView): a panel remounted while editing (the

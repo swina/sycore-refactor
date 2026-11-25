@@ -13,8 +13,8 @@ export interface WorkspaceManifest {
   /** Each panel's tile, as fractions of the free area (0–1). */
   tiles?: Record<string, TileRect>
   /** With Ableton Live configured in MIDI Flow ("Live (M4L)"): more panels, and the tiles then.
-   *  needsLink: only while SY.CORE Link is on and connected. */
-  withLive?: { panels: string[]; tiles: Record<string, TileRect>; needsLink?: boolean }
+   *  needsLink: only while SY.CORE Link is on and connected; `unlinked`: what shows instead while it is not. */
+  withLive?: { panels: string[]; tiles: Record<string, TileRect>; needsLink?: boolean; unlinked?: { panels: string[]; tiles: Record<string, TileRect> } }
   /** Panels it leaves open (floating, not tiled): e.g. the Audio Mixer opened from Rig Controls. */
   floating?: string[]
   /** No backdrop blur and no CSS transitions (blinking / pulsing animations stay). */
@@ -27,7 +27,20 @@ export interface WorkspaceManifest {
 }
 
 export const WORKSPACES: WorkspaceManifest[] = [
-  { id: 'classic', label: 'Classic', panels: null },
+  {
+    // Four contexts, MIDI Flow (was "MIDI Orchestrator"): the setup, what goes where — MIDI Flow large on the
+    // left (devices · canvas · apps), the projects and MIDI Flow setups on the right (loaded only with their Load
+    // button). The MIDI devices, the Virtual Device, the Controller Designer, the MIDI Manager, Live Input, the
+    // controller profiles, the FM-1 and the MIDI Monitor stay open when opened from here (floating).
+    id: 'midi-flow',
+    label: 'MIDI Flow',
+    panels: ['midi-flow', 'projects-list'],
+    tiles: {
+      'midi-flow':     { x: 0, y: 0, w: 0.78, h: 1 },
+      'projects-list': { x: 0.78, y: 0, w: 0.22, h: 1 },
+    },
+    floating: ['midi-devices', 'virtual-device', 'controller-designer', 'midi-manager', 'live-input', 'midi-performance', 'fm1-emulator', 'midi-monitor'],
+  },
   {
     // (the Performance workspace before the four contexts) composing / trying parts: the players, the
     // Rig's controls, the Rig
@@ -43,9 +56,22 @@ export const WORKSPACES: WorkspaceManifest[] = [
       'rig-controls':   { x: 0.475, y: 0, w: 0.155, h: 1 },
       'rig-controller': { x: 0.63, y: 0, w: 0.37, h: 1 },
     },
-    // + Map · Live Instruments under the Rig when Live (M4L) is set up in MIDI Flow
+    // + Map · Live Instruments under the Rig when Live (M4L) is set up in MIDI Flow and SY.CORE Link is
+    // connected; not connected, the Virtual Device in its place (same tile)
     withLive: {
       panels: ['live-map'],
+      needsLink: true,
+      unlinked: {
+        panels: ['virtual-device'],
+        tiles: {
+          'drum-machine':   { x: 0, y: 0, w: 0.475, h: 0.525 },
+          'chord-prog':     { x: 0, y: 0.525, w: 0.475, h: 0.21 },
+          'sequencer2':     { x: 0, y: 0.735, w: 0.475, h: 0.265 },
+          'rig-controls':   { x: 0.475, y: 0, w: 0.155, h: 1 },
+          'rig-controller': { x: 0.63, y: 0, w: 0.37, h: 0.73 },
+          'virtual-device': { x: 0.63, y: 0.73, w: 0.37, h: 0.27 },
+        },
+      },
       tiles: {
         'drum-machine':   { x: 0, y: 0, w: 0.475, h: 0.525 },
         'chord-prog':     { x: 0, y: 0.525, w: 0.475, h: 0.21 },
@@ -64,7 +90,7 @@ export const WORKSPACES: WorkspaceManifest[] = [
     // Four contexts, Arrange: the song built — the Session Browser alone, full screen, in EDIT (sections, lanes,
     // clips, its Slots pane, Save presets, Preview). The engines play on behind it.
     id: 'arrange',
-    label: 'Arrange',
+    label: 'Arranger',
     panels: ['session-browser'],
     tiles: { 'session-browser': { x: 0, y: 0, w: 1, h: 1 } },
     lowEffects: true,
@@ -113,33 +139,21 @@ export const WORKSPACES: WorkspaceManifest[] = [
     slot: { tile: { x: 0.14, y: 0, w: 0.5, h: 1 }, panels: ['sound-engine', 'microfreak-editor', 'virtual-device'], default: 'virtual-device' },
     floating: ['sound-folder-browser', 'program-change', 'sampler', 'freesound-browser'],
   },
-  {
-    // Four contexts, MIDI Flow (was "MIDI Orchestrator"): the setup, what goes where — MIDI Flow large on the
-    // left (devices · canvas · apps), the projects and MIDI Flow setups on the right (loaded only with their Load
-    // button). The MIDI devices, the Virtual Device, the Controller Designer, the MIDI Manager, Live Input, the
-    // controller profiles, the FM-1 and the MIDI Monitor stay open when opened from here (floating).
-    id: 'midi-flow',
-    label: 'MIDI Flow',
-    panels: ['midi-flow', 'projects-list'],
-    tiles: {
-      'midi-flow':     { x: 0, y: 0, w: 0.78, h: 1 },
-      'projects-list': { x: 0.78, y: 0, w: 0.22, h: 1 },
-    },
-    floating: ['midi-devices', 'virtual-device', 'controller-designer', 'midi-manager', 'live-input', 'midi-performance', 'fm1-emulator', 'midi-monitor'],
-  },
+  // Desktop (id 'classic', kept for the saved state): empty — every panel closed, the apps opened from the launcher, free
+  { id: 'classic', label: 'Desktop', panels: null },
 ]
 
 export const workspaceById = (id: string): WorkspaceManifest =>
-  WORKSPACES.find(w => w.id === id) ?? WORKSPACES[0]
+  WORKSPACES.find(w => w.id === id) ?? WORKSPACES.find(w => w.id === 'classic')!
 
 /** The panels a workspace shows and their tiles, with or without Live (M4L) set up (`linked`: SY.CORE
  *  Link on and connected, for a withLive that needs it). */
 export function layoutOf(ws: WorkspaceManifest, live: boolean, opts: { linked?: boolean } = {}): { key: string; panels: string[]; tiles: Record<string, TileRect> } | null {
   if (!ws.panels) return null
-  const withLive = live && ws.withLive && (!ws.withLive.needsLink || opts.linked)
-  return withLive
-    ? { key: `${ws.id}+live`, panels: [...ws.panels, ...ws.withLive!.panels], tiles: ws.withLive!.tiles }
-    : { key: ws.id, panels: ws.panels, tiles: ws.tiles ?? {} }
+  const wl = live ? ws.withLive : undefined
+  if (wl && (!wl.needsLink || opts.linked)) return { key: `${ws.id}+live`, panels: [...ws.panels, ...wl.panels], tiles: wl.tiles }
+  if (wl?.unlinked) return { key: `${ws.id}+unlinked`, panels: [...ws.panels, ...wl.unlinked.panels], tiles: wl.unlinked.tiles }
+  return { key: ws.id, panels: ws.panels, tiles: ws.tiles ?? {} }
 }
 
 /** The geometry storage key of each managed panel (its useDraggableResizable storageKey). */

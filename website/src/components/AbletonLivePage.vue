@@ -52,7 +52,7 @@ const features = [
   { icon: Mic, title: 'Captures', text: 'Press Capt and play: the phrase lands on a pad, quantized, a whole number of bars. Press the pad and it loops from the next bar, in sync.' },
   { icon: Repeat, title: 'Takes and sets', text: 'Record over a pad, clear it, load it back: every clip is kept in Session takes. Save the 8 pads as a named set for the next gig.' },
   { icon: Gauge, title: 'Live\'s transport', text: 'Play, Stop, TAP and the tempo knob in SY.CORE drive Live itself, with a 1- or 2-bar count-in on screen.' },
-  { icon: LayoutDashboard, title: 'Performance workspace', text: 'One stage screen: Drum, Chords and Sequencer as play views, Now / Next chord, Rig Controls with a big Play, and the Live Map.' },
+  { icon: LayoutDashboard, title: 'Studio and Performance workspaces', text: 'Studio: Drum, Chords and Sequencer as play views, Rig Controls with a big Play that loops the slots you pick, the Rig and the Live Map. Performance: the song on stage, the Rig and the Virtual Device, the Audio Mixer floating.' },
 ]
 
 // SY.CORE Map: map a controller once, play every instrument
@@ -301,18 +301,18 @@ const demo = [
           </div>
         </div>
 
-        <!-- The Performance workspace, a real session -->
+        <!-- The Studio workspace (the Performance screen before the songs), a real session -->
         <figure class="mt-12">
           <a href="/help/guides/sycore-performance-session.png" target="_blank" rel="noopener" title="Open full size">
             <img
               src="/help/guides/sycore-performance-session.png"
-              alt="SY.CORE's Performance workspace during a session with Live: Drum Machine, Chord Prog and Map · Live Instruments on the left, Rig Controls in the middle, the Rig Controller and the Sequencer on the right"
+              alt="SY.CORE's Studio workspace during a session with Live: Drum Machine, Chord Prog and Map · Live Instruments on the left, Rig Controls in the middle, the Rig Controller and the Sequencer on the right"
               width="1920" height="994" loading="lazy"
               class="w-full rounded-xl border border-neutral-800 shadow-2xl"
             />
           </a>
           <figcaption class="mt-3 text-center font-mono text-[10px] uppercase tracking-widest text-neutral-500">
-            The Performance workspace, following Live (EXT) · Drum, Chords and Live Map · Rig Controls · the Rig and the Sequencer
+            The Studio workspace, following Live (EXT) · Drum, Chords and Live Map · Rig Controls · the Rig and the Sequencer
           </figcaption>
         </figure>
       </div>
