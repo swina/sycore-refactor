@@ -32,18 +32,50 @@ export interface ClipNote {
   channel: number
 }
 
+/** A note as played, before the quantize: sixteenths from the clip's first bar line (float). */
+export interface ClipSourceNote {
+  s: number
+  len: number
+  pitch: number
+  velocity: number
+  channel: number
+}
+
 export interface Clip {
   /** Loop length in sixteenths (whole bars). */
   steps: number
+  /** What plays: note-ons on whole sixteenths. */
   notes: ClipNote[]
+  /** The notes as played (or as edited in the Piano Roll), unquantized: the editor opens these, so the
+   *  quantize can be picked there (1/16, 1/8…). Missing on clips recorded before it: the editor opens `notes`. */
+  src?: ClipSourceNote[]
 }
 
 /** A first note up to this early (sixteenths) before a bar line belongs to that bar (played ahead). */
 const EARLY = 1
 
+/** The playing notes of the source ones: each note-on on the nearest sixteenth; the same pitch on the
+ *  same step once (a note arriving on several channels — a layered or multi-part keyboard — would
+ *  retrigger on the one channel the clip goes out on): the loudest. */
+function quantizeSource(src: ClipSourceNote[], steps: number): ClipNote[] {
+  const byKey = new Map<string, ClipNote>()
+  for (const n of src) {
+    const step = Math.max(0, Math.round(n.s))
+    if (step >= steps) continue
+    const c = { step, len: Math.max(0.25, n.len || 1), pitch: n.pitch, velocity: n.velocity, channel: n.channel }
+    const k = `${step}:${n.pitch}`
+    const had = byKey.get(k)
+    if (!had || c.velocity > had.velocity) byKey.set(k, c)
+  }
+  const out = [...byKey.values()]
+  out.sort((a, b) => a.step - b.step || a.pitch - b.pitch)
+  return out
+}
+
 /**
  * The clip of a recording: from the bar line of its first note to the bar line nearest the stop
- * (at least one bar), every note-on quantized to the nearest sixteenth. Null with no notes.
+ * (at least one bar), every note-on quantized to the nearest sixteenth (the notes as played kept in
+ * `src`). Null with no notes.
  */
 export function buildClip(notes: RecordedNote[], stopS: number): Clip | null {
   if (!notes.length) return null
@@ -51,20 +83,45 @@ export function buildClip(notes: RecordedNote[], stopS: number): Clip | null {
   const startBar = Math.floor((first + EARLY) / 16) * 16
   const bars = Math.max(1, Math.round((stopS - startBar) / 16))
   const steps = bars * 16
-  // the same pitch on the same step once (a note arriving on several channels — a layered or
-  // multi-part keyboard — would retrigger on the one channel the clip goes out on): the loudest
-  const byKey = new Map<string, ClipNote>()
-  for (const n of notes) {
-    const step = Math.max(0, Math.round(n.s - startBar))
-    if (step >= steps) continue
-    const c = { step, len: Math.max(0.5, n.len || 1), pitch: n.pitch, velocity: n.velocity, channel: n.channel }
-    const k = `${step}:${n.pitch}`
-    const had = byKey.get(k)
-    if (!had || c.velocity > had.velocity) byKey.set(k, c)
-  }
-  const out = [...byKey.values()]
-  out.sort((a, b) => a.step - b.step || a.pitch - b.pitch)
-  return { steps, notes: out }
+  const src = notes
+    .map(n => ({ s: n.s - startBar, len: Math.max(0.5, n.len || 1), pitch: n.pitch, velocity: n.velocity, channel: n.channel }))
+    .filter(n => Math.round(n.s) < steps)
+  return { steps, notes: quantizeSource(src, steps), src }
+}
+
+/** A note in the Piano Roll (MIDI Capture): times in ms. */
+export interface EditNote { pitch: number; velocity: number; channel: number; startTime: number; duration: number }
+
+/** The clip in the Piano Roll: its notes as played (`src`, else the quantized ones) from `originMs`
+ *  (the clip's first bar line), a sixteenth = `sixteenthMs`. */
+export function clipToEditNotes(clip: Clip, sixteenthMs: number, originMs = 0): EditNote[] {
+  const src = clip.src ?? clip.notes.map(n => ({ s: n.step, len: n.len, pitch: n.pitch, velocity: n.velocity, channel: n.channel }))
+  return src
+    .map(n => ({ pitch: n.pitch, velocity: n.velocity, channel: n.channel, startTime: originMs + n.s * sixteenthMs, duration: n.len * sixteenthMs }))
+    .sort((a, b) => a.startTime - b.startTime)
+}
+
+/** The Piano Roll's notes back into a clip: as long as before (`minSteps`), whole bars more when a
+ *  note goes past its end; a note dragged before its first bar line goes on its 1. Null with no notes. */
+export function editNotesToClip(notes: EditNote[], sixteenthMs: number, originMs: number, minSteps: number): Clip | null {
+  if (!notes.length) return null
+  const src = notes
+    .map(n => ({ s: Math.max(0, (n.startTime - originMs) / sixteenthMs), len: Math.max(0.25, (n.duration || sixteenthMs) / sixteenthMs), pitch: n.pitch, velocity: n.velocity, channel: n.channel || 1 }))
+    .sort((a, b) => a.s - b.s || a.pitch - b.pitch)
+  const last = Math.max(...src.map(n => Math.round(n.s)))
+  const steps = Math.max(16, minSteps, Math.ceil((last + 1) / 16) * 16)
+  return { steps, notes: quantizeSource(src, steps), src }
+}
+
+/** Notes (ms) snapped to `gridMs` from `originMs`: the note-ons, and with `ends` their ends too
+ *  (at least one grid step long). */
+export function quantizeEditNotes<T extends { startTime: number; duration: number }>(notes: T[], gridMs: number, originMs: number, ends = false): T[] {
+  return notes.map(n => {
+    const start = originMs + Math.round((n.startTime - originMs) / gridMs) * gridMs
+    if (!ends) return { ...n, startTime: start }
+    const end = originMs + Math.round((n.startTime + n.duration - originMs) / gridMs) * gridMs
+    return { ...n, startTime: start, duration: Math.max(gridMs, end - start) }
+  })
 }
 
 /** The notes a clip plays on its step `pos` (0 … steps − 1). */

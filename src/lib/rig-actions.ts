@@ -19,6 +19,7 @@
  *   rig_tempo_round        the tempo to a whole BPM                                    button
  *   rig_tempo              tempo knob: each step it moves = 0.5 BPM (relative: no jump) knob
  *   rig_intensity_<app>    Intensity (0–127)                                           knob / fader
+ *   rig_swing_<app> / rig_gate_<app>  the row's Swing / Gate knobs (0–127)            knob / fader
  *   rig_global             Global intensity (0–127)                                    knob / fader
  *   rig_density_<drum|seq> Density (0–127; rig-density.ts)                             knob / fader
  *   rig_density_bass       Bass lane Density (the Bass row on its lane)                 knob / fader
@@ -35,7 +36,7 @@ const SLOTS = 'abcdefgh'
 
 export type RigAction =
   | { kind: 'slot'; app: RigActionApp; slot: number }
-  | { kind: 'gen' | 'mute' | 'solo' | 'sync' | 'intensity'; app: RigActionApp }
+  | { kind: 'gen' | 'mute' | 'solo' | 'sync' | 'intensity' | 'swing' | 'gate'; app: RigActionApp }
   | { kind: 'fill' | 'seq_free' | 'play' | 'pause' | 'mixer' | 'key_down' | 'key_up' | 'key_mode' | 'global' | 'tap' | 'tempo_down' | 'tempo_up' | 'tempo_round' | 'tempo' }
   | { kind: 'section'; index: number }
   | { kind: 'density'; app: 'drum' | 'seq' | 'bass' | 'arp' }
@@ -50,7 +51,7 @@ export function parseRigAction(name: string): RigAction | null {
   if (rest === 'fill' || rest === 'seq_free' || rest === 'play' || rest === 'pause' || rest === 'mixer' || rest === 'key_down' || rest === 'key_up' || rest === 'key_mode' || rest === 'global' || rest === 'tap' || rest === 'tempo_down' || rest === 'tempo_up' || rest === 'tempo_round' || rest === 'tempo') return { kind: rest }
   let m = /^slot_([a-z]+)_([a-h])$/.exec(rest)
   if (m && isApp(m[1])) return { kind: 'slot', app: m[1], slot: SLOTS.indexOf(m[2]) }
-  m = /^(gen|mute|solo|sync|intensity)_([a-z]+)$/.exec(rest)
+  m = /^(gen|mute|solo|sync|intensity|swing|gate)_([a-z]+)$/.exec(rest)
   if (m && isApp(m[2])) return { kind: m[1] as 'gen', app: m[2] }
   m = /^section_([1-8])$/.exec(rest)
   if (m) return { kind: 'section', index: Number(m[1]) - 1 }
@@ -63,7 +64,7 @@ export function parseRigAction(name: string): RigAction | null {
 
 /** Knobs and faders (the value matters) vs buttons (a press fires). */
 export const isContinuousRigAction = (a: RigAction): boolean =>
-  a.kind === 'intensity' || a.kind === 'global' || a.kind === 'density' || a.kind === 'tempo'
+  a.kind === 'intensity' || a.kind === 'swing' || a.kind === 'gate' || a.kind === 'global' || a.kind === 'density' || a.kind === 'tempo'
 
 /** The parameter name of a slot pad. */
 export const rigSlotParam = (app: RigActionApp, slot: number) => `rig_slot_${app}_${SLOTS[slot]}`
@@ -79,6 +80,8 @@ export function rigActionCatalog(): { paramName: string; label: string }[] {
     out.push({ paramName: `rig_solo_${app}`, label: `${L} Solo` })
     out.push({ paramName: `rig_sync_${app}`, label: `${L} Trigger sync (cycle)` })
     out.push({ paramName: `rig_intensity_${app}`, label: app === 'arp' ? 'Arp Rate' : `${L} Intensity` })
+    out.push({ paramName: `rig_swing_${app}`, label: `${L} Swing` })
+    out.push({ paramName: `rig_gate_${app}`, label: `${L} Gate` })
   }
   out.push({ paramName: 'rig_density_drum', label: 'Drum Density' })
   out.push({ paramName: 'rig_density_seq', label: 'Seq Density' })

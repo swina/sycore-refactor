@@ -55,6 +55,8 @@ export const WORKSPACES: WorkspaceManifest[] = [
         'live-map':       { x: 0.63, y: 0.73, w: 0.37, h: 0.27 },
       },
     },
+    // MIDI Capture: a capture pad's clip opened in its Piano Roll (Rig › Captures, right-click)
+    floating: ['capture'],
     lowEffects: true,
     playViews: true,
   },
@@ -92,7 +94,7 @@ export const WORKSPACES: WorkspaceManifest[] = [
         'virtual-device':  { x: 0.73, y: 0.68, w: 0.27, h: 0.32 },
       },
     },
-    floating: ['audio-mixer'],
+    floating: ['audio-mixer', 'capture'],
     lowEffects: true,
     playViews: true,
   },

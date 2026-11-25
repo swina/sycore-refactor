@@ -137,7 +137,7 @@ describe('Performance (four contexts C1): the song on stage', () => {
     ws.apply()
     expect(ui.isPanelOpen('audio-mixer')).toBe(true)
     expect(ui.isPanelOpen('virtual-device')).toBe(true)
-    expect(ws.floatingPanels).toEqual(['audio-mixer'])
+    expect(ws.floatingPanels).toEqual(['audio-mixer', 'capture'])
   })
   it('the Map only with SY.CORE Link connected (Live set up in MIDI Flow is not enough)', () => {
     const ui = useUiStore()

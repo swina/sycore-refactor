@@ -12,6 +12,8 @@ import { useGlobalTransportControls } from '@/composables/useGlobalTransportCont
 import { splitTheme, extractChords, extractMelody, themeBars } from '@/lib/theme-extract'
 import { applyThemeChords, applyThemeMelody } from '@/lib/theme-apply'
 import { noteLabel } from '@/lib/chord-detector'
+import { editNotesToClip, quantizeEditNotes } from '@/lib/rig-captures'
+import { useRigCaptures } from '@/core/engines/rig-captures'
 
 const { panelStyle, onDragStart, onResizeStart, isMinimized, toggleMinimize, bringToFront, maximize } = useDraggableResizable({
   storageKey: 'SYCORE_POS_MIDI_CAPTURE',
@@ -47,7 +49,35 @@ const themeMsg = ref('')
 const SPLIT_CHOICES = [null, 48, 52, 55, 57, 60, 62, 64, 65, 67, 72]
 
 // ── Persistent state (survives panel close — cleared only by user reset) ──────
-const { frozenNotes, phase, rangeStartMs, rangeEndMs } = storeToRefs(captureStore)
+const { frozenNotes, phase, rangeStartMs, rangeEndMs, clipEdit } = storeToRefs(captureStore)
+
+// ── A Rig capture clip open here (Rig › Captures: right-click a pad): its notes on its own bar grid,
+// from its first bar line; Save writes them back to the pad (a Session take: the clip before can be
+// restored), Cancel leaves it. The notes captured here before come back after either. ──────────────
+const captures = useRigCaptures()
+const clipMsg = ref('')
+function saveClip() {
+  const e = clipEdit.value
+  if (!e) return
+  const clip = editNotesToClip(frozenNotes.value, e.sixteenthMs, e.originMs, e.steps)
+  captures.setClip(e.slot, clip)
+  stopPlayback()
+  deselectNote()
+  captureStore.closeClip()
+  clipMsg.value = clip ? `Saved to C${e.slot + 1}: ${clip.steps / 16} bar${clip.steps > 16 ? 's' : ''} · ${clip.notes.length} notes` : `C${e.slot + 1} cleared (no notes left)`
+  nextTick(() => drawReviewPianoRoll())
+}
+function cancelClip() {
+  stopPlayback()
+  deselectNote()
+  captureStore.closeClip()
+  clipMsg.value = ''
+  nextTick(() => drawReviewPianoRoll())
+}
+watch(clipEdit, v => { if (v) { clipMsg.value = ''; selectedNoteIdx.value = null; inlineEdit.value = null; nextTick(() => drawReviewPianoRoll()) } })
+// Quantize grid (sixteenths): 1/16, 1/8, 1/4; on a clip the note ends too
+const quantizeGrid = ref(1)
+const QUANTIZE_GRIDS = [[1, '1/16'], [2, '1/8'], [4, '1/4']]
 
 const canvasRef = ref(null)
 const midiImportInputRef = ref(null)
@@ -293,16 +323,20 @@ function noteName(pitch) {
   return NOTE_NAMES[pitch % 12] + (Math.floor(pitch / 12) - 1)
 }
 
+// a clip open: its first bar line, its end at least (its bars on the grid)
 const t0 = computed(() =>
-  frozenNotes.value.length ? Math.min(...frozenNotes.value.map(n => n.startTime)) : 0
+  clipEdit.value ? clipEdit.value.originMs
+    : frozenNotes.value.length ? Math.min(...frozenNotes.value.map(n => n.startTime)) : 0
 )
-const tEnd = computed(() =>
-  frozenNotes.value.length
+const tEnd = computed(() => {
+  const last = frozenNotes.value.length
     ? Math.max(...frozenNotes.value.map(n => n.startTime + Math.max(n.duration, 50)))
     : 0
-)
+  return clipEdit.value ? Math.max(last, clipEdit.value.originMs + clipEdit.value.steps * clipEdit.value.sixteenthMs) : last
+})
 
-const sixteenthMs = computed(() => (60000 / props.bpm) / 4)
+// a clip open: the sixteenth it was opened with (the tempo may move meanwhile)
+const sixteenthMs = computed(() => clipEdit.value?.sixteenthMs ?? (60000 / props.bpm) / 4)
 
 const reviewPxPerMs = computed(() => (PX_PER_SIXTEENTH * zoomX.value) / sixteenthMs.value)
 // 4 empty bars appended after the last event (for visual breathing room)
@@ -371,7 +405,10 @@ const reviewCanvasWidth = computed(() => {
 
 // Upper bound for both range cursors — mirrors onCanvasMouseMove's drag clamp
 // so dragging and typing a bar.beat.sixteenth value agree on the same limit.
-const maxRangeMs = computed(() => (Math.max(tEnd.value, t0.value + 1000) + tailMs.value) - t0.value)
+// (a clip open: up to 64 bars, so OUT can lengthen it past its last note)
+const maxRangeMs = computed(() => clipEdit.value
+  ? 64 * 16 * sixteenthMs.value
+  : (Math.max(tEnd.value, t0.value + 1000) + tailMs.value) - t0.value)
 
 // ── Bar.Beat.Sixteenth range display/input (assumes 4/4, matching the rest
 // of the app — see StepSequencer/ChordProgSequencer's own bar-length math) ──
@@ -1043,6 +1080,28 @@ function themeToSequencer() {
     + (r.banks.length > 1 ? ' (chain set)' : '') + (r.dropped ? ` — ${r.dropped} bars dropped (8 banks max)` : '')
 }
 
+/** A clip open: its length from IN to OUT (whole bars, at least 1) — the notes from IN to OUT kept,
+ *  IN becomes its 1; the rest dropped. E.g. IN 1.1.0, OUT 3.1.0: 2 bars. */
+function applyClipLength() {
+  const e = clipEdit.value
+  if (!e) return
+  commitRangeStart(); commitRangeEnd()
+  const six = e.sixteenthMs
+  const inMs = Math.round(rangeStartMs.value / six) * six
+  const bars = Math.max(1, Math.round((rangeEndMs.value - inMs) / six / 16))
+  const lenMs = bars * 16 * six
+  const rs = e.originMs + inMs
+  frozenNotes.value = frozenNotes.value
+    .filter(n => n.startTime >= rs - six / 2 && n.startTime < rs + lenMs - six / 2)
+    .map(n => ({ ...n, startTime: Math.max(e.originMs, n.startTime - inMs), duration: Math.min(n.duration, lenMs - Math.max(0, n.startTime - rs)) }))
+  captureStore.clipEdit = { ...e, steps: bars * 16 }
+  rangeStartMs.value = 0
+  rangeEndMs.value = lenMs
+  deselectNote()
+  clipMsg.value = ''
+  nextTick(() => drawReviewPianoRoll())
+}
+
 function cropToRange() {
   const abs0 = t0.value
   const rs = abs0 + rangeStartMs.value
@@ -1059,13 +1118,9 @@ function cropToRange() {
 
 function quantizeNotes() {
   if (!frozenNotes.value.length) return
-  const abs0 = t0.value
-  const sixteenth = sixteenthMs.value
-  frozenNotes.value = frozenNotes.value.map(n => {
-    const rel = n.startTime - abs0
-    const quantized = Math.round(rel / sixteenth) * sixteenth
-    return { ...n, startTime: abs0 + quantized }
-  })
+  frozenNotes.value = quantizeEditNotes(frozenNotes.value, sixteenthMs.value * quantizeGrid.value, t0.value, !!clipEdit.value)
+  const sel = selectedNoteIdx.value !== null ? frozenNotes.value[selectedNoteIdx.value] : null
+  if (sel) { inlineEditPaused = true; inlineEdit.value = { pitch: sel.pitch, velocity: sel.velocity, duration: sel.duration || 100 }; nextTick(() => { inlineEditPaused = false }) }
   nextTick(() => drawReviewPianoRoll())
 }
 
@@ -1312,6 +1367,20 @@ onUnmounted(() => {
           </div>
         </div>
 
+        <!-- A Rig capture clip open (Rig › Captures: right-click a pad) -->
+        <div v-if="clipEdit" class="px-5 py-2 border-b border-amber-500/30 bg-amber-950/30 flex items-center gap-3 flex-shrink-0">
+          <span class="text-[10px] font-black uppercase tracking-widest text-amber-300">Capture C{{ clipEdit.slot + 1 }}</span>
+          <span class="text-[10px] font-mono text-amber-100/70 truncate min-w-0">{{ clipEdit.steps / 16 }} bar{{ clipEdit.steps > 16 ? 's' : '' }} from its 1 · notes as played: quantize (starts and ends), drag, Ctrl+click adds, right-click: menu</span>
+          <div class="flex-1" />
+          <button @click="saveClip"
+            class="px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest bg-amber-500 text-black hover:bg-amber-400 shrink-0"
+            :title="`Write these notes to the pad C${clipEdit.slot + 1} (on the 1/16 it plays on; the clip before goes to Session takes › Capt)`">Save to C{{ clipEdit.slot + 1 }}</button>
+          <button @click="cancelClip"
+            class="px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest bg-neutral-800 text-neutral-300 border border-neutral-700 hover:bg-neutral-700 shrink-0"
+            title="Leave the clip as it is">Cancel</button>
+        </div>
+        <div v-else-if="clipMsg" class="px-5 py-1.5 border-b border-neutral-900 bg-amber-950/10 text-[10px] font-mono text-amber-200/80 flex-shrink-0">{{ clipMsg }}</div>
+
         <!-- Capture controls bar -->
         <div class="px-5 py-2.5 border-b border-neutral-900 flex items-center gap-3 flex-shrink-0 bg-neutral-900/40">
           <!-- Input device selector -->
@@ -1328,7 +1397,9 @@ onUnmounted(() => {
           <!-- START / STOP capture -->
           <button
             @click="toggleCapture"
-            class="flex items-center gap-2 px-4 py-1.5 rounded-lg font-bold text-xs uppercase tracking-widest transition-all shrink-0"
+            :disabled="!!clipEdit"
+            :title="clipEdit ? 'A capture clip is open: Save or Cancel it first' : ''"
+            class="flex items-center gap-2 px-4 py-1.5 rounded-lg font-bold text-xs uppercase tracking-widest transition-all shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
             :class="phase === 'capturing'
               ? 'bg-red-500 text-white hover:bg-red-400 shadow-lg shadow-red-500/30'
               : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700 hover:text-white'"
@@ -1339,7 +1410,7 @@ onUnmounted(() => {
           </button>
           <!-- Theme: the first note starts the transport -->
           <button
-            v-if="phase !== 'capturing'"
+            v-if="phase !== 'capturing' && !clipEdit"
             @click="armTheme"
             class="flex items-center gap-2 px-3 py-1.5 rounded-lg font-bold text-xs uppercase tracking-widest transition-all shrink-0 bg-amber-500/15 text-amber-300 border border-amber-500/40 hover:bg-amber-500/25"
             title="Theme: armed, the first note you play starts the transport (Play All: groove / Drum Machine) on its bar's 1 and the recording; Stop (here or the transport's) ends it. Then extract the chords and the melody."
@@ -1384,7 +1455,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <button @click="doReset" class="p-1.5 text-neutral-600 hover:text-neutral-300 transition-colors shrink-0" title="Reset">
+          <button v-if="!clipEdit" @click="doReset" class="p-1.5 text-neutral-600 hover:text-neutral-300 transition-colors shrink-0" title="Reset">
             <RotateCcw class="w-3.5 h-3.5" />
           </button>
         </div>
@@ -1608,7 +1679,12 @@ onUnmounted(() => {
                   placeholder="5.1.0" title="Bar.Beat.Sixteenth (e.g. 5.1.0)"
                   class="w-14 bg-neutral-900 border border-neutral-700 text-orange-400 text-[10px] font-mono px-1.5 py-0.5 rounded text-center focus:outline-none focus:border-orange-500/60" />
               </div>
-              <button
+              <button v-if="clipEdit"
+                @click="applyClipLength"
+                class="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-amber-500/30 transition-all"
+                :title="`The clip from IN to OUT (whole bars): IN becomes its 1, the notes outside dropped — e.g. IN 1.1.0, OUT 3.1.0 = 2 bars. Then Save to C${clipEdit.slot + 1}`"
+              >Apply length</button>
+              <button v-else
                 @click="cropToRange"
                 :disabled="croppedNotes.length === 0"
                 class="flex items-center gap-1.5 px-3 py-1.5 bg-neutral-800 text-neutral-400 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-neutral-700 hover:text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed"
@@ -1654,10 +1730,14 @@ onUnmounted(() => {
               @click="quantizeNotes"
               :disabled="frozenNotes.length === 0"
               class="px-3 py-1.5 bg-neutral-800 text-[9px] text-neutral-300 border border-neutral-700 rounded-lg hover:bg-neutral-700 hover:text-white transition-all font-bold text-xs uppercase tracking-widest flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
-              title="Snap all notes to nearest 1/16"
+              :title="`Snap the note-ons${clipEdit ? ' and ends' : ''} to the nearest ${QUANTIZE_GRIDS.find(g => g[0] === quantizeGrid)[1]}`"
             >
-              <Magnet class="w-3 h-3" /> 1/16
+              <Magnet class="w-3 h-3" /> Q
             </button>
+            <select v-if="phase === 'review'" v-model.number="quantizeGrid" title="Quantize grid"
+              class="bg-black border border-neutral-800 text-neutral-300 text-[10px] font-mono rounded px-1.5 py-1 outline-none">
+              <option v-for="g in QUANTIZE_GRIDS" :key="g[0]" :value="g[0]">{{ g[1] }}</option>
+            </select>
 
             <!-- Send to Sequencer -->
             <button

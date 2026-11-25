@@ -8,6 +8,9 @@ describe('rig-actions', () => {
     expect(parseRigAction('rig_mute_drum')).toEqual({ kind: 'mute', app: 'drum' })
     expect(parseRigAction('rig_sync_chord')).toEqual({ kind: 'sync', app: 'chord' })
     expect(parseRigAction('rig_intensity_drum')).toEqual({ kind: 'intensity', app: 'drum' })
+    expect(parseRigAction('rig_swing_bass')).toEqual({ kind: 'swing', app: 'bass' })
+    expect(parseRigAction('rig_gate_arp')).toEqual({ kind: 'gate', app: 'arp' })
+    expect(isContinuousRigAction({ kind: 'swing', app: 'bass' })).toBe(true)
     expect(parseRigAction('rig_section_8')).toEqual({ kind: 'section', index: 7 })
     expect(parseRigAction('rig_fill')).toEqual({ kind: 'fill' })
     expect(parseRigAction('rig_chain_chord')).toEqual({ kind: 'chain', app: 'chord' })
@@ -31,7 +34,7 @@ describe('rig-actions', () => {
     expect(isContinuousRigAction({ kind: 'slot', app: 'drum', slot: 0 })).toBe(false)
     expect(rigSlotParam('drum', 7)).toBe('rig_slot_drum_h')
     const cat = rigActionCatalog()
-    expect(cat.length).toBe(5 * 13 + 3 + 1 + 1 + 1 + 1 + 3 + 8 + 3 + 8) // + Bass Density (its lane) + Seq Free, 3 chains, play, pause, mixer, tap, tempo − / +, round, tempo knob
+    expect(cat.length).toBe(5 * 15 + 3 + 1 + 1 + 1 + 1 + 3 + 8 + 3 + 8) // + Bass Density (its lane) + Seq Free, 3 chains, play, pause, mixer, tap, tempo − / +, round, tempo knob
     for (const { paramName } of cat) expect(parseRigAction(paramName)).not.toBeNull()
   })
 })

@@ -35,6 +35,8 @@ const {
   captures,
   onCapt,
   onCapturePadClick,
+  onEditCapture,
+  sMode,
   captSetName,
   captSetPick,
   onSaveSet,
@@ -299,8 +301,8 @@ const arcPath = v => {
                         : captures.state.play[i - 1] !== 'idle' ? 'bg-amber-400/50 border-amber-300 text-white animate-pulse'
                         : captures.state.clips[i - 1] ? 'bg-amber-500/20 border-amber-400/50 text-amber-100'
                         : captures.state.selected === i - 1 ? 'bg-red-500/20 border-red-400/50 text-red-100' : btnIdle]"
-                      :title="`S${i}: ${clipSummary(captures.state.clips[i - 1])} · Shift-click: clear`"
-                      @click="onCapturePadClick($event, i - 1)">{{ i }}</button>
+                      :title="`S${i}: ${clipSummary(captures.state.clips[i - 1])} · Shift-click: clear · right-click: edit in the Piano Roll`"
+                      @click="onCapturePadClick($event, i - 1)" @contextmenu.prevent="onEditCapture(i - 1)">{{ i }}</button>
             </div>
             <button :class="[btn, 'w-full mb-2', captures.state.recording ? 'bg-red-500/60 border-red-300 text-white animate-pulse' : btnIdle]" @click="onCapt">
               {{ captures.state.recording ? 'Capt ● stop' : 'Capt' }}</button>
@@ -505,8 +507,9 @@ const arcPath = v => {
             <template v-for="row in 8" :key="'r' + row">
               <button v-for="col in 8" :key="'p' + row + col"
                       :class="['rounded-md border font-sans font-semibold tracking-tight leading-tight', play ? 'w-full h-full text-[clamp(10px,2.6cqmin,18px)]' : 'w-10 h-10 text-[10px]', ledClass(lpPad(row - 1, col - 1).color)]"
-                      :title="`Note ${lpGridNote(row - 1, col - 1)} · ${lpPad(row - 1, col - 1).label}`"
-                      @pointerdown="lpPadDown(row - 1, col - 1)" @pointerup="lpPadUp(row - 1, col - 1)" @pointerleave="lpPadUp(row - 1, col - 1)">{{ showLabels || play ? lpPad(row - 1, col - 1).short : '' }}</button>
+                      :title="`Note ${lpGridNote(row - 1, col - 1)} · ${lpPad(row - 1, col - 1).label}${row - 1 === 6 && sMode === 'captures' ? ' · right-click: edit in the Piano Roll' : ''}`"
+                      @pointerdown="$event.button !== 2 && lpPadDown(row - 1, col - 1)" @pointerup="$event.button !== 2 && lpPadUp(row - 1, col - 1)" @pointerleave="lpPadUp(row - 1, col - 1)"
+                      @contextmenu.prevent="row - 1 === 6 && sMode === 'captures' && onEditCapture(col - 1)">{{ showLabels || play ? lpPad(row - 1, col - 1).short : '' }}</button>
               <button :class="['m-auto rounded-full border font-sans font-semibold tracking-tight leading-tight', play ? 'w-4/5 h-4/5 text-[clamp(9px,2.1cqmin,15px)]' : 'w-9 h-9 text-[9px]', ledClass(lpSide(row - 1).color)]"
                       :title="`Note ${lpSideNote(row - 1)} · ${lpSide(row - 1).label}`"
                       @pointerdown="lpSideDown(row - 1)" @pointerup="lpSideUp(row - 1)" @pointerleave="lpSideUp(row - 1)">{{ showLabels || play ? lpSide(row - 1).short : '' }}</button>

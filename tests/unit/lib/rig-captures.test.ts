@@ -43,3 +43,33 @@ describe('rig captures: target slot', () => {
     expect(targetSlot([c, c], null)).toBeNull()
   })
 })
+
+describe('rig captures: the Piano Roll round trip', () => {
+  it('buildClip keeps the notes as played (from the bar line, unquantized)', async () => {
+    const clip = buildClip([n(32.3, 60), n(35.6, 64)], 48)!
+    expect(clip.src!.map(x => [Number(x.s.toFixed(1)), x.pitch])).toEqual([[0.3, 60], [3.6, 64]])
+  })
+  it('opens the notes as played in ms from the clip\'s 1, and saves them back on 1/16', async () => {
+    const { clipToEditNotes, editNotesToClip } = await import('@/lib/rig-captures')
+    const clip = buildClip([n(32.3, 60, 2), n(35.6, 64, 1)], 64)!
+    const ed = clipToEditNotes(clip, 125, 0)
+    expect(ed.map(x => [Math.round(x.startTime), x.duration, x.pitch])).toEqual([[37, 250, 60], [450, 125, 64]])
+    const back = editNotesToClip(ed, 125, 0, clip.steps)!
+    expect(back.steps).toBe(32)
+    expect(back.notes.map(x => [x.step, x.pitch])).toEqual([[0, 60], [4, 64]])
+  })
+  it('an old clip without src opens its quantized notes; a note past the end adds whole bars; none: null', async () => {
+    const { clipToEditNotes, editNotesToClip } = await import('@/lib/rig-captures')
+    const ed = clipToEditNotes({ steps: 16, notes: [{ step: 2, len: 1, pitch: 60, velocity: 90, channel: 1 }] }, 100, 0)
+    expect(ed).toEqual([{ pitch: 60, velocity: 90, channel: 1, startTime: 200, duration: 100 }])
+    const longer = editNotesToClip([...ed, { pitch: 62, velocity: 90, channel: 1, startTime: 2000, duration: 100 }], 100, 0, 16)!
+    expect(longer.steps).toBe(32)
+    expect(editNotesToClip([], 100, 0, 16)).toBeNull()
+  })
+  it('quantize: note-ons on the grid; with ends, the lengths too (at least one step)', async () => {
+    const { quantizeEditNotes } = await import('@/lib/rig-captures')
+    const notes = [{ startTime: 130, duration: 40 }, { startTime: 260, duration: 330 }]
+    expect(quantizeEditNotes(notes, 200, 0).map(x => x.startTime)).toEqual([200, 200])
+    expect(quantizeEditNotes(notes, 200, 0, true)).toEqual([{ startTime: 200, duration: 200 }, { startTime: 200, duration: 400 }])
+  })
+})

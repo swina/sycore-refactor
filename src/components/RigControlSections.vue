@@ -14,7 +14,7 @@ const {
   s, live, focused, btn, btnIdle, btnOn, tap, cycleSync, SYNC_SHORT, syncButton, fadesOpen, isRigApp, learnMenu,
   tplDevice, refreshInputs, tplDevices, mappedDevices, tplLeds, tplCount, exportTemplate, importTemplate, clearTemplate, tplMsg,
   onFill, repeaterOn, repeaterOff, toggleSeqFree, chainOn, toggleChain, setFocus, learnedRing, onKeyShift, tempoStep, tempoDrag, tempoRound, drumStore, fillClass, toggleAutoFill, autoFillEvery, cycleAutoFillEvery, toggleFollowPlay, keyText, onKeyMode,
-  knobLabel, knobTitle, knobValue, densityMenu, toggleGenMode, holding, holdStart, holdEnd, doPanic, doInt, toggleShift,
+  knobLabel, knobTitle, knobValue, knobMenu, knobParam, toggleGenMode, holding, holdStart, holdEnd, doPanic, doInt, toggleShift,
 } = useRigEngine()
 const tplFile = ref(null)
 // the knobs' app buttons: short names (they fit the column)
@@ -126,9 +126,9 @@ const takes = useSessionTakesStore()
       </div>
       <div v-for="k in [['Density', 'density'], ['Swing', 'swing'], ['Gate', 'gate'], ['Intensity', 'intensity']]" :key="k[1]" class="flex items-center gap-2">
         <span class="w-14 text-[10px] text-neutral-400">{{ knobLabel(k) }}</span>
-        <input v-model.number="focused[k[1]]" type="range" min="0" max="127" class="flex-1 accent-amber-400"
-               :title="knobTitle(k[1])"
-               @contextmenu="k[1] === 'density' && live && ['drum', 'seq', 'arp'].includes(focused.id) ? ($event.preventDefault(), densityMenu($event, focused)) : k[1] === 'intensity' && isRigApp(focused.id) ? learnMenu($event, `rig_intensity_${focused.id}`, `${knobLabel(k) === 'Rate' ? 'Arp Rate' : `${focused.label} Intensity`}`) : null" />
+        <input v-model.number="focused[k[1]]" type="range" min="0" max="127" :class="['flex-1 accent-amber-400 rounded', knobParam(focused, k[1]) ? learnedRing(knobParam(focused, k[1])) : '']"
+               :title="knobTitle(k[1]) || (knobParam(focused, k[1]) ? 'Right-click: MIDI Learn' : '')"
+               @contextmenu="knobMenu($event, focused, k[1])" />
         <span class="w-9 text-right font-mono text-neutral-300">{{ knobValue(k[1]) }}</span>
       </div>
       <div class="flex gap-1.5">

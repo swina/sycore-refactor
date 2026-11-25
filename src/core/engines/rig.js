@@ -27,7 +27,7 @@ import { FADE_KEYS, defaultFades, parseFades, planFadeIn, planFadeOut, rampAt, f
 import { useAudioMixerStore } from '@/stores/useAudioMixerStore'
 import { audioTimeToPerfMs } from '@/lib/audio-clock'
 import { rigDensity, DENSITY_APPS } from '@/lib/rig-density'
-import { RIG_ACTION_APPS, rigLedState, parseRigAction } from '@/lib/rig-actions'
+import { RIG_ACTION_APPS, rigLedState, parseRigAction, ledPaletteFor } from '@/lib/rig-actions'
 import { exportRigTemplate, parseRigTemplate, applyRigTemplate, clearRigMappings, rigMappedDevices, templateMatches, sysexBytes, templateFileName } from '@/lib/rig-template'
 import { useMappingStore } from '@/stores/useMappingStore'
 import { linkClient, useLinkStore } from '@/stores/useLinkStore'
@@ -57,6 +57,8 @@ import { useArpStore } from '@/stores/useArpStore'
 import { useExternalClockStore } from '@/stores/useExternalClockStore'
 import { useMidiStore } from '@/stores/useMidiStore'
 import { useUiStore } from '@/stores/useUiStore'
+import { useCaptureStore } from '@/stores/useCaptureStore'
+import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { useGlobalTransportControls } from '@/composables/useGlobalTransportControls'
 import { useRigCaptures } from '@/core/engines/rig-captures'
 import { clipSummary } from '@/lib/rig-captures'
@@ -118,6 +120,15 @@ function createRigEngine() {
     if (e.shiftKey) s.shift = true
     onCapturePad(i)
     if (e.shiftKey) s.shift = was
+  }
+  /** A capture pad right-clicked: its clip in the Piano Roll (MIDI Capture) to quantize and correct;
+   *  Save there writes it back to the pad. */
+  function onEditCapture(i) {
+    const clip = captures.state.clips[i]
+    if (!clip) { s.display = `C${i + 1} is empty: record it with Capt first`; return }
+    useCaptureStore().openClip(i, clip, 60000 / (midiStore.currentBpm || 120) / 4)
+    uiStore.openPanel('capture')
+    s.display = `C${i + 1} in the Piano Roll: quantize / correct, then Save to C${i + 1}`
   }
   // Capture sets (named, IndexedDB): the 8 pads saved / loaded under a name
   const captSetName = ref('')
@@ -276,6 +287,21 @@ function createRigEngine() {
   function densityMenu(ev, a) {
     if (!live.value || !(DENSITY_APPS.includes(a.id))) return
     openMenu(ev, { name: `rig_density_${a.id}`, label: arpeggiatorRow(a.id) ? 'Rig: Arp Octave' : `Rig: ${a.label} Density` })
+  }
+  /** The MIDI Learn parameter of a row's knob (Density / Swing / Gate / Intensity), or null (Chord has no Density). */
+  function knobParam(a, key) {
+    if (!a || !RIG_ACTION_APPS.includes(a.id)) return null
+    if (key === 'density') return DENSITY_APPS.includes(a.id) ? `rig_density_${a.id}` : null
+    return `rig_${key}_${a.id}`
+  }
+  /** Right-click on one of the focused row's knobs: MIDI Learn it (every row, LIVE or SIM). */
+  function knobMenu(ev, a, key) {
+    const name = knobParam(a, key)
+    if (!name) return
+    ev.preventDefault()
+    const arp = live.value && arpeggiatorRow(a.id)
+    const what = arp && key === 'density' ? 'Octave' : arp && key === 'intensity' ? 'Rate' : key[0].toUpperCase() + key.slice(1)
+    openMenu(ev, { name, label: `Rig: ${a.label} ${what}` })
   }
   // Mute / Solo on the real apps (LIVE): their note-ons are dropped at the MIDI service —
   // the whole app, or only the cables picked in its scope (e.g. Chord → Live ch 2 only).
@@ -746,6 +772,9 @@ function createRigEngine() {
    *  section a Stop left it in, else from its first one when no slot is armed by hand. */
   function songForPlay() {
     if (!live.value || playOn.value || countIn.active || songRun.value) return null
+    // Studio: Play loops the slots picked on each row (the transport only); the song plays from
+    // Performance / Arrange (and the Session Browser's own Play)
+    if (useWorkspaceStore().active === 'studio') return null
     const song = currentSong()
     if (!song?.sections.length) return null
     const r = songPaused.value
@@ -1242,6 +1271,8 @@ function createRigEngine() {
       case 'key_up': return onKeyShift(1)
       case 'key_mode': return onKeyMode()
       case 'intensity': if (app) app.intensity = value; return
+      case 'swing': if (app) app.swing = value; return
+      case 'gate': if (app) app.gate = value; return
       case 'density': if (app) app.density = value; return // Arp: octave (Drum / Seq go to rigDensity directly)
       case 'global': s.globalIntensity = value; return
       case 'tap': return tap()
@@ -2784,6 +2815,7 @@ function createRigEngine() {
     toggleSMode,
     onCapt,
     onCapturePadClick,
+    onEditCapture,
     captSetName,
     captSetPick,
     onSaveSet,
@@ -2816,6 +2848,8 @@ function createRigEngine() {
     songRun,
     openMenu,
     densityMenu,
+    knobParam,
+    knobMenu,
     muteScopes,
     appCables,
     toggleScope,
