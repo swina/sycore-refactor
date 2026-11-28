@@ -360,7 +360,10 @@ function snapshot(): SongSnapshot {
  * style; the other sequences are left alone), the tempo. Sound settings of the drum tracks are
  * kept. Returns the state before, for undoSongPlan(), and the conversion's issues.
  */
-export function applySongPlan(plan: SongPlan, opts: { drumStyleFallback?: (style: DrumStyleName) => DrumStep[][] | null; presets?: PresetMode; chordsMode?: ChordsMode } = {}): { before: SongSnapshot; issues: PlanIssue[] } {
+export function applySongPlan(plan: SongPlan, opts: { drumStyleFallback?: (style: DrumStyleName) => DrumStep[][] | null; presets?: PresetMode; chordsMode?: ChordsMode; parts?: { drums?: boolean; seq?: boolean } } = {}): { before: SongSnapshot; issues: PlanIssue[] } {
+  // parts (Generate Song): a part off leaves that app as it is (default: both on)
+  const drumsOn = opts.parts?.drums !== false
+  const seqOn = opts.parts?.seq !== false
   const before = snapshot()
   const data = songToModules(plan, { chordsMode: opts.chordsMode })
   const issues = [...data.issues]
@@ -373,42 +376,46 @@ export function applySongPlan(plan: SongPlan, opts: { drumStyleFallback?: (style
   cp.chain = [...data.chain]
   cp.persistChain()
   cp.chainEnabled = true
-  cp.drumFollow = true
+  cp.drumFollow = drumsOn || seqOn
   cp.slotLoad(data.chain[0] >= 0 ? data.chain[0] : 0)
+  const first = plan.form[0] ?? plan.sections[0].id
 
   // Drum Machine: the steps of each section's sequence (track sounds untouched)
-  const fallback = opts.drumStyleFallback ?? ((s: DrumStyleName) => dm.generateDrumPatternRaw(s))
-  for (const sec of plan.sections) {
-    let rows = data.drums[sec.id] ?? null
-    if (!rows && plan.style.drumStyle) {
-      rows = fallback(plan.style.drumStyle)
-      if (rows) issues.push({ path: `sections.${sec.id}.drums`, message: `${sec.name}: no drum grid, a ${plan.style.drumStyle} pattern used`, level: 'repaired' })
+  if (drumsOn) {
+    const fallback = opts.drumStyleFallback ?? ((s: DrumStyleName) => dm.generateDrumPatternRaw(s))
+    for (const sec of plan.sections) {
+      let rows = data.drums[sec.id] ?? null
+      if (!rows && plan.style.drumStyle) {
+        rows = fallback(plan.style.drumStyle)
+        if (rows) issues.push({ path: `sections.${sec.id}.drums`, message: `${sec.name}: no drum grid, a ${plan.style.drumStyle} pattern used`, level: 'repaired' })
+      }
+      const tracks = dm.sequences[sec.id]
+      if (!rows || !tracks) continue
+      tracks.forEach((t, ti) => {
+        const row = rows![ti]
+        t.steps = Array.from({ length: SONG_GRID_STEPS }, (_, si) => ({ ...emptyDrumStep(), ...(row?.[si] ?? {}) }))
+        t.length = SONG_GRID_STEPS
+      })
     }
-    const tracks = dm.sequences[sec.id]
-    if (!rows || !tracks) continue
-    tracks.forEach((t, ti) => {
-      const row = rows![ti]
-      t.steps = Array.from({ length: SONG_GRID_STEPS }, (_, si) => ({ ...emptyDrumStep(), ...(row?.[si] ?? {}) }))
-      t.length = SONG_GRID_STEPS
-    })
+    dm.chainEnabled = false                   // the Chord Prog chain drives the sequences
+    if (plan.style.swing != null) dm.swing = plan.style.swing
+    dm.swapSequence(first)
   }
-  dm.chainEnabled = false                   // the Chord Prog chain drives the sequences
-  if (plan.style.swing != null) dm.swing = plan.style.swing
-  const first = plan.form[0] ?? plan.sections[0].id
-  dm.swapSequence(first)
 
   // Sequencer: bank with the section's letter (the other banks are left alone)
-  const sq = useStepSequencerStore()
-  const keyName = NOTE_NAMES[plan.key.rootPc]
-  for (const sec of plan.sections) {
-    const bank = data.seqBanks[sec.id]
-    const bi = SECTION_IDS.indexOf(sec.id)
-    if (!bank || !sq.banks[bi]) continue
-    sq.banks[bi] = { ...sq.banks[bi], numSteps: bank.numSteps, basePatternLength: bank.numSteps, steps: bank.steps.map(st => ({ ...st })), selectedKey: keyName }
+  if (seqOn) {
+    const sq = useStepSequencerStore()
+    const keyName = NOTE_NAMES[plan.key.rootPc]
+    for (const sec of plan.sections) {
+      const bank = data.seqBanks[sec.id]
+      const bi = SECTION_IDS.indexOf(sec.id)
+      if (!bank || !sq.banks[bi]) continue
+      sq.banks[bi] = { ...sq.banks[bi], numSteps: bank.numSteps, basePatternLength: bank.numSteps, steps: bank.steps.map(st => ({ ...st })), selectedKey: keyName }
+    }
+    sq.chainEnabled = false                   // the Chord Prog chain drives the banks
+    sq.setActiveBank(SECTION_IDS.indexOf(first))
+    reloadSequencer()
   }
-  sq.chainEnabled = false                   // the Chord Prog chain drives the banks
-  sq.setActiveBank(SECTION_IDS.indexOf(first))
-  reloadSequencer()
 
   // Presets: none / the first section's at Load / also at each section (Chord Prog, Follow on)
   const mode = opts.presets ?? 'keep'
@@ -420,8 +427,8 @@ export function applySongPlan(plan: SongPlan, opts: { drumStyleFallback?: (style
   plan.sections.forEach((sec, i) => {
     const slot = SECTION_IDS.indexOf(sec.id)
     autoName('chord', i, sec.name, true)
-    if (dm.sequences[sec.id] && (data.drums[sec.id] || plan.style.drumStyle)) autoName('drum', slot, sec.name, true)
-    if (data.seqBanks[sec.id]) autoName('seq', slot, sec.name, true)
+    if (drumsOn && dm.sequences[sec.id] && (data.drums[sec.id] || plan.style.drumStyle)) autoName('drum', slot, sec.name, true)
+    if (seqOn && data.seqBanks[sec.id]) autoName('seq', slot, sec.name, true)
   })
 
   useMidiStore().setGlobalBpm(plan.bpm)

@@ -108,10 +108,11 @@ async function save() { await saveCurrentSession(); say(`Saved: ${currentSession
 const newMenu = ref(false)
 function addSongFrom(kind) {
   newMenu.value = false
-  if (kind === 'ai') {
+  if (kind === 'ai' || kind === 'gen') {
     ui.isChordProgOpen = true
-    nextTick(() => setTimeout(() => window.dispatchEvent(new CustomEvent('open-song-composer', { detail: { autoSong: true } })), 150))
-    say('AI Composer: Compose, then Load — the song is made with its own patterns')
+    const engine = kind === 'gen' ? 'builtin' : 'ai'
+    nextTick(() => setTimeout(() => window.dispatchEvent(new CustomEvent('open-song-composer', { detail: { autoSong: true, engine } })), 150))
+    say(kind === 'gen' ? 'Generate song: Generate, then Load — the song is made with its own patterns' : 'AI Composer: Compose, then Load — the song is made with its own patterns')
     return
   }
   const s = kind === 'example' ? exampleSong() : newSong(`Song ${lib.songs.length + 1}`)
@@ -739,6 +740,7 @@ const slotClass = (l, v, on) => on
           <div v-if="newMenu" class="absolute right-2 top-9 z-10 w-56 p-1 rounded-lg border border-white/15 bg-neutral-900 shadow-xl flex flex-col">
             <button class="text-left px-2 py-1.5 rounded hover:bg-white/10" @click="addSongFrom('empty')"><div class="text-[11px] font-bold">Empty</div><div class="text-[9px] text-neutral-500">on this session's slots</div></button>
             <button class="text-left px-2 py-1.5 rounded hover:bg-white/10" @click="addSongFrom('apps')"><div class="text-[11px] font-bold">From the apps now</div><div class="text-[9px] text-neutral-500">their slots as its own patterns</div></button>
+            <button class="text-left px-2 py-1.5 rounded hover:bg-white/10" @click="addSongFrom('gen')"><div class="text-[11px] font-bold text-synth-neon"><Sparkles class="w-3 h-3 inline" /> Generate song…</div><div class="text-[9px] text-neutral-500">built-in, no AI: key, style, form → chords, drums, bass</div></button>
             <button class="text-left px-2 py-1.5 rounded hover:bg-white/10" @click="addSongFrom('ai')"><div class="text-[11px] font-bold text-violet-300"><Sparkles class="w-3 h-3 inline" /> With the AI Composer…</div><div class="text-[9px] text-neutral-500">key, style, tempo → a song with its own patterns</div></button>
             <button class="text-left px-2 py-1.5 rounded hover:bg-white/10" @click="addSongFrom('example')"><div class="text-[11px] font-bold">Example (Nightline)</div><div class="text-[9px] text-neutral-500">six sections to start from</div></button>
           </div>

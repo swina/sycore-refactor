@@ -81,9 +81,10 @@ watch(() => props.isOpen, (v) => { if (v) bringToFront() })
 const showAiPrompt = ref(false)
 const showSongComposer = ref(false)
 const composerAutoSong = ref(false) // opened from the Session Browser: Load also makes the song
+const composerEngine = ref(undefined) // 'builtin' / 'ai' asked by the opener (else the last used)
 // the Session Browser's "New song › With the AI Composer" (window event 'open-song-composer')
 {
-  const openComposer = e => { composerAutoSong.value = !!e?.detail?.autoSong; showSongComposer.value = true }
+  const openComposer = e => { composerAutoSong.value = !!e?.detail?.autoSong; composerEngine.value = e?.detail?.engine; showSongComposer.value = true }
   window.addEventListener('open-song-composer', openComposer)
   onUnmounted(() => window.removeEventListener('open-song-composer', openComposer))
 }
@@ -704,7 +705,7 @@ function velBarColor(v) {
           </button>
           <button
             @click.stop="composerAutoSong = false; showSongComposer = true"
-            title="Compose Song (AI): key + style + tempo → slots, chain and drums"
+            title="Song: Generate (built-in, no AI) or Compose (AI) — key + style + form → slots, chain, drums, bass; Make it a song puts it in the Arranger"
             class="p-1.5 rounded-lg text-neutral-500 hover:text-synth-neon hover:bg-synth-neon/10 transition-colors"
           >
             <ListMusic class="w-4 h-4" />
@@ -2045,6 +2046,6 @@ function velBarColor(v) {
       @result="handleAiResult"
       @close="showAiPrompt = false"
     />
-    <SongComposerDialog v-if="showSongComposer" :auto-song="composerAutoSong" @close="showSongComposer = false; composerAutoSong = false" />
+    <SongComposerDialog v-if="showSongComposer" :auto-song="composerAutoSong" :engine="composerEngine" @close="showSongComposer = false; composerAutoSong = false; composerEngine = undefined" />
   </div>
 </template>

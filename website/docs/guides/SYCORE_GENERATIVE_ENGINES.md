@@ -75,9 +75,11 @@ The Sequencer also has four **bassline styles** of its own: Root-5-Oct, Offbeat,
 - **Vary**: a variation of the slot into the next empty one (`A′`), to build families of slots that belong together.
 - Source, Root, Style, Variation and Vary are also in the Play View's header.
 
-## AI Song Composer
+## Song Composer: Generate song (built-in) or AI
 
-Give it a key, a style and a tempo. The AI writes a **song plan**, which SY.CORE validates and turns into Chord Prog slots plus a chain (the song form), Drum Machine sequences and Sequencer banks. The Chord Prog's chain conducts the song, and the drums and the Sequencer switch section with it. One click undoes the whole plan.
+**Generate song** (built-in, no AI, at once): a **key** and **mode**, a **style**, a **form** — **Song** (Intro · Verse · Pre · Chorus · Verse · Pre · Chorus · Bridge · Chorus · Outro), **Short**, **Club** (Intro · Build · Drop · Break · Build · Drop 2 · Outro), **Loop**, or **Auto** from the style — and the **parts**: the Chord Prog always, **Drums** and **Sequencer (bass)** selectable (a part off leaves that app as it is). The sections belong together: they come from one progression — the Chorus starts on IV / vi (minor: VI / III), the Pre rises to V, the Bridge goes where the others don't (or borrows ♭VI ♭VII), the Intro is the Verse's first two chords, the Outro the Chorus closing on the tonic, Drop 2 / Groove 2 a strong variation; inside a section the repeats vary (Variation). The drums are the style's pattern thinned by each section's energy (a Break: hats only; the Chorus / Drop on a second variant); the bass a line of the style on the chords. Open it from the Session Browser (**New ▾ › Generate song…**: Load also makes the song), the Chord Prog (the song button, the play view's header): **Load** fills a slot per section and the chain, **Make it a song** puts it in the Arranger with the clips on those slots, **Undo** takes it back. **Generate again** for another one.
+
+**AI**: give it a key, a style (free text) and a tempo. The AI writes a **song plan**, which SY.CORE validates and turns into Chord Prog slots plus a chain (the song form), Drum Machine sequences and Sequencer banks. The Chord Prog's chain conducts the song, and the drums and the Sequencer switch section with it. One click undoes the whole plan.
 
 ## Sound Engine (Roland S-1)
 

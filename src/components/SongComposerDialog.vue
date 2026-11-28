@@ -1,7 +1,9 @@
 <script setup lang="ts">
-// AI Song Composer (lib/song-composer.ts), phase 2 UI: key + mode + style + tempo + length →
-// Compose → the plan is shown (sections, form, issues) → Apply loads it into Chord Prog (slots +
-// chain, drums + Sequencer following), Drum Machine and Sequencer banks, sets the tempo; Undo puts the previous state back.
+// Song Composer (lib/song-composer.ts): key + mode + style + tempo → a song plan, written by the AI
+// or Built-in (lib/song-gen.ts: no AI — a form, sections that belong together, Drums / Sequencer
+// selectable) → the plan is shown (sections, form, issues) → Load puts it into Chord Prog (slots +
+// chain, drums + Sequencer following), Drum Machine and Sequencer banks, sets the tempo; Make it a
+// song puts it in the Arranger; Undo puts the previous state back.
 import { ref, computed } from 'vue'
 import { X, ListMusic, Loader2, Check, Undo2, AlertTriangle } from 'lucide-vue-next'
 import { useAiAgentStore } from '@/stores/useAiAgentStore'
@@ -16,10 +18,16 @@ import type { SongPlan, PlanIssue } from '@/lib/song-plan'
 import { planToSong, addSong, songLibrary } from '@/lib/songs'
 import { adoptApps } from '@/lib/song-material'
 import { captureEngines, type EngineSnapshot } from '@/lib/engine-snapshot'
+import { generateSongPlan, drumRowsToGrids, SONG_FORMS, type SongForm } from '@/lib/song-gen'
+import { CHORD_GEN_STYLE_NAMES } from '@/lib/chord-gen-style'
+import type { ChordVariation } from '@/lib/chord-vary'
+import { useChordProgStore } from '@/stores/useChordProgStore'
+import { useDrumMachineStore } from '@/stores/useDrumMachineStore'
+import type { DrumStyleName } from '@/types/drum-machine'
 
 const emit = defineEmits<{ close: [] }>()
 /** opened from the Session Browser (New song › With the AI Composer): Load also makes it a song */
-const props = defineProps<{ autoSong?: boolean }>()
+const props = defineProps<{ autoSong?: boolean; engine?: 'builtin' | 'ai' }>()
 const aiStore = useAiAgentStore()
 
 const LS = 'SYCORE_SONG_COMPOSER_INPUT'
@@ -31,10 +39,21 @@ const bpm = ref<number>(saved?.bpm ?? useArpStore().arpBpm ?? 120)
 const bars = ref<number>(saved?.bars ?? 32)
 const presets = ref<PresetMode>(saved?.presets ?? 'keep')
 const chordsMode = ref<ChordsMode>(saved?.chordsMode ?? 'chord')
+// Built-in (no AI) or AI; Built-in: its style (the Chord Prog's Generate styles), form, variation, parts
+const engine = ref<'builtin' | 'ai'>(props.engine ?? saved?.engine ?? 'builtin')
+const genStyle = ref<string>(saved?.genStyle ?? useChordProgStore().genStyle ?? 'House')
+const form = ref<SongForm>(saved?.form ?? 'auto')
+const variation = ref<ChordVariation>(saved?.variation ?? 'light')
+const partDrums = ref<boolean>(saved?.partDrums ?? true)
+const partSeq = ref<boolean>(saved?.partSeq ?? true)
+const builtin = computed(() => engine.value === 'builtin')
+const loadLabel = computed(() => builtin.value
+  ? ['Chord Prog', partDrums.value && 'Drum Machine', partSeq.value && 'Sequencer'].filter(Boolean).join(' + ')
+  : 'Chord Prog + Drum Machine + Sequencer')
 const CHORDS_MODE_OPTIONS: { value: ChordsMode; label: string; hint: string }[] = [
   { value: 'chord', label: 'Chord', hint: 'block chords only: the Sequencer / an instrument arpeggiator does the movement' },
   { value: 'arp', label: 'Arp', hint: 'all chords arpeggiated by the Chord Prog' },
-  { value: 'mixed', label: 'AI decides', hint: 'block chords and arpeggios per section and per chord, as the AI writes them' },
+  { value: 'mixed', label: 'AI / style decides', hint: 'block chords and arpeggios per section and per chord, as the AI writes them (Built-in: arpeggiated for Arpeggio / Berlin School)' },
 ]
 const PRESET_OPTIONS: { value: PresetMode; label: string; hint: string }[] = [
   { value: 'keep', label: 'Keep current presets', hint: 'the instruments keep the sounds they have' },
@@ -70,8 +89,40 @@ const showRaw = ref(false)
 const shownIssues = computed(() => issues.value.filter(i => i.level !== 'repaired'))
 const repairedCount = computed(() => issues.value.filter(i => i.level === 'repaired').length)
 
+function saveInput() {
+  try {
+    localStorage.setItem(LS, JSON.stringify({
+      root: root.value, mode: mode.value, style: style.value, bpm: bpm.value, bars: bars.value, presets: presets.value, chordsMode: chordsMode.value,
+      engine: engine.value, genStyle: genStyle.value, form: form.value, variation: variation.value, partDrums: partDrums.value, partSeq: partSeq.value,
+    }))
+  } catch {}
+}
+
+// Built-in: at once, no AI — the drums from the Drum Machine's pattern of the style (two variants)
+function composeBuiltin() {
+  saveInput()
+  error.value = ''
+  applied.value = false
+  songAdded.value = ''
+  const dm = useDrumMachineStore()
+  const rows = () => { try { return dm.generateDrumPatternRaw(genStyle.value as DrumStyleName) } catch { return null } }
+  const p = generateSongPlan({
+    rootPc: NOTE_NAMES.indexOf(root.value as typeof NOTE_NAMES[number]), mode: mode.value, style: genStyle.value, bpm: bpm.value,
+    form: form.value, variation: variation.value, parts: { drums: partDrums.value, seq: partSeq.value },
+    drums: partDrums.value ? { main: drumRowsToGrids(rows()), alt: drumRowsToGrids(rows()) } : undefined,
+  })
+  plan.value = p
+  issues.value = []
+  raw.value = ''
+  const totalBars = p.form.reduce((t, id) => t + (p.sections.find(s => s.id === id)?.bars ?? 0), 0)
+  const input = { root: root.value, mode: mode.value, style: `${genStyle.value} · built-in`, bpm: bpm.value, bars: totalBars, presets: presets.value, chordsMode: chordsMode.value }
+  last.value = { at: new Date().toISOString(), input, plan: p, issues: [], raw: '' }
+  saveLastGeneration(last.value)
+}
+
 async function compose() {
-  try { localStorage.setItem(LS, JSON.stringify({ root: root.value, mode: mode.value, style: style.value, bpm: bpm.value, bars: bars.value, presets: presets.value, chordsMode: chordsMode.value })) } catch {}
+  if (builtin.value) return composeBuiltin()
+  saveInput()
   isLoading.value = true
   error.value = ''
   applied.value = false
@@ -95,7 +146,7 @@ function apply() {
   if (!plan.value) return
   enginesBefore = captureEngines()
   songAdded.value = ''
-  const r = applySongPlan(plan.value, { presets: presets.value, chordsMode: chordsMode.value })
+  const r = applySongPlan(plan.value, { presets: presets.value, chordsMode: chordsMode.value, ...(builtin.value ? { parts: { drums: partDrums.value, seq: partSeq.value } } : {}) })
   undo.value = r.before
   sessionUndo.set(r.before)
   issues.value = [...issues.value, ...r.issues]
@@ -137,18 +188,71 @@ const sectionName = (id: string) => plan.value?.sections.find(s => s.id === id)?
         <div class="flex items-center gap-3">
           <ListMusic class="w-5 h-5 text-synth-neon" />
           <h2 class="text-base font-black uppercase tracking-widest text-white">Compose Song</h2>
-          <span class="text-[10px] font-mono text-neutral-500">AI → Chord Prog + Drum Machine + Sequencer</span>
+          <!-- Built-in (no AI) / AI -->
+          <div class="flex rounded-lg border border-neutral-700 overflow-hidden text-[10px] font-mono uppercase tracking-widest">
+            <button v-for="e in (['builtin', 'ai'] as const)" :key="e" @click="engine = e"
+              :class="['px-2 py-0.5', engine === e ? 'bg-synth-neon/15 text-synth-neon' : 'text-neutral-500 hover:text-neutral-300']"
+              :title="e === 'builtin' ? 'Built-in: at once, no AI — a form, sections from one progression, their repeats varied' : 'AI: the AI Agent writes the song from a free style'">
+              {{ e === 'builtin' ? 'Built-in' : 'AI' }}
+            </button>
+          </div>
+          <span class="text-[10px] font-mono text-neutral-500">→ {{ loadLabel }}</span>
         </div>
         <button @click="emit('close')" class="p-1 text-neutral-400 hover:text-white"><X class="w-5 h-5" /></button>
       </div>
 
       <div class="p-5 space-y-4 overflow-y-auto">
-        <div v-if="!aiStore.isConfigured" class="bg-amber-900/20 border border-amber-800/50 rounded-lg p-3 text-sm text-amber-300">
+        <div v-if="!builtin && !aiStore.isConfigured" class="bg-amber-900/20 border border-amber-800/50 rounded-lg p-3 text-sm text-amber-300">
           AI Agent not configured. Open AI Agent settings to set up a provider and model.
         </div>
 
-        <!-- input -->
-        <div class="grid grid-cols-[auto_auto_1fr_auto_auto] gap-3 items-end text-[10px] font-mono uppercase tracking-widest text-neutral-500">
+        <!-- input: Built-in -->
+        <div v-if="builtin" class="space-y-3">
+          <div class="grid grid-cols-[auto_auto_1fr_auto_auto] gap-3 items-end text-[10px] font-mono uppercase tracking-widest text-neutral-500">
+            <label class="flex flex-col gap-1">Key
+              <select v-model="root" class="bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-sm text-white normal-case">
+                <option v-for="n in NOTE_NAMES" :key="n" :value="n">{{ n }}</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">Mode
+              <select v-model="mode" class="bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-sm text-white normal-case">
+                <option v-for="m in MODE_OPTIONS" :key="m" :value="m">{{ m === 'harmonicMinor' ? 'harmonic minor' : m }}</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">Style
+              <select v-model="genStyle" class="bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-sm text-white normal-case" title="The Chord Prog's Generate styles: chord lengths, 7ths, Arp; the drums' pattern; the bass line">
+                <option v-for="n in CHORD_GEN_STYLE_NAMES" :key="n" :value="n">{{ n }}</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">BPM
+              <input v-model.number="bpm" type="number" min="40" max="240" class="w-16 bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-sm text-white" />
+            </label>
+            <label class="flex flex-col gap-1">Variation
+              <select v-model="variation" class="bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-sm text-white normal-case" title="Inside a section, how its repeats change (as the Chord Prog's Generate)">
+                <option value="off">Off</option><option value="light">Light</option><option value="strong">Strong</option>
+              </select>
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-mono uppercase tracking-widest text-neutral-500">
+            <span class="mr-1">Form</span>
+            <button v-for="f in SONG_FORMS" :key="f.value" @click="form = f.value" :title="f.hint"
+              :class="['px-2.5 py-1 rounded-lg border text-[10px] font-mono uppercase tracking-wider transition-colors',
+                form === f.value ? 'border-synth-neon/60 bg-synth-neon/10 text-synth-neon' : 'border-neutral-700 text-neutral-500 hover:text-neutral-300']">{{ f.label }}</button>
+            <span class="ml-3 mr-1">Parts</span>
+            <span class="px-2.5 py-1 rounded-lg border border-purple-500/50 text-purple-200" title="The chords: always">Chord Prog</span>
+            <label class="flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer" :class="partDrums ? 'border-orange-500/60 text-orange-300' : 'border-neutral-700 text-neutral-500'"
+                   title="Drum Machine sequences A…: the style's pattern, thinned by each section's energy (the Chorus / Drop on a second variant); off: the Drum Machine is left as it is">
+              <input v-model="partDrums" type="checkbox" class="accent-orange-500" /> Drums
+            </label>
+            <label class="flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer" :class="partSeq ? 'border-cyan-500/60 text-cyan-300' : 'border-neutral-700 text-neutral-500'"
+                   title="Sequencer banks A…: a bass line of the style on the chords (none in a Break, sparse in Intro / Outro); off: the Sequencer is left as it is">
+              <input v-model="partSeq" type="checkbox" class="accent-cyan-500" /> Sequencer (bass)
+            </label>
+          </div>
+        </div>
+
+        <!-- input: AI -->
+        <div v-else class="grid grid-cols-[auto_auto_1fr_auto_auto] gap-3 items-end text-[10px] font-mono uppercase tracking-widest text-neutral-500">
           <label class="flex flex-col gap-1">Key
             <select v-model="root" class="bg-neutral-900 border border-neutral-700 rounded px-2 py-1 text-sm text-white normal-case">
               <option v-for="n in NOTE_NAMES" :key="n" :value="n">{{ n }}</option>
@@ -198,10 +302,10 @@ const sectionName = (id: string) => plan.value?.sections.find(s => s.id === id)?
           </div>
         </div>
 
-        <button :disabled="isLoading || !aiStore.isConfigured" @click="compose"
+        <button :disabled="isLoading || (!builtin && !aiStore.isConfigured)" @click="compose"
           class="w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-synth-neon/15 border border-synth-neon/40 text-synth-neon text-xs font-black uppercase tracking-widest hover:bg-synth-neon/25 disabled:opacity-40">
           <Loader2 v-if="isLoading" class="w-4 h-4 animate-spin" />
-          {{ isLoading ? 'Composing…' : plan ? 'Compose again' : 'Compose' }}
+          {{ isLoading ? 'Composing…' : builtin ? (plan ? 'Generate again' : 'Generate song') : plan ? 'Compose again' : 'Compose' }}
         </button>
 
         <div v-if="error" class="bg-red-900/20 border border-red-800/50 rounded-lg p-3 text-xs text-red-300 font-mono">{{ error }}</div>
@@ -268,7 +372,7 @@ const sectionName = (id: string) => plan.value?.sections.find(s => s.id === id)?
           <div class="flex gap-2">
             <button v-if="!applied" @click="apply"
               class="flex-1 flex items-center justify-center gap-2 py-2 rounded-lg bg-purple-600/30 border border-purple-500 text-purple-200 text-xs font-black uppercase tracking-widest hover:bg-purple-600/50">
-              <Check class="w-4 h-4" /> Load into Chord Prog + Drum Machine + Sequencer
+              <Check class="w-4 h-4" /> Load into {{ loadLabel }}
             </button>
             <template v-else>
               <span class="flex-1 text-[11px] font-mono text-emerald-400 self-center">
