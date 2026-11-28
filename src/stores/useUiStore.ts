@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
-import { ref, computed, watch, type Ref, type ComputedRef } from 'vue'
+import { seqKeyModeOf, type SeqKeyMode } from '@/lib/seq-key-mode'
+import { ref, reactive, computed, watch, type Ref, type ComputedRef } from 'vue'
 import { useAuthStore } from './useAuthStore'
 import { useConfigStore } from './useConfigStore'
 import { userKey } from '@/lib/userKey'
@@ -235,8 +236,22 @@ export const useUiStore = defineStore('ui', () => {
   const readSeqFollow = (): 'degree' | 'chromatic' => (localStorage.getItem(userKey('SYCORE_SEQ_FOLLOW')) === 'chromatic' ? 'chromatic' : 'degree')
   const seqFollowMode: Ref<'degree' | 'chromatic'> = ref(readSeqFollow())
   // The Sequencer's Gen in the key of the Chord Prog's chords (chord-key.ts detectKey) — Performance's "Key: CP".
-  const readSeqGenKeyFromProg = (): boolean => { try { return localStorage.getItem(userKey('SYCORE_SEQ_GEN_KEY_CP')) === '1' } catch { return false } }
-  const seqGenKeyFromProg: Ref<boolean> = ref(readSeqGenKeyFromProg())
+  // One per lane (main / bass / arp — lib/seq-lanes.ts keySuffix): CP / Own / Key / Stay (lib/seq-key-mode.ts).
+  // A lane never set: its Key CP on / off of before (CP / Own), else the main lane's.
+  const SEQ_KEY_LANES = { main: '', bass: '_BASS', arp: '_ARP' } as const
+  type SeqKeyLane = keyof typeof SEQ_KEY_LANES
+  const readSeqKeyMode = (lane: SeqKeyLane): SeqKeyMode => {
+    try {
+      const m = seqKeyModeOf(localStorage.getItem(userKey('SYCORE_SEQ_KEY_MODE' + SEQ_KEY_LANES[lane])))
+      if (m) return m
+      const v = localStorage.getItem(userKey('SYCORE_SEQ_GEN_KEY_CP' + SEQ_KEY_LANES[lane])) ?? localStorage.getItem(userKey('SYCORE_SEQ_GEN_KEY_CP'))
+      return v === '1' ? 'cp' : 'own'
+    } catch { return 'own' }
+  }
+  const readSeqKeyModeAll = () => ({ main: readSeqKeyMode('main'), bass: readSeqKeyMode('bass'), arp: readSeqKeyMode('arp') })
+  const seqKeyMode = reactive<Record<SeqKeyLane, SeqKeyMode>>(readSeqKeyModeAll())
+  /** The main lane's Key: CP (as before the lanes had their own). */
+  const seqGenKeyFromProg = computed<boolean>({ get: () => seqKeyMode.main === 'cp', set: v => { seqKeyMode.main = v ? 'cp' : 'own' } })
   // AUTO SEQ (the Chord Prog's header): the Sequencer's lanes generate again when the progression's key /
   // scale changes (core/engines/sequencer.js).
   const readSeqAutoRegen = (): boolean => { try { return localStorage.getItem(userKey('SYCORE_SEQ_AUTO_REGEN')) === '1' } catch { return false } }
@@ -702,8 +717,8 @@ export const useUiStore = defineStore('ui', () => {
   watch(seqFollowMode, (v) => {
     try { localStorage.setItem(userKey('SYCORE_SEQ_FOLLOW'), v) } catch {}
   })
-  watch(seqGenKeyFromProg, (v) => {
-    try { localStorage.setItem(userKey('SYCORE_SEQ_GEN_KEY_CP'), v ? '1' : '0') } catch {}
+  watch(() => ({ ...seqKeyMode }), (v) => {
+    try { for (const l of Object.keys(SEQ_KEY_LANES) as SeqKeyLane[]) localStorage.setItem(userKey('SYCORE_SEQ_KEY_MODE' + SEQ_KEY_LANES[l]), v[l]) } catch {}
   })
   watch(seqAutoRegen, (v) => {
     try { localStorage.setItem(userKey('SYCORE_SEQ_AUTO_REGEN'), v ? '1' : '0') } catch {}
@@ -717,7 +732,7 @@ export const useUiStore = defineStore('ui', () => {
       lastPlaylistName.value = localStorage.getItem(userKey('S1_LAST_PLAYLIST')) || ''
       seqAutoStart.value = localStorage.getItem(userKey('SYCORE_SEQ_AUTOSTART')) !== 'false'
       seqFollowMode.value = readSeqFollow()
-      seqGenKeyFromProg.value = readSeqGenKeyFromProg()
+      Object.assign(seqKeyMode, readSeqKeyModeAll())
       seqAutoRegen.value = readSeqAutoRegen()
     }
   })
@@ -759,7 +774,7 @@ export const useUiStore = defineStore('ui', () => {
     showUnifiedMidiManager, unifiedMidiManagerTab, isMidiWizardOpen, isMidiFlowOpen, midiFlowTab,
     midiActionsActiveTab, midiActionsSelectedDevice, enabledControllerDesignerPresetIds,
     isPanelCollapsed, showFavoritesOnly, toolbarIconSize, isFullscreen,
-    isPlayingPreview, isPlayingBacking, isSequencerPlaying, seqAutoStart, seqFollowMode, seqGenKeyFromProg, seqAutoRegen, seqDecoupled, isAudioPlaying, lastPlaylistName,
+    isPlayingPreview, isPlayingBacking, isSequencerPlaying, seqAutoStart, seqFollowMode, seqGenKeyFromProg, seqKeyMode, seqAutoRegen, seqDecoupled, isAudioPlaying, lastPlaylistName,
     activeVisualizerCategory, seqCurrentConfig, seqCurrentConfig2, seqGlobalTranspose, seqActiveSlot,
     globalModCC, globalTranspose,
     theme, toggleTheme,

@@ -17,7 +17,7 @@ import type { SongLibrary } from './songs'
 export interface SessionData {
   engines: EngineSnapshot | null
   /** the Rig's settings as stored (SYCORE_RIG_SYNC / _FADES / _CH_FADES); null = left as they are */
-  rig: { sync: unknown; fades: unknown; chFades: unknown }
+  rig: { sync: unknown; fades: unknown; chFades: unknown; slotPerf?: unknown }
   songs: SongLibrary | null
   /** the Rig's capture pads C1–C8 (their clips, null an empty pad); missing (saved before): left as they are */
   captures?: (unknown | null)[] | null

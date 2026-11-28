@@ -218,6 +218,51 @@ describe('Sequencer engine — no panel mounted', () => {
     expect(engine.dynamicDegreeShift.value).toBe(1)
     expect(engine.dynamicMidiTranspose.value).toBe(0)
   })
+  it('Key: Stay — neither the Chord Prog nor a note played moves the pattern', async () => {
+    const { engine } = setup()
+    const ui = useUiStore()
+    ui.seqFollowMode = 'degree'
+    ui.seqKeyMode.main = 'stay'
+    engine.selectedKey.value = 'C'
+    engine.selectedScale.value = 'Major'
+    const midiStore = useMidiStore()
+    vi.spyOn(midiStore, 'hasExplicitInputRouting').mockReturnValue(true as any)
+    vi.spyOn(midiStore, 'isDeviceRoutedToApp').mockReturnValue(true as any)
+    window.dispatchEvent(new CustomEvent('toggle-sequencer2', { detail: { play: true } }))
+    await flush()
+    ;(midiStore.sendNoteOn as any).mockRestore()
+    window.dispatchEvent(new CustomEvent('cp-chord-on', { detail: { rootPc: 2, name: 'Dm', pcs: [2, 5, 9] } }))
+    for (const n of [62, 65, 69]) midiStore.sendNoteOn(n, 100, 1, MidiSource.CHORD_PROG)
+    window.dispatchEvent(new CustomEvent('virtual-midi-note', { detail: { type: 'on', note: 57, velocity: 100, chan: 1 } }))
+    await flush()
+    expect(engine.dynamicDegreeShift.value).toBe(0)
+    expect(engine.dynamicChordPcs.value).toBeNull()
+    ui.seqKeyMode.main = 'own'
+  })
+  it('Key: Key — the Chord Prog is ignored; a chord played moves it by its lowest note and is the one it fits to', async () => {
+    const { engine } = setup()
+    const ui = useUiStore()
+    ui.seqFollowMode = 'degree'
+    ui.seqKeyMode.main = 'key'
+    engine.fitMode.value = 'chord'
+    engine.selectedKey.value = 'C'
+    engine.selectedScale.value = 'Major'
+    const midiStore = useMidiStore()
+    vi.spyOn(midiStore, 'hasExplicitInputRouting').mockReturnValue(true as any)
+    vi.spyOn(midiStore, 'isDeviceRoutedToApp').mockReturnValue(true as any)
+    window.dispatchEvent(new CustomEvent('toggle-sequencer2', { detail: { play: true } }))
+    await flush()
+    ;(midiStore.sendNoteOn as any).mockRestore()
+    window.dispatchEvent(new CustomEvent('cp-chord-on', { detail: { rootPc: 2, name: 'Dm', pcs: [2, 5, 9] } }))
+    for (const n of [62, 65, 69]) midiStore.sendNoteOn(n, 100, 1, MidiSource.CHORD_PROG)
+    await flush()
+    expect(engine.dynamicDegreeShift.value).toBe(0) // the Chord Prog: ignored
+    // A minor played (E A C, the lowest first, then the others): the root A — the lowest held
+    for (const n of [57, 60, 64]) window.dispatchEvent(new CustomEvent('virtual-midi-note', { detail: { type: 'on', note: n, velocity: 100, chan: 1 } }))
+    expect(engine.dynamicDegreeShift.value).toBe(-2)
+    expect(engine.dynamicChordPcs.value).toEqual([0, 4, 9])
+    ui.seqKeyMode.main = 'own'
+  })
   it("a bank coming in while following the Chord Prog: moved onto the chord held at once, by its own key", async () => {
     const { engine } = setup()
     const ui = useUiStore()
@@ -274,7 +319,10 @@ describe('Sequencer engine — no panel mounted', () => {
     expect(engine.alignOffset.value).toBe(2) // C → D
     expect(engine.dynamicDegreeShift.value).toBe(0) // the chord D is the progression's tonic
     engine.selectedKey.value = 'A'
-    expect(engine.alignOffset.value).toBe(5) // A → D: up a 4th (the nearest way)
+    // C / E written "in A" (A minor): into D major the way that keeps them in it (+2, B minor), not onto D minor
+    expect(engine.alignOffset.value).toBe(2)
+    engine.steps.value = engine.steps.value.map((st: any, i: number) => ({ ...st, notes: i === 0 ? [57, 61, 64] : st.notes })) // A C# E
+    expect(engine.alignOffset.value).toBe(5) // A major → D major: up a 4th
     ui.seqGenKeyFromProg = false
     expect(engine.alignOffset.value).toBe(0)
   })

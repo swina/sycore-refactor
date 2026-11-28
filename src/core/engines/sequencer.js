@@ -43,7 +43,7 @@ import { swingFraction, swingDelay, gateFactor } from '@/lib/rig-feel'
 import { audioTimeToPerfMs, perfMsToAudioTime } from '@/lib/audio-clock'
 import { userKey } from '@/lib/userKey'
 import { rigReports, rigLaneRows } from '@/lib/rig-live'
-import { degreeShift, transposeDiatonic, fitToChord, seqFitOf } from '@/lib/seq-gen/harmony'
+import { degreeShift, transposeDiatonic, fitToChord, seqFitOf, alignShift, chordPcs } from '@/lib/seq-gen/harmony'
 import { pickOnsets, euclidOnsets, randomOnsets } from '@/lib/seq-gen/rhythm'
 import { melodyLine, motifLength, repeatOnsets, arpDegrees } from '@/lib/seq-gen/melody'
 import { berlinLine, sweepShape } from '@/lib/seq-gen/berlin'
@@ -56,6 +56,7 @@ import { captureLaneSound, laneSoundMessages, laneSoundLabel } from '@/lib/lane-
 import { markPresetSent } from '@/lib/songs'
 import { useSeqDeviceParamsStore } from '@/stores/useSeqDeviceParamsStore'
 import { useChordProgStore } from '@/stores/useChordProgStore'
+import { onCaptureHarmony } from '@/lib/capture-harmony'
 
 export const DEFAULT_STEP = {
   active: false,
@@ -395,29 +396,41 @@ function createSequencerEngine(lane = 'main') {
     for (const o of own) midiService.sendCC(o.cc, value, ch0, SRC, null, chOpts({ onlyTargets: [o.device] }))
   }
   const keyPc = () => Math.max(0, NOTE_NAMES.indexOf(selectedKey.value))
+  // What this lane follows (uiStore.seqKeyMode, lib/seq-key-mode.ts): cp · own · key (a note / chord played
+  // into it only) · stay (nothing: the pattern as written)
+  const keyMode = () => uiStore.seqKeyMode?.[lane] ?? 'own'
+  // Key mode: the notes held on its input (not the Chord Prog's), the lowest the root, three or more the chord
+  const _inHeld = new Set()
   const scaleNow = () => SCALES[selectedScale.value] ?? SCALES['Major']
   // Key alignment (Key: CP on, following the Chord Prog — playing, or a chord held): a bank written in
   // another key than the progression's (detectedKey) plays transposed into it, the pattern itself kept —
   // by the nearest way (−6…+5 semitones), and moved by degree in the progression's scale when it has one
   // (a mode). 0 / the bank's own key and scale otherwise.
   const alignKey = computed(() => {
-    if (!uiStore.seqGenKeyFromProg || uiStore.seqDecoupled || uiStore.seqFollowMode === 'chromatic') return null
+    if (keyMode() !== 'cp' || uiStore.seqDecoupled || uiStore.seqFollowMode === 'chromatic') return null
     if (!_followsCp.value) return null
     const cp = useChordProgStore()
     if (!cp.isPlaying && !_cpHeld.value) return null
     const k = progKey()
     return k ? k : null
   })
+  // (the shift that keeps the most of the pattern's notes in the progression's scale: a bank in A minor
+  // on a C major progression stays where it is — the relative key — instead of going onto C minor)
   const alignOffset = computed(() => {
     const k = alignKey.value
     if (!k) return 0
-    const d = ((((k.root - keyPc()) % 12) + 12) % 12)
-    return d > 5 ? d - 12 : d
+    const notes = steps.value.filter(st => st?.active).flatMap(st => st.notes ?? [])
+    return alignShift(notes, keyPc(), k.root, (k.scale && SCALES[k.scale]) || (k.mode === 'minor' ? SCALES['Minor'] : SCALES['Major']))
   })
   const playKeyPc = () => (alignKey.value ? alignKey.value.root : keyPc())
   const playScale = () => (alignKey.value?.scale && SCALES[alignKey.value.scale]) || scaleNow()
   /** A note received moves the pattern: by scale degree (default) or by semitones (as before). */
   function followNote(note, sourceApp) {
+    if (_capt) return // Harmony: a capture clip drives the lane (applyCapt), nothing else moves it
+    const km = keyMode()
+    // Stay: the pattern as written · Key: the Chord Prog doesn't move it (only what's played into it)
+    if (km === 'stay') { dynamicMidiTranspose.value = 0; dynamicDegreeShift.value = 0; dynamicChordPcs.value = null; _followsCp.value = false; return }
+    if (km === 'key' && sourceApp === MidiSource.CHORD_PROG) return
     _followsCp.value = sourceApp === MidiSource.CHORD_PROG
     if (uiStore.seqFollowMode === 'chromatic') {
       dynamicDegreeShift.value = 0
@@ -426,12 +439,55 @@ function createSequencerEngine(lane = 'main') {
       return
     }
     const fromCp = sourceApp === MidiSource.CHORD_PROG
-    const root = fromCp && _cpRootPc !== null ? _cpRootPc : ((note % 12) + 12) % 12
+    // Key: the lowest note held on its input is the root, three or more held the chord (Fit CHD)
+    const held = km === 'key' && _inHeld.size ? [..._inHeld] : null
+    const root = fromCp && _cpRootPc !== null ? _cpRootPc : held ? ((Math.min(...held) % 12) + 12) % 12 : ((note % 12) + 12) % 12
     dynamicMidiTranspose.value = 0
     dynamicDegreeShift.value = degreeShift(root, playKeyPc(), playScale())
-    const pcs = fromCp && fitMode.value === 'chord' ? _cpChordPcs : null
+    const pcs = fitMode.value !== 'chord' ? null : fromCp ? _cpChordPcs : held && held.length >= 3 ? chordPcs(held) : null
     if (pcs?.join() !== dynamicChordPcs.value?.join()) dynamicChordPcs.value = pcs
   }
+  // Harmony (lib/capture-harmony.ts): a Rig capture clip picked to drive this lane — its notes sounding
+  // move the pattern as Key mode does (the lowest the root, three or more the chord with Fit CHD), the
+  // Chord Prog ignored meanwhile. Released (no clip drives it): back to its Key mode. Ahead of time as
+  // the Chord Prog's chords (`at`): taken by the first step at or after it.
+  let _capt = null // the notes driving it now, or null
+  let _pendingCapt = null // { notes, at }
+  function applyCapt(notes) {
+    if (notes?.length) {
+      _capt = notes
+      _followsCp.value = false
+      if (uiStore.seqFollowMode === 'chromatic') {
+        dynamicDegreeShift.value = 0
+        dynamicChordPcs.value = null
+        dynamicMidiTranspose.value = notes[0] - sequenceRootMidi.value
+      } else {
+        dynamicMidiTranspose.value = 0
+        dynamicDegreeShift.value = degreeShift(((notes[0] % 12) + 12) % 12, playKeyPc(), playScale())
+        const pcs = fitMode.value === 'chord' && notes.length >= 3 ? chordPcs(notes) : null
+        if (pcs?.join() !== dynamicChordPcs.value?.join()) dynamicChordPcs.value = pcs
+      }
+      _writeFollowState()
+      return
+    }
+    if (!_capt) return
+    _capt = null
+    dynamicMidiTranspose.value = 0; dynamicDegreeShift.value = 0; dynamicChordPcs.value = null
+    _writeFollowState()
+    if (keyMode() === 'cp' || keyMode() === 'own') refollowChord()
+  }
+  function _takePendingCapt(atMs) {
+    const c = _pendingCapt
+    if (!c || (c.at != null && atMs < c.at - 2)) return
+    _pendingCapt = null
+    applyCapt(c.notes)
+  }
+  const offCaptHarmony = onCaptureHarmony((l, notes, at) => {
+    if (l !== lane) return
+    if (at != null && at - performance.now() > 5 && isPlaying.value) { _pendingCapt = { notes, at }; return }
+    _pendingCapt = null
+    applyCapt(notes)
+  })
   const sequenceRootMidi = computed(() => {
     const firstActiveStep = steps.value.find(s => s.active && s.notes && s.notes.length > 0)
     if (firstActiveStep) {
@@ -566,8 +622,11 @@ function createSequencerEngine(lane = 'main') {
    *  chords without a cable (they did only with one: without it a lane never moved, while switching Fit
    *  CHD on pinned it to the chord of that moment). */
   function _cpFollowing(note) {
+    if (_capt) return false
     if (note == null || !isPlaying.value || isRecording.value || uiStore.seqDecoupled) return false
-    return uiStore.seqGenKeyFromProg || isAppSourceAllowed(MidiSource.CHORD_PROG, note)
+    const km = keyMode()
+    if (km === 'stay' || km === 'key') return false
+    return km === 'cp' || isAppSourceAllowed(MidiSource.CHORD_PROG, note)
   }
   /** The follow written into the playback state at once (the step being played takes it). */
   function _writeFollowState() {
@@ -904,7 +963,7 @@ function createSequencerEngine(lane = 'main') {
     const family = mode === 'minor' ? MINOR_FAMILY : MAJOR_FAMILY
     if (!family.includes(selectedScale.value)) selectedScale.value = mode === 'minor' ? 'Minor' : 'Major'
   }
-  // Gen "Key: CP" (uiStore.seqGenKeyFromProg): the key the Chord Prog's chords sit in (chord-key.ts
+  // Gen "Key: CP" (uiStore.seqKeyMode[lane] 'cp', one per lane): the key the Chord Prog's chords sit in (chord-key.ts
   // detectKey — the chain when it is on, else the slot's active steps; its own key file as the hint).
   // With no exact key (Modal Chords, a genre file, a key file on Both): the mode too (detectScale —
   // Dorian, Mixolydian…; Modal Chords' Root as the tonic when set), `scale` set.
@@ -912,7 +971,7 @@ function createSequencerEngine(lane = 'main') {
     return useChordProgStore().detectedKey ?? null
   }
   function applyProgKey() {
-    if (!uiStore.seqGenKeyFromProg) return
+    if (keyMode() !== 'cp') return
     const k = progKey()
     if (k) applyKey(k.root, k.mode, k.scale ?? null)
   }
@@ -957,7 +1016,8 @@ function createSequencerEngine(lane = 'main') {
   // (switching AUTO SEQ on regenerates nothing: only the next change of key does)
   watch(() => progKey()?.label ?? null, (label, prev) => {
     _autoRegenStop?.(); _autoRegenStop = null
-    if (!uiStore.seqAutoRegen || !label || label === prev || uiStore.seqDecoupled) return
+    // (not a lane on Key / Stay: it doesn't follow the Chord Prog's key)
+    if (!uiStore.seqAutoRegen || !label || label === prev || uiStore.seqDecoupled || keyMode() === 'key' || keyMode() === 'stay') return
     _autoRegenStop = uiTimeout(() => {
       _autoRegenStop = null
       const k = progKey()
@@ -1451,6 +1511,11 @@ function createSequencerEngine(lane = 'main') {
     if (isPlaying.value && !isRecording.value && _lastCpNote !== null) followNote(_lastCpNote, MidiSource.CHORD_PROG)
   })
   const _onChordRelease = () => { _lastCpNote = null; _cpHeld.value = false }
+  watch(keyMode, m => {
+    if (_capt) return // Harmony drives it: its Key mode is taken back on the release
+    if (m === 'stay' || m === 'key') { dynamicMidiTranspose.value = 0; dynamicDegreeShift.value = 0; dynamicChordPcs.value = null; _followsCp.value = false; _writeFollowState() }
+    else refollowChord()
+  })
   window.addEventListener('cp-chord-release', _onChordRelease)
 
   const handleIncomingNote = (type, note, velocity, chan, inputId, sourceApp) => {
@@ -1463,6 +1528,11 @@ function createSequencerEngine(lane = 'main') {
       if (uiStore.seqDecoupled) return
     }
     const allowed = sourceApp ? isAppSourceAllowed(sourceApp, note) : isMidiDeviceAllowed(chan, inputId, note)
+    // Key mode: the notes held on its input (played, not the Chord Prog's)
+    if (allowed && sourceApp !== MidiSource.CHORD_PROG) {
+      if (type === 'on' && velocity > 0) _inHeld.add(note)
+      else _inHeld.delete(note)
+    }
 
     // When the panel is closed: still handle auto-start and transposition (no
     // preset-linking concept here — see docs/plans/modular/new-step-sequencer.md's
@@ -1807,6 +1877,7 @@ function createSequencerEngine(lane = 'main') {
           // a Stop queued on the bar line (stop-gate.ts): no step from there on
           if (stopGate.reached(tMs ?? audioTimeToPerfMs(time))) return
           if (_pendingChord) _takePendingChord(tMs ?? audioTimeToPerfMs(time))
+          if (_pendingCapt) _takePendingCapt(tMs ?? audioTimeToPerfMs(time))
           if (startPending.value) startPending.value = false // once per start: the first step is here
           // A Rig pad's stop: on its sync point of the song grid; the notes still sounding end there.
           if (_seqStopSteps && tMs != null) {
@@ -2067,6 +2138,7 @@ function createSequencerEngine(lane = 'main') {
     unsubNote?.()
     unsubAppNote?.()
     unsubCC?.()
+    offCaptHarmony()
   })
 
   return {
@@ -2078,7 +2150,7 @@ function createSequencerEngine(lane = 'main') {
     fitMode, alignOffset, isPlaying, isRecording, currentStep, selectedStepIdx, syncTrack, genDensity, rhythmMode, syncopation, euclidRotation, melodyMode, varyAmount, arpNotes, arpModeForGen,
     swingAmount, basePatternLength, selectedOctave, octaveRange, numSteps, steps,
     param1CC, param2CC, clampParam1CC, clampParam2CC, param1Variation, param2Variation,
-    dynamicMidiTranspose, dynamicDegreeShift, gridCurrentStep, systemClock, tempoMultiplier, sequenceDirection,
+    dynamicMidiTranspose, dynamicDegreeShift, dynamicChordPcs, gridCurrentStep, systemClock, tempoMultiplier, sequenceDirection,
     TEMPO_MULTIPLIERS, SEQ_DIRECTIONS,
     // actions
     syncLocalToBank, loadBankIntoLocal, selectBank, generateSequence, regenerateParams, journaledGenerate, duplicateLength, reduceLength,

@@ -97,6 +97,60 @@ export function fitToChord(note: number, pcs: readonly number[], strong: boolean
   if (pcs.includes(pc)) return note
   if (strong) return nearestChordTone(note, pcs)
   if (pcs.includes(mod12(pc - 1))) return note - 1
-  const inScale = scale.includes(mod12(pc - keyPc))
+  // in the scale as the chord bends it (a borrowed Bb in C major: B → Bb, so an E over it is no longer
+  // taken for a scale tone it isn't)
+  const inScale = chordScale(scale, keyPc, pcs).includes(mod12(pc - keyPc))
   return inScale ? note : nearestChordTone(note, pcs)
+}
+
+/** Runs of three semitones in a row (a scale step pattern that sounds chromatic). */
+function chromaticRuns(rel: readonly number[]): number {
+  const set = new Set(rel)
+  let n = 0
+  for (const p of set) if (set.has(mod12(p + 1)) && set.has(mod12(p + 2))) n++
+  return n
+}
+
+/**
+ * The scale (intervals above the key's tonic) as a chord sounding bends it: each chord tone outside it
+ * takes the place of the scale tone a half step away that is not a chord tone — the one that leaves the
+ * scale without three half steps in a row (C major, Bb chord: B → Bb, Mixolydian; D chord: F → F#,
+ * Lydian; Eb chord: E → Eb). None a half step away (a pentatonic's gap): added. In-scale chords: the
+ * scale as it is.
+ */
+export function chordScale(scale: readonly number[], keyPc: number, pcs: readonly number[]): number[] {
+  let rel = [...scale]
+  for (const cp of pcs) {
+    const r = mod12(cp - keyPc)
+    if (rel.includes(r)) continue
+    const isTone = (x: number) => pcs.includes(mod12(x + keyPc))
+    const cands = [mod12(r + 1), mod12(r - 1)].filter(x => rel.includes(x) && !isTone(x))
+    if (!cands.length) { rel = [...rel, r]; continue }
+    const options = cands.map(c => rel.map(x => (x === c ? r : x)))
+    options.sort((a, b) => chromaticRuns(a) - chromaticRuns(b)) // (stable: the upper one on a tie)
+    rel = options[0]
+  }
+  return [...new Set(rel)].sort((a, b) => a - b)
+}
+
+/**
+ * Key: CP — the semitones (−6…+5) that bring a pattern written on `fromKeyPc` into the scale on
+ * `toKeyPc`: the shift that keeps the most of its notes in that scale (A minor into C major: 0, the
+ * relative key — not +3 onto C minor, out of the key); on a tie the nearest way from tonic to tonic,
+ * then the smaller shift. No notes: tonic to tonic.
+ */
+export function alignShift(notes: readonly number[], fromKeyPc: number, toKeyPc: number, toScale: readonly number[]): number {
+  const d = mod12(toKeyPc - fromKeyPc)
+  const rootShift = d > 5 ? d - 12 : d
+  if (!notes.length || !toScale.length) return rootShift
+  let best = rootShift
+  let bestScore = -1
+  for (let sh = -6; sh <= 5; sh++) {
+    let score = 0
+    for (const n of notes) if (toScale.includes(mod12(n + sh - toKeyPc))) score++
+    const better = score > bestScore
+      || (score === bestScore && (sh === rootShift || (best !== rootShift && Math.abs(sh) < Math.abs(best))))
+    if (better) { best = sh; bestScore = score }
+  }
+  return best
 }

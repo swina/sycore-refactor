@@ -4,6 +4,9 @@
 // Rig panel's layout and in the Rig Controls panel (Performance), either open without the other.
 import { ref } from 'vue'
 import { undo } from '@/lib/rig-controller'
+import { transposeParam } from '@/lib/rig-actions'
+import { HARMONY_LANES, HARMONY_LANE_LABEL } from '@/lib/capture-harmony'
+import { SEQ_KEY_MODES, SEQ_KEY_MODE_LABEL, SEQ_KEY_MODE_HINT } from '@/lib/seq-key-mode'
 import { rigFollowPlay } from '@/lib/rig-live'
 import { useRigEngine } from '@/core/engines/rig'
 import { useUiStore } from '@/stores/useUiStore'
@@ -13,9 +16,16 @@ defineProps({ only: { type: String, required: true } }) // transport | template 
 const {
   s, live, focused, btn, btnIdle, btnOn, tap, cycleSync, SYNC_SHORT, syncButton, fadesOpen, isRigApp, learnMenu,
   tplDevice, refreshInputs, tplDevices, mappedDevices, tplLeds, tplCount, exportTemplate, importTemplate, clearTemplate, tplMsg,
-  onFill, repeaterOn, repeaterOff, toggleSeqFree, chainOn, toggleChain, setFocus, learnedRing, onKeyShift, tempoStep, tempoDrag, tempoRound, drumStore, fillClass, toggleAutoFill, autoFillEvery, cycleAutoFillEvery, toggleFollowPlay, keyText, onKeyMode,
+  onFill, setFocus, learnedRing, onKeyShift, tempoStep, tempoDrag, tempoRound, drumStore, fillClass, toggleAutoFill, autoFillEvery, cycleAutoFillEvery, toggleFollowPlay, keyText, onKeyMode,
   knobLabel, knobTitle, knobValue, knobMenu, knobParam, toggleGenMode, holding, holdStart, holdEnd, doPanic, doInt, toggleShift,
+  setSeqKey, seqKeyModeOfRow, transposeOf, transposeNext, perfSlot, focusStep,
+  captures, sMode, harmonySlot, harmonySlotNext, harmonyLanes, toggleHarmony,
 } = useRigEngine()
+// Transpose (a press: the next step) under the knobs of the app picked (not the Drums); Seq Key on the Seq lanes
+const TRANSPOSE_IDS = ['chord', 'seq', 'bass', 'arp']
+const SEQ_KEY_IDS = ['seq', 'bass', 'arp']
+const seg = on => ['px-1.5 font-bold', on ? 'bg-amber-600 text-black' : 'text-neutral-500 hover:text-neutral-300']
+const stepText = n => (n > 0 ? `+${n}` : String(n))
 const tplFile = ref(null)
 // the knobs' app buttons: short names (they fit the column)
 const KNOB_APP_SHORT = { drum: 'DR', chord: 'CHR', seq: 'SEQ', bass: 'BAS', arp: 'ARP' }
@@ -82,31 +92,18 @@ const takes = useSessionTakesStore()
   <template v-else-if="only === 'performance'">
     <section class="p-3 rounded-lg bg-white/[0.03] border border-white/10 space-y-2">
       <h3 class="text-[10px] font-bold uppercase tracking-widest text-neutral-500">Performance</h3>
-      <div class="grid grid-cols-2 gap-1.5">
-        <div class="col-span-2 flex gap-1">
-          <button :class="[btn, 'flex-1', fillClass]" @click="onFill">Fill</button>
-          <!-- the Drum Machine's Autofill (a fill every N bars) -->
-          <button :class="[btn, drumStore.autofillEnabled ? btnOn : btnIdle]" title="Auto Fill: the Drum Machine's Autofill on / off (a fill every N bars: the button next to it)"
-                  @click="toggleAutoFill">Auto</button>
-          <!-- Auto Fill's bar: on every 4th / 8th / 12th / 16th bar (click: the next) -->
-          <button data-autofill-every :class="[btn, drumStore.autofillEnabled ? btnOn : btnIdle]"
-                  :title="`Auto Fill on bar ${autoFillEvery} (every ${autoFillEvery} bars, the whole bar) · click: 4 → 8 → 12 → 16`"
-                  @click="cycleAutoFillEvery">{{ autoFillEvery }}</button>
-          <!-- the Drum Machine's Fill: now (to the end of this bar) or the whole next bar -->
-          <button :class="[btn, drumStore.fillWhen === 'bar' ? btnOn : btnIdle]" title="Fill: Now = at once, to the end of this bar · Bar = armed, the whole next bar"
-                  @click="drumStore.fillWhen = drumStore.fillWhen === 'bar' ? 'now' : 'bar'">{{ drumStore.fillWhen === 'bar' ? 'Bar' : 'Now' }}</button>
-        </div>
-        <button :class="[btn, s.repeater ? btnOn : btnIdle]" title="The Drum Machine's Repeat while held (its ÷2 / ÷3 / ÷4)" @pointerdown="repeaterOn" @pointerup="repeaterOff" @pointerleave="repeaterOff">Repeat (hold)</button>
-        <button :class="[btn, uiStore.seqDecoupled ? btnOn : btnIdle, learnedRing('rig_seq_free')]"
-                title="Seq Free: the Sequencer decoupled from the Chord Prog for now — its chords no longer move, start, stop or switch its bank; off = it follows the held chord again (right-click: MIDI Learn)"
-                @click="toggleSeqFree" @contextmenu="learnMenu($event, 'rig_seq_free', 'Seq Free')">Seq Free</button>
-        <!-- the apps' Chain mode: dark red off · red blinking on; taken at the end of the bar / slot / pattern -->
-        <div class="col-span-2 flex gap-1">
-          <button v-for="c in [['drum', 'Drum'], ['chord', 'Chord'], ['seq', 'Seq']]" :key="c[0]"
-                  :class="[btn, 'flex-1', chainOn(c[0]) ? 'bg-red-600 border-red-400 text-white animate-pulse' : 'bg-red-950/60 border-red-900/70 text-red-300/80 hover:bg-red-900/50', learnedRing('rig_chain_' + c[0])]"
-                  :title="c[1] + ' Chain on / off — from the end of its ' + (c[0] === 'drum' ? 'bar' : c[0] === 'chord' ? 'slot' : 'pattern') + ' (right-click: MIDI Learn)'"
-                  @click="toggleChain(c[0])" @contextmenu="learnMenu($event, 'rig_chain_' + c[0], c[1] + ' Chain')">{{ c[1] }} Chain</button>
-        </div>
+      <div class="flex gap-1">
+        <button :class="[btn, 'flex-1', fillClass]" @click="onFill">Fill</button>
+        <!-- the Drum Machine's Autofill (a fill every N bars) -->
+        <button :class="[btn, drumStore.autofillEnabled ? btnOn : btnIdle]" title="Auto Fill: the Drum Machine's Autofill on / off (a fill every N bars: the button next to it)"
+                @click="toggleAutoFill">Auto</button>
+        <!-- Auto Fill's bar: on every 4th / 8th / 12th / 16th bar (click: the next) -->
+        <button data-autofill-every :class="[btn, drumStore.autofillEnabled ? btnOn : btnIdle]"
+                :title="`Auto Fill on bar ${autoFillEvery} (every ${autoFillEvery} bars, the whole bar) · click: 4 → 8 → 12 → 16`"
+                @click="cycleAutoFillEvery">{{ autoFillEvery }}</button>
+        <!-- the Drum Machine's Fill: now (to the end of this bar) or the whole next bar -->
+        <button :class="[btn, drumStore.fillWhen === 'bar' ? btnOn : btnIdle]" title="Fill: Now = at once, to the end of this bar · Bar = armed, the whole next bar"
+                @click="drumStore.fillWhen = drumStore.fillWhen === 'bar' ? 'now' : 'bar'">{{ drumStore.fillWhen === 'bar' ? 'Bar' : 'Now' }}</button>
       </div>
       <div class="flex items-center justify-between">
         <button :class="[btn, btnIdle, learnedRing('rig_key_down')]" @click="onKeyShift(-1)" @contextmenu="learnMenu($event, 'rig_key_down', 'Key −')">◀</button>
@@ -116,13 +113,23 @@ const takes = useSessionTakesStore()
       </div>
       <!-- the app the knobs act on: picked here (or by a press on one of its pads) -->
       <div class="flex items-center gap-2">
+        <!-- right-click: MIDI Learn the previous / next lane -->
+        <button :class="[btn, btnIdle, 'px-1', learnedRing('rig_focus_prev')]" title="Knobs → previous lane · right-click: MIDI Learn"
+                @click="focusStep(-1)" @contextmenu="learnMenu($event, 'rig_focus_prev', 'Knobs → previous lane')">◀</button>
         <span class="text-[10px] uppercase tracking-widest text-neutral-500">Knobs →</span>
         <span class="text-base font-black text-amber-300">{{ focused.label }}</span>
+        <button :class="[btn, btnIdle, 'px-1', learnedRing('rig_focus_next')]" title="Knobs → next lane · right-click: MIDI Learn"
+                @click="focusStep(1)" @contextmenu="learnMenu($event, 'rig_focus_next', 'Knobs → next lane')">▶</button>
+        <!-- the slot these settings belong to (each slot keeps its own: lib/rig-slot-perf.ts) -->
+        <span class="ml-auto px-1.5 rounded border text-[10px] font-bold"
+              :class="perfSlot[focused.id] == null ? 'border-white/10 text-neutral-500' : focused.playing === perfSlot[focused.id] ? 'border-emerald-400/50 text-emerald-300' : 'border-amber-500/40 text-amber-300'"
+              :title="perfSlot[focused.id] == null ? 'No slot played yet: the settings are the row\'s (the first slot to play takes them)' : `Knobs, Transpose${['seq', 'bass', 'arp'].includes(focused.id) ? ', Key' : ''}: slot ${'ABCDEFGH'[perfSlot[focused.id]]}'s — each slot keeps its own (${focused.playing === perfSlot[focused.id] ? 'playing' : 'the last that played'})`">
+          {{ perfSlot[focused.id] == null ? 'Row' : `Slot ${'ABCDEFGH'[perfSlot[focused.id]]}` }}</span>
       </div>
       <div class="grid grid-cols-5 gap-1">
-        <button v-for="a in s.apps" :key="a.id" :title="`Knobs on ${a.label}`"
-                :class="[btn, 'px-0', focused.id === a.id ? 'bg-amber-500 border-amber-300 text-black' : btnIdle]"
-                @click="setFocus(a.id)">{{ KNOB_APP_SHORT[a.id] ?? a.label }}</button>
+        <button v-for="(a, i) in s.apps" :key="a.id" :title="`Knobs on ${a.label} · PC key ${i + 1} · right-click: MIDI Learn`"
+                :class="[btn, 'px-0', focused.id === a.id ? 'bg-amber-500 border-amber-300 text-black' : btnIdle, learnedRing(`rig_focus_${a.id}`)]"
+                @click="setFocus(a.id)" @contextmenu="learnMenu($event, `rig_focus_${a.id}`, `Knobs → ${a.label}`)">{{ KNOB_APP_SHORT[a.id] ?? a.label }}</button>
       </div>
       <div v-for="k in [['Density', 'density'], ['Swing', 'swing'], ['Gate', 'gate'], ['Intensity', 'intensity']]" :key="k[1]" class="flex items-center gap-2">
         <span class="w-14 text-[10px] text-neutral-400">{{ knobLabel(k) }}</span>
@@ -131,7 +138,41 @@ const takes = useSessionTakesStore()
                @contextmenu="knobMenu($event, focused, k[1])" />
         <span class="w-9 text-right font-mono text-neutral-300">{{ knobValue(k[1]) }}</span>
       </div>
-      <div class="flex gap-1.5">
+      <!-- Transpose (not the Drums): each click the next step, 0 +12 +24 +12 0 −12 −24 −12 0… -->
+      <div v-if="TRANSPOSE_IDS.includes(focused.id)" class="flex items-center gap-2">
+        <span class="w-14 text-[10px] text-neutral-400">Transpose</span>
+        <button :class="[btn, 'flex-1 font-mono', transposeOf(focused.id) ? 'bg-amber-500 border-amber-300 text-black' : btnIdle, learnedRing(transposeParam(focused.id))]"
+                :title="`${focused.label} Transpose: each click the next step — 0 +12 +24 +12 0 −12 −24 −12 0…${focused.id === 'bass' ? ' (Bass lane only: not on the Drum Machine bassline)' : ''} · right-click: MIDI Learn`"
+                @click="transposeNext(focused.id)"
+                @contextmenu="learnMenu($event, transposeParam(focused.id), `${focused.label} Transpose`)">{{ stepText(transposeOf(focused.id)) }}</button>
+      </div>
+      <!-- the lane's Key (Seq, Bass, Arp: each its own): CP / Own / Key / Stay (lib/seq-key-mode.ts) -->
+      <div v-if="SEQ_KEY_IDS.includes(focused.id)" class="flex items-center gap-2"
+           :title="`${focused.label} lane's Key — CP: the Chord Prog's key and chords · Own: its bank key, it follows the notes routed to it · Key: only a note / chord played into it · Stay: as written, it follows nothing · right-click: MIDI Learn (a button steps CP → Own → Key → Stay)`"
+           @contextmenu.prevent="learnMenu($event, `rig_seq_key_${focused.id}`, `${focused.label} Key CP / Own`)">
+        <span class="w-14 text-[10px] text-neutral-400">Key</span>
+        <div class="flex rounded bg-black/40 border border-neutral-800 p-0.5 text-[10px]" :class="learnedRing(`rig_seq_key_${focused.id}`)">
+          <button v-for="m in SEQ_KEY_MODES" :key="m" :class="seg(seqKeyModeOfRow(focused.id) === m)" :title="SEQ_KEY_MODE_HINT[m]"
+                  @click="setSeqKey(focused.id, m)">{{ SEQ_KEY_MODE_LABEL[m] }}</button>
+        </div>
+      </div>
+      <!-- Harmony (Captures on): a capture slot drives the Seq / Bass / Arp lanes picked, in place of the
+           Chord Prog (lib/capture-harmony.ts) — each slot its own, kept on its clip (the Piano Roll too) -->
+      <div v-if="sMode === 'captures'" class="pt-2 space-y-1.5">
+        <h3 class="text-[10px] font-bold uppercase tracking-widest text-neutral-500"
+            title="Harmony: while a capture slot plays, the lanes picked follow its notes (the lowest the root, three or more the chord) instead of the Chord Prog; the clip plays as recorded">Harmony</h3>
+        <div class="flex items-center gap-1.5">
+          <button :class="[btn, btnIdle, 'font-mono w-12', captures.state.clips[harmonySlot] ? '' : 'opacity-50']"
+                  :title="`Capture slot C${harmonySlot + 1}${captures.state.clips[harmonySlot] ? '' : ' (empty)'} · click: the next · a capture pad picks it too`"
+                  @click="harmonySlotNext">C{{ harmonySlot + 1 }}</button>
+          <div class="flex-1" />
+          <button v-for="l in HARMONY_LANES" :key="l" :disabled="!captures.state.clips[harmonySlot]"
+                  :class="[btn, 'w-12', harmonyLanes.includes(l) ? 'bg-amber-500 border-amber-300 text-black' : btnIdle]"
+                  :title="`C${harmonySlot + 1} drives the ${HARMONY_LANE_LABEL[l]} lane while it plays (not the Chord Prog)`"
+                  @click="toggleHarmony(l)">{{ HARMONY_LANE_LABEL[l] }}</button>
+        </div>
+      </div>
+      <div class="flex gap-1.5" :class="sMode === 'captures' ? 'pt-2' : ''">
         <button :class="[btn, 'flex-1', s.generateMode === 'ai' ? btnOn : btnIdle]" @click="toggleGenMode">Generate: {{ s.generateMode === 'ai' ? 'AI' : 'built-in' }}</button>
         <!-- the session takes: what each Generate wrote over and made (SessionTakesPanel) -->
         <button :class="[btn, uiStore.isSessionTakesOpen ? btnOn : btnIdle]" title="Session: the slots each Generate wrote over and what it made — load them back"

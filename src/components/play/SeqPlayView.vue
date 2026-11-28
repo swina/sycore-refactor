@@ -8,6 +8,7 @@
 import { computed, ref, watch } from 'vue'
 import { useSeqLaneStore } from '@/stores/useStepSequencerStore'
 import { SEQ_LANE_CFG, learnName, learnLabel } from '@/lib/seq-lanes'
+import { SEQ_KEY_MODES, SEQ_KEY_MODE_LABEL, SEQ_KEY_MODE_HINT } from '@/lib/seq-key-mode'
 import { useLiveMapStore } from '@/stores/useLiveMapStore'
 import { useUiStore } from '@/stores/useUiStore'
 import { useSeqDeviceParamsStore } from '@/stores/useSeqDeviceParamsStore'
@@ -49,7 +50,7 @@ const signed = (v) => `${v > 0 ? '+' : ''}${Math.round(v)}`
 const pct = (v) => `${Math.round(v)}%`
 // Key: CP — Gen writes in the key of the Chord Prog's chords (detected; shown before the click)
 const uiStore = useUiStore()
-const cpKey = computed(() => (uiStore.seqGenKeyFromProg ? progKey() : null))
+const cpKey = computed(() => (uiStore.seqKeyMode[lane] === 'cp' ? progKey() : null))
 // P1 / P2 rows: the refs themselves (in the template a top-level ref is unwrapped to its number, and
 // `p.v.value = …` from the slider then failed — the sliders never moved)
 const P_ROWS = [{ n: 1, cc: param1CC, v: param1Variation }, { n: 2, cc: param2CC, v: param2Variation }]
@@ -237,13 +238,13 @@ const label = (s) => {
           </div>
           <SeqViewSelect :lane="lane" />
           <div class="flex items-center gap-1.5"
-               :title="`Key — CP: Gen writes in the key of the Chord Prog's chords (detected from the slot, or the chain when on${cpKey ? ': ' + cpKey.label : ''}) · Own: the Sequencer's key (${selectedKey} ${selectedScale})`">
+               :title="`Key — CP: the Chord Prog's key and chords, Gen writes in its key (detected from the slot, or the chain when on${cpKey ? ': ' + cpKey.label : ''}) · Own: the lane's key (${selectedKey} ${selectedScale}), it follows the notes routed to it · Key: only a note or chord played into it (the lowest note held moves it, a chord held is the one Fit CHD fits to; the Chord Prog ignored) · Stay: the pattern as written, it follows nothing`">
             <span class="text-neutral-500 uppercase">Key</span>
             <div class="flex rounded bg-black/40 border border-neutral-800 p-0.5">
-              <button :class="seg(uiStore.seqGenKeyFromProg)" @click="uiStore.seqGenKeyFromProg = true">CP</button>
-              <button :class="seg(!uiStore.seqGenKeyFromProg)" @click="uiStore.seqGenKeyFromProg = false">Own</button>
+              <button v-for="m in SEQ_KEY_MODES" :key="m" :class="seg(uiStore.seqKeyMode[lane] === m)" :title="SEQ_KEY_MODE_HINT[m]"
+                      @click="uiStore.seqKeyMode[lane] = m">{{ SEQ_KEY_MODE_LABEL[m] }}</button>
             </div>
-            <span class="font-bold text-amber-400">{{ uiStore.seqGenKeyFromProg ? (cpKey ? cpKey.label : '—') : `${selectedKey} ${selectedScale}` }}</span>
+            <span class="font-bold text-amber-400">{{ uiStore.seqKeyMode[lane] === 'cp' ? (cpKey ? cpKey.label : '—') : uiStore.seqKeyMode[lane] === 'stay' ? 'as written' : `${selectedKey} ${selectedScale}` }}</span>
           </div>
           <template v-if="isArp">
             <div class="flex items-center gap-1.5" title="Arpeggio: its order, and its notes — 1-3-5 / +7: the key's chord (moved onto each chord when following the Chord Prog) · Scale: every note of the scale">

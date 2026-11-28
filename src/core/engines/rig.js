@@ -28,7 +28,11 @@ import { useAudioMixerStore } from '@/stores/useAudioMixerStore'
 import { audioTimeToPerfMs } from '@/lib/audio-clock'
 import { rigDensity, DENSITY_APPS } from '@/lib/rig-density'
 import { rigSwing, rigGate, FEEL_APPS } from '@/lib/rig-feel'
-import { RIG_ACTION_APPS, rigLedState, parseRigAction, ledPaletteFor } from '@/lib/rig-actions'
+import { SlotPerfFollow, parseSlotPerf } from '@/lib/rig-slot-perf'
+import { lanesOnChannel } from '@/lib/rig-lane-channel'
+import { nextSeqKeyMode, SEQ_KEY_MODE_HINT } from '@/lib/seq-key-mode'
+import { useVirtualDeviceStore } from '@/stores/useVirtualDeviceStore'
+import { RIG_ACTION_APPS, rigLedState, parseRigAction, ledPaletteFor, TRANSPOSE_APPS, TRANSPOSE_CYCLE, nextTransposeIndex } from '@/lib/rig-actions'
 import { exportRigTemplate, parseRigTemplate, applyRigTemplate, clearRigMappings, rigMappedDevices, templateMatches, sysexBytes, templateFileName } from '@/lib/rig-template'
 import { useMappingStore } from '@/stores/useMappingStore'
 import { linkClient, useLinkStore } from '@/stores/useLinkStore'
@@ -37,6 +41,7 @@ import { SLOT_LABELS, KEY_NAMES, LP_TOP_LABELS, PRESS_OPTIONS, MOTION_OPTIONS, T
 import { isLiveRow, SLOT_ROWS, rigTransport, rowPadEvents, rigParts, bassSnapshot, arpSnapshot, arpPress, arpOctaveOf, arpOctaveValue, arpRateOf, arpRateValue, rigMutes, rigVelocityScales, rigCc7, intensityMode, loadIntensityModes, saveIntensityModes, loadMuteScopes, saveMuteScopes, rigReports, drumSnapshot, chordSnapshot, seqSnapshot, applySnapshot, applyClock, dispatchRig, liveSyncSteps, padWhen, rigArmed, armPress, armPlaying, armedDrumLoads, fillLook, rigFollowPlay, stopEvents, rigLaneRows, rowLane, activeSlotRows, isSlotRow, liveAppSource, arpeggiatorRow, stopRows } from '@/lib/rig-live'
 import { getTransport } from 'tone'
 import { midiService, cableMuteKey } from '@/core/midi/midi-service'
+import { MidiSource } from '@/types/midi'
 import { isMidimixName, parseMidimixInput, mixLedDiff, mixLedsOff, Pickup, roleId, learnMixMsg, assignMix, mixMsgLabel, loadMixMap, saveMixMap } from '@/lib/rig-midimix'
 import { currentSet, setControllerRole } from '@/core/projects'
 import { roleOf } from '@/lib/projects'
@@ -159,7 +164,22 @@ function createRigEngine() {
     s.display = await captures.deleteSet(name)
     captSetPick.value = ''
   }
+  // Harmony (Performance box, Captures on): the capture slot being set — a click on its chip the next
+  // (C1 → C8), a press on a capture pad that one. Its lanes are the clip's (lib/capture-harmony.ts).
+  const harmonySlot = ref(0)
+  function harmonySlotNext() { harmonySlot.value = (harmonySlot.value + 1) % CLIP_SLOTS }
+  const harmonyLanes = computed(() => harmonyOf(captures.state.clips[harmonySlot.value]))
+  function toggleHarmony(lane) {
+    const i = harmonySlot.value
+    if (!captures.state.clips[i]) { s.display = `C${i + 1} is empty: record it with Capt first`; return }
+    const next = toggleHarmonyLane(harmonyLanes.value, lane)
+    captures.setHarmony(i, next)
+    s.display = next.length
+      ? `C${i + 1} Harmony → ${next.map(l => HARMONY_LANE_LABEL[l]).join(' + ')}: while it plays they follow its notes, not the Chord Prog`
+      : `C${i + 1} Harmony off: the lanes follow their own Key`
+  }
   function onCapturePad(i) {
+    harmonySlot.value = i
     const c = captures.state
     if (s.shift) { if (c.clips[i]) { captures.clear(i); s.display = `S${i + 1} cleared (back from Session takes › Capt)` } return }
     // while recording, a pad picks where the capture goes — a full one is recorded over
@@ -1020,6 +1040,7 @@ function createRigEngine() {
     Object.assign(fadeSettings, parseFades(read(LS_FADES)))
     for (const k of Object.keys(chFadeSettings)) delete chFadeSettings[k]
     Object.assign(chFadeSettings, parseChFades(read(LS_CH_FADES)))
+    reloadSlotPerf()
   }
   window.addEventListener(RIG_SETTINGS_EVENT, reloadRigSettings)
   onScopeDispose(() => window.removeEventListener(RIG_SETTINGS_EVENT, reloadRigSettings))
@@ -1234,6 +1255,74 @@ function createRigEngine() {
     s.display = uiStore.seqDecoupled ? 'Seq Free: the Sequencer plays on its own' : 'Seq Free off: the Sequencer follows the Chord Prog'
   }
   function toggleShift() { s.shift = !s.shift }
+  /** A Sequencer lane's Key (Seq, Bass, Arp rows — each its own): CP = the Chord Prog's, Own = its bank's. */
+  const SEQ_KEY_LANE = { seq: 'main', bass: 'bass', arp: 'arp' }
+  const seqKeyModeOfRow = id => uiStore.seqKeyMode[SEQ_KEY_LANE[id]] ?? 'own'
+  /** The lane's Key mode (lib/seq-key-mode.ts): `mode`, or the next (CP → Own → Key → Stay). */
+  function setSeqKey(id, mode) {
+    const lane = SEQ_KEY_LANE[id]
+    if (!lane) return
+    uiStore.seqKeyMode[lane] = mode ?? nextSeqKeyMode(seqKeyModeOfRow(id))
+    const a = s.apps.find(x => x.id === id)
+    s.display = `${a?.label ?? id} Key: ${SEQ_KEY_MODE_HINT[uiStore.seqKeyMode[lane]]}`
+  }
+  // ── Transpose: each press the next step of 0 +12 +24 +12 0 −12 −24 −12 (rig-actions.ts TRANSPOSE_CYCLE);
+  // the row's notes go out moved by it (midiService.setSourceTranspose — the apps that follow its notes
+  // still get them as played; a note sounding ends on its own pitch). Not the Drum Machine (nor the Bass
+  // row on its bassline: it shares the drums' notes). Not saved: 0 at start.
+  const TRANSPOSE_SOURCES = { chord: [MidiSource.CHORD_PROG], seq: [MidiSource.SEQUENCER2], bass: [MidiSource.SEQ_BASS], arp: [MidiSource.SEQ_ARP, MidiSource.ARP] }
+  const transposeAt = reactive(Object.fromEntries(TRANSPOSE_APPS.map(id => [id, 0])))
+  const transposeOf = id => TRANSPOSE_CYCLE[transposeAt[id] ?? 0] ?? 0
+  function applyTranspose(id) {
+    const t = transposeOf(id)
+    for (const src of TRANSPOSE_SOURCES[id] ?? []) midiService.setSourceTranspose(src, t)
+  }
+  function transposeNext(id) {
+    if (!(id in transposeAt)) return
+    transposeAt[id] = nextTransposeIndex(transposeAt[id])
+    applyTranspose(id)
+    const t = transposeOf(id)
+    const a = s.apps.find(x => x.id === id)
+    s.display = `${a?.label ?? id} Transpose ${t > 0 ? '+' : ''}${t}${id === 'bass' && !rigLaneRows.bass ? ' (Bass on the Drum Machine: not transposed)' : ''}`
+  }
+  function transposeReset() {
+    for (const id of TRANSPOSE_APPS) { transposeAt[id] = 0; applyTranspose(id) }
+  }
+  onScopeDispose(transposeReset)
+
+  // ── Performance per slot (lib/rig-slot-perf.ts): each row's knobs, Transpose and Key CP / Own kept per
+  // slot A–H — the slot playing (stopped: the last that played) takes the changes; a slot that starts
+  // brings its own onto the row. Saved with the session (core/sessions.ts, RIG_KEYS.slotPerf).
+  const LS_SLOT_PERF = 'SYCORE_RIG_SLOT_PERF'
+  const readSlotPerf = () => { try { return parseSlotPerf(JSON.parse(localStorage.getItem(LS_SLOT_PERF) ?? 'null')) } catch { return {} } }
+  const slotPerf = reactive(readSlotPerf())
+  const perfFollow = new SlotPerfFollow(slotPerf)
+  const perfSlot = reactive({}) // row id → the slot its settings go to now (Rig Controls shows it)
+  const rowPerf = a => {
+    const p = { density: a.density, swing: a.swing, gate: a.gate, intensity: a.intensity, transpose: transposeAt[a.id] ?? 0 }
+    if (SEQ_KEY_LANE[a.id]) p.keyMode = seqKeyModeOfRow(a.id)
+    return p
+  }
+  function putPerf(a, p) {
+    a.density = p.density; a.swing = p.swing; a.gate = p.gate; a.intensity = p.intensity
+    if (a.id in transposeAt && transposeAt[a.id] !== p.transpose) { transposeAt[a.id] = p.transpose; applyTranspose(a.id) }
+    const lane = SEQ_KEY_LANE[a.id]
+    if (lane && p.keyMode) uiStore.seqKeyMode[lane] = p.keyMode
+  }
+  watch(() => s.apps.map(a => [a.id, a.playing, a.density, a.swing, a.gate, a.intensity, transposeAt[a.id] ?? 0, SEQ_KEY_LANE[a.id] ? seqKeyModeOfRow(a.id) : null].join()), () => {
+    for (const a of s.apps) {
+      const p = perfFollow.step(a.id, a.playing ?? null, rowPerf(a))
+      if (p) putPerf(a, p)
+      perfSlot[a.id] = perfFollow.slotOf(a.id)
+    }
+  }, { immediate: true })
+  watch(slotPerf, v => { try { localStorage.setItem(LS_SLOT_PERF, JSON.stringify(v)) } catch {} }, { deep: true })
+  function reloadSlotPerf() {
+    for (const k of Object.keys(slotPerf)) delete slotPerf[k]
+    Object.assign(slotPerf, readSlotPerf())
+    perfFollow.reset(slotPerf)
+    for (const a of s.apps) { const p = perfFollow.step(a.id, a.playing ?? null, rowPerf(a)); if (p) putPerf(a, p); perfSlot[a.id] = perfFollow.slotOf(a.id) }
+  }
   /** A bar grid to sync a pad to: Live's, SY.CORE's transport running, or a sequence playing on SY.CORE's own grid. */
   const gridRunning = () => externalGrid.active || transportManager.isRunning.value || intGrid.barLineAtOrAfter(performance.now()) != null
   /** Mute / unmute a lane (Shift + its side button). Muting also ends its notes sounding (a chord held
@@ -1250,7 +1339,48 @@ function createRigEngine() {
   function toggleGenMode() { s.generateMode = s.generateMode === 'ai' ? 'builtin' : 'ai'; s.display = `Generate: ${s.generateMode === 'ai' ? 'AI' : 'built-in'}` }
   const focused = computed(() => s.apps.find(a => a.id === focusApp.value))
   /** The app the knobs act on (Rig Controls' app buttons). */
-  function setFocus(id) { focusApp.value = id; s.display = `Knobs → ${focused.value?.label ?? id}` }
+  function setFocus(id) {
+    focusApp.value = id
+    s.display = `Knobs → ${focused.value?.label ?? id}`
+    // SEQ / BASS / ARP on their lanes: the Sequencer panel shows that lane too
+    const lane = rowLane(id)
+    if (lane) seqActiveLane.value = lane
+  }
+  /** The previous / next lane (in the rows' order, round). */
+  function focusStep(dir) {
+    const i = s.apps.findIndex(a => a.id === focusApp.value)
+    const n = s.apps.length
+    setFocus(s.apps[(((i + dir) % n) + n) % n].id)
+  }
+  // PC keyboard: 1–5 pick the lane in the rows' order (no modifier; not while typing or learning)
+  function onFocusKey(e) {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat) return
+    const t = e.target
+    if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return
+    if (useMappingStore().isMidiLearning) return
+    const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1]
+    const a = n != null ? s.apps[Number(n) - 1] : null
+    if (!a) return
+    e.preventDefault()
+    setFocus(a.id)
+  }
+  window.addEventListener('keydown', onFocusKey)
+  onScopeDispose(() => window.removeEventListener('keydown', onFocusKey))
+  // The Virtual Device's channel (CH − / +, its device's pcChannel) → the lane on it in MIDI Flow (a cable
+  // <app>→<device> with that OUT channel: lib/rig-lane-channel.ts). Only on a change; a lane already
+  // picked among those on it stays; none on it: as it is.
+  const vdStore = useVirtualDeviceStore()
+  watch(() => {
+    const dev = vdStore.activeDevice
+    return dev ? `${dev}|${vdStore.channel(dev)}` : ''
+  }, (key, prev) => {
+    if (!key || !prev || key.split('|')[0] !== prev.split('|')[0]) return // (another device shown: not a CH change)
+    const [dev, ch] = [key.slice(0, key.lastIndexOf('|')), Number(key.slice(key.lastIndexOf('|') + 1))]
+    const ids = lanesOnChannel(s.apps.map(a => ({ id: a.id, source: liveAppSource(a.id) })), dev, ch, midiStore.outputRouteFilters ?? {})
+    if (!ids.length || ids.includes(focusApp.value)) return
+    setFocus(ids[0])
+    s.display = `Knobs → ${focused.value?.label ?? ids[0]} (${dev} CH ${ch + 1})`
+  })
   const anySolo = computed(() => s.apps.some(a => a.solo))
 
   /** Cycle the focused track's Trigger sync (Launchpad top button "Sync"). */
@@ -1281,6 +1411,11 @@ function createRigEngine() {
         return
       case 'fill': return onFill()
       case 'seq_free': return toggleSeqFree()
+      case 'seq_key': return setSeqKey(a.app)
+      case 'focus': return setFocus(a.app)
+      case 'focus_prev': return focusStep(-1)
+      case 'focus_next': return focusStep(1)
+      case 'transpose': return transposeNext(a.app)
       case 'chain': return toggleChain(a.app)
       case 'play': return togglePlay()
       case 'pause': return pauseSong()
@@ -2211,7 +2346,7 @@ function createRigEngine() {
       const a = s.apps[row]
       // The row's first pad names its app (Chord A, Drum A…); a slot with a name shows it (Verse-A)
       const nm = rigSlotName(a.id, col)
-      const short = col === 0 ? `${a.label} ${SLOT_LABELS[col]}` : nm ? `${nm.slice(0, 6)}-${SLOT_LABELS[col]}` : SLOT_LABELS[col]
+      const short = col === 0 ? `${a.label}` : nm ? `${nm.slice(0, 6)}` : SLOT_LABELS[col]
       const full = `${a.label} ${slotLabelOf(nm, col)}`
       if (live.value && !isLiveRow(a.id)) return { label: `${full} (not connected)`, short, color: 'off' }
       const st = padState(a, col)
@@ -2832,6 +2967,10 @@ function createRigEngine() {
     LS_SMODE,
     sMode,
     toggleSMode,
+    harmonySlot,
+    harmonySlotNext,
+    harmonyLanes,
+    toggleHarmony,
     onCapt,
     onCapturePadClick,
     onEditCapture,
@@ -2988,6 +3127,7 @@ function createRigEngine() {
     toggleGenMode,
     focused,
     setFocus,
+    focusStep,
     anySolo,
     cycleSync,
     onRigAction,
@@ -3095,6 +3235,11 @@ function createRigEngine() {
     keyText,
     onKeyShift,
     onKeyMode,
+    setSeqKey,
+    seqKeyModeOfRow,
+    transposeOf,
+    transposeNext,
+    perfSlot,
     lpOutput,
     LS_LP_PORT,
     lpName,

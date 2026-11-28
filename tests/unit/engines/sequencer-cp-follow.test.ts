@@ -27,7 +27,7 @@ async function run({ routed, keyCp, toggleAt }: { routed: boolean; keyCp: boolea
     const midiStore = useMidiStore()
     const ui = useUiStore()
     ui.seqFollowMode = 'degree'
-    ui.seqGenKeyFromProg = keyCp
+    ui.seqKeyMode.arp = keyCp ? 'cp' : 'own'
     useChordProgStore().isPlaying = true
     vi.spyOn(midiStore, 'hasExplicitInputRouting').mockReturnValue(routed as any)
     vi.spyOn(midiStore, 'isDeviceRoutedToApp').mockReturnValue(routed as any)

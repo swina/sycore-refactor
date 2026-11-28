@@ -30,7 +30,8 @@ import { currentProjectId, projectsLoaded } from '@/core/projects'
 
 const LS_SESSIONS = 'SYCORE_SESSIONS'
 /** The Rig's settings in a session (the Rig panel reads them back on 'rig-settings-reloaded'). */
-const RIG_KEYS = { sync: 'SYCORE_RIG_SYNC', fades: 'SYCORE_RIG_FADES', chFades: 'SYCORE_RIG_CH_FADES' } as const
+// (slotPerf: the Performance settings per row and slot, lib/rig-slot-perf.ts)
+const RIG_KEYS = { sync: 'SYCORE_RIG_SYNC', fades: 'SYCORE_RIG_FADES', chFades: 'SYCORE_RIG_CH_FADES', slotPerf: 'SYCORE_RIG_SLOT_PERF' } as const
 export const RIG_SETTINGS_EVENT = 'rig-settings-reloaded'
 
 const doc = ref<SessionsDoc>({})
@@ -71,7 +72,7 @@ export async function syncSongMaterial(): Promise<void> {
 // ── What is in the apps now, and putting a session there ─────────────────
 function readRig(): SessionData['rig'] {
   const get = (k: string) => { try { const v = localStorage.getItem(k); return v != null ? JSON.parse(v) : null } catch { return null } }
-  return { sync: get(RIG_KEYS.sync), fades: get(RIG_KEYS.fades), chFades: get(RIG_KEYS.chFades) }
+  return { sync: get(RIG_KEYS.sync), fades: get(RIG_KEYS.fades), chFades: get(RIG_KEYS.chFades), slotPerf: get(RIG_KEYS.slotPerf) }
 }
 
 /** The current session's data: the apps (the session's slots — a song with its own material loaded

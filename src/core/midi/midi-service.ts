@@ -29,6 +29,7 @@ import { MidiTransport } from './midi-transport';
 import { createWorkerTicker } from './step-scheduler';
 import { countSendDelay, countFlushGap, countSendCost } from './sys-clock-stats';
 import { SmartLatch } from './midi-smart-latch';
+import { NoteTransposer } from '@/lib/note-transpose';
 import { MidiRouter, ThruNoteTracker } from './midi-routing';
 import { decodeRaw, decodeOut, applyVelocityCurve, noteStatusByte, snapFaderValue } from './midi-broadcast';
 
@@ -908,6 +909,16 @@ export class MidiService {
     this.profileGate = fn;
   }
 
+  /** The Rig's Transpose per source (lib/note-transpose.ts): its notes go out moved by `semitones`
+   *  from now; the ones sounding end on their own pitch. */
+  private noteTranspose = new NoteTransposer();
+  setSourceTranspose(source: MidiSource | string, semitones: number): void {
+    this.noteTranspose.set(source, semitones);
+  }
+  getSourceTranspose(source: MidiSource | string): number {
+    return this.noteTranspose.get(source);
+  }
+
   /** Drop the note-ons of these sources (empty: none). A source muted now: its notes sounding end;
    *  unmuted: the notes it still holds sound again (the lane back in time, not at its next note). */
   setMutedSources(sources: Iterable<MidiSource>): void {
@@ -931,7 +942,7 @@ export class MidiService {
   /** The held notes of `source` off now (all its cables, or only `device`'s cable). */
   private releaseHeld(source: string, device?: string): void {
     for (const h of this.heldNotes.get(source)?.values() ?? []) {
-      if (h.device) { if (!device) this.sendNoteTo(h.device, 'noteoff', h.note, 0, h.channel, source as MidiSource, undefined, { exactChannel: true }); continue; }
+      if (h.device) { if (!device) this.sendNoteTo(h.device, 'noteoff', h.note, 0, h.channel, source as MidiSource, undefined, { exactChannel: true }, true); continue; }
       const opts = this.restrikeOpts(h, device);
       if (opts) this.broadcast('noteoff', { note: h.note, velocity: 0 }, h.channel, source as MidiSource, h.skipDeviceId, undefined, opts);
     }
@@ -940,7 +951,7 @@ export class MidiService {
   /** The held notes of `source` on again now (all its cables, or only `device`'s cable). */
   private restrikeHeld(source: string, device?: string): void {
     for (const h of [...(this.heldNotes.get(source)?.values() ?? [])]) {
-      if (h.device) { if (!device) this.sendNoteTo(h.device, 'noteon', h.note, h.velocity, h.channel, source as MidiSource); continue; }
+      if (h.device) { if (!device) this.sendNoteTo(h.device, 'noteon', h.note, h.velocity, h.channel, source as MidiSource, undefined, undefined, true); continue; }
       const opts = this.restrikeOpts(h, device);
       if (!opts) continue;
       if (this.mutedSources.has(source as MidiSource)) continue;
@@ -1217,6 +1228,10 @@ export class MidiService {
    * delivered by a timer at that time.
    */
   sendNoteOn(note: number, velocity = 100, channel = 0, source: MidiSource = MidiSource.UI, skipDeviceId: string | null = null, at?: number, opts?: BroadcastOptions): void {
+    if (velocity <= 0) { this.sendNoteOff(note, 0, channel, source, skipDeviceId, at, opts); return; }
+    const tr = this.noteTranspose.on(source, channel, note);
+    if (tr.endFirst !== null) this.sendNoteOffRaw(tr.endFirst, 0, channel, source, skipDeviceId, at, opts);
+    note = tr.note;
     if (velocity > 0) this.holdNote(source, { note, velocity, channel, skipDeviceId, exactChannel: opts?.exactChannel, cableWins: opts?.cableWins, onlyTargets: opts?.onlyTargets });
     else this.unholdNote(source, note, channel); // a note-on at 0 is a note-off
     if (this.mutedSources.size && this.mutedSources.has(source)) return;
@@ -1230,6 +1245,11 @@ export class MidiService {
   }
 
   sendNoteOff(note: number, velocity = 0, channel = 0, source: MidiSource = MidiSource.UI, skipDeviceId: string | null = null, at?: number, opts?: BroadcastOptions): void {
+    this.sendNoteOffRaw(this.noteTranspose.off(source, channel, note), velocity, channel, source, skipDeviceId, at, opts);
+  }
+
+  /** A note-off on this exact pitch (no transpose lookup). */
+  private sendNoteOffRaw(note: number, velocity = 0, channel = 0, source: MidiSource = MidiSource.UI, skipDeviceId: string | null = null, at?: number, opts?: BroadcastOptions): void {
     this.unholdNote(source, note, channel);
     if (source === MidiSource.KEYBOARD && this.splitConfig?.enabled) {
       this.sendNoteSplit('noteoff', note, velocity, channel);
@@ -1251,8 +1271,14 @@ export class MidiService {
    * apply as in broadcast; `at` / workerTimed schedule it the same way. False: no such device.
    */
   sendNoteTo(deviceName: string, type: 'noteon' | 'noteoff', note: number, velocity: number, channel: number,
-    source: MidiSource = MidiSource.UI, at?: number, opts?: BroadcastOptions): boolean {
+    source: MidiSource = MidiSource.UI, at?: number, opts?: BroadcastOptions, rawPitch = false): boolean {
     if (!deviceName) return false;
+    // the Rig's Transpose (rawPitch: a note-off already on its sent pitch)
+    if (!rawPitch && type === 'noteon' && velocity > 0) {
+      const tr = this.noteTranspose.on(source, channel, note, deviceName);
+      if (tr.endFirst !== null) this.sendNoteTo(deviceName, 'noteoff', tr.endFirst, 0, channel, source, at, opts, true);
+      note = tr.note;
+    } else if (!rawPitch) note = this.noteTranspose.off(source, channel, note, deviceName);
     if (type === 'noteon' && velocity > 0) this.holdNote(source, { note, velocity, channel, skipDeviceId: null, device: deviceName });
     else this.unholdNote(source, note, channel, deviceName);
     if (type === 'noteon' && this.mutedSources.has(source)) return true;
