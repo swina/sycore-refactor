@@ -71,7 +71,9 @@ The Sequencer also has four **bassline styles** of its own: Root-5-Oct, Offbeat,
 - **Style** sets the **harmonic rhythm**. Each chord's length comes from whole-bar patterns: Ambient 2–8 bars, House 1–2 bars or pushed 3/4 + 1/4, Funk and Latin half-bar pushes. The style also sets the **gate**, the **velocity**, the **voicing** (triads, 7ths, stabs, power chords, open / spread with a 9th) and the **moods** it picks first. Arpeggio and Berlin School play the chords as arpeggios.
 - **Major / Minor** on a key file: generates in exactly that key, from that mode's progressions of the file.
 - **AI Generate**: describe the progression in words. The style and the key go into the prompt.
-- Source, Root and Style are also in the Play View's header.
+- **Variation**: most progressions have 4 chords; on 8 or 16 steps the repeats change instead of copying (Off · **Light** · Strong): a chord moved two degrees in the key (I ↔ vi, IV ↔ ii…), a V at the end leading back, on Strong sometimes a borrowed ♭VII / iv or a second progression in between (A B A′ B′).
+- **Vary**: a variation of the slot into the next empty one (`A′`), to build families of slots that belong together.
+- Source, Root, Style, Variation and Vary are also in the Play View's header.
 
 ## AI Song Composer
 

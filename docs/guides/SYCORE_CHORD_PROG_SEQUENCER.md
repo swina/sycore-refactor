@@ -246,7 +246,14 @@ Generates a progression from a library, in a style.
    - the **voicing**: triads (as written), 7ths (House, HipHop, Funk, Jazz, D&B), stabs without bass (Techno, Acid, Minimal), power chords (Rock, Industrial), open / spread with a 9th (Ambient, Arpeggio, Berlin School);
    - the **moods** picked first on Modal Chords (Ambient: Peaceful, Tender…; Industrial: Dark, Fearful…);
    - Arpeggio / Berlin School: the steps play arpeggiated (16ths).
-5. Click **Generate Progression** (or the Rig's Chord **GEN**). Fill › Dur › **All** still sets every length afterwards. AI Generate gets the style in its prompt too.
+5. **Variation** — most library progressions have 4 chords; with more steps (8, 16) they repeat. The Variation decides how the repeats change, in the key the chords sit in:
+   - **Off**: repeated as they are;
+   - **Light** (default): every other repeat varied (A A′ A A″) — one chord substituted (moved two degrees in the scale: I ↔ vi, IV ↔ ii, I ↔ iii: same function, another colour; never the first chord) — and the last chord a **V** leading back to the start (in minor the harmonic V);
+   - **Strong**: every repeat varied, two substitutions, the closing chord V or now and then a borrowed **♭VII** / **iv**; with room for two, sometimes a **second progression** of the same file and key (on Modal Chords the same root) in between: A B A′ B′.
+   Also in the play view's header (**Var**), and used by the Rig's Chord **GEN**.
+6. Click **Generate Progression** (or the Rig's Chord **GEN**). Fill › Dur › **All** still sets every length afterwards. AI Generate gets the style in its prompt too.
+
+**VARY** (next to Variation; ✦ in the play view's header) — a variation of the slot shown into the **next empty slot**: the same steps (lengths, gate, velocity, modes), one chord substituted (Strong: two) and a cadence at the end. The new slot is named after it (`Verse′`), the slot shown stays. Disabled when the slot has no chords or no slot is empty. Can be undone (the session takes). Build a family — A, A′, A″ — for a song's verse and chorus that belong together.
 
 > The Generate button is disabled while progression data is loading.
 

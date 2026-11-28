@@ -138,8 +138,17 @@ const {
   captureBarCount, captureAutoStop, captureArmed, captureRecording,
   systemClock, panicDelayMs, cuedSlotIdx, fillDuration, fillDurationRandom,
   getTransportTicks, chordNotes, handleSlotSelect, triggerChordStep, stopHeldChord, releaseChord,
-  previewStep, handleGenerate, loadProgressionAsIs,
+  previewStep, handleGenerate, handleVary, loadProgressionAsIs,
 } = engine
+// Vary: where it went, said for a moment
+const varyMsg = ref('')
+let varyMsgTimer = null
+function onVary() {
+  const t = handleVary()
+  varyMsg.value = t < 0 ? 'no empty slot' : `→ slot ${String.fromCharCode(65 + t)}`
+  clearTimeout(varyMsgTimer)
+  varyMsgTimer = setTimeout(() => { varyMsg.value = '' }, 2500)
+}
 // Progressions (the button next to Source): the Source's progressions, one into the slot
 const showProgBrowser = ref(false)
 // a key file on Major / Minor: that mode's progressions (as Generate picks)
@@ -1556,6 +1565,22 @@ function velBarColor(v) {
                 <Zap class="w-4 h-4" />
                 Generate Progression
               </button>
+              <!-- Variation: how the repeats change (more steps than chords); Vary: a variation of this slot into the next empty one -->
+              <div class="flex items-center gap-2">
+                <span class="text-[10px] text-neutral-500 font-mono w-12">Variation</span>
+                <select v-model="store.genVariation" title="More steps than the progression has chords: Off repeats them as they are; Light varies every other repeat (a substitution, a cadence at the end); Strong every repeat, maybe a second progression between"
+                        class="bg-neutral-800 border border-neutral-700 rounded px-1.5 py-0.5 text-[11px] text-purple-300 font-bold outline-none">
+                  <option value="off">Off</option>
+                  <option value="light">Light</option>
+                  <option value="strong">Strong</option>
+                </select>
+                <button type="button" @click="onVary" :disabled="store.varyTarget() < 0"
+                        class="flex items-center gap-1 px-2 py-0.5 rounded border border-neutral-700 bg-neutral-800 hover:bg-neutral-700 text-[10px] font-bold uppercase tracking-widest text-purple-300 disabled:opacity-40"
+                        :title="store.varyTarget() < 0 ? 'Vary: needs chords in this slot and an empty slot' : `Vary: a variation of this slot into slot ${String.fromCharCode(65 + store.varyTarget())} (chords substituted in the key, a cadence at the end)`">
+                  <Sparkles class="w-3 h-3" /> Vary
+                </button>
+                <span v-if="varyMsg" class="text-[10px] font-mono text-purple-300">{{ varyMsg }}</span>
+              </div>
               <!-- Source: the library the progression comes from (Modal Chords by default) -->
               <div class="flex items-center gap-2">
                 <span class="text-[10px] text-neutral-500 font-mono w-12">Source</span>

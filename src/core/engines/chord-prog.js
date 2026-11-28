@@ -1167,6 +1167,13 @@ function createChordProgEngine() {
       store.generateAlgorithmic(progressionData.value, typeof name === 'string' ? name : undefined)
     })
   }
+  /** Vary: a variation of the active slot into the next empty one (journaled there: undo in the
+   *  session takes). The slot written (A–H index), or -1 when there is nothing to vary or no room. */
+  function handleVary() {
+    const target = store.varyTarget()
+    if (target < 0) return -1
+    return journaled('chord', target, () => store.varyToSlot(target)) ? target : -1
+  }
   /** A progression of the Source into the slot as written (the Progressions browser's AS IS). */
   function loadProgressionAsIs(name) {
     journaled('chord', store.activeSlotIndex, () => store.loadProgressionByName(progressionData.value, name))
@@ -1377,6 +1384,6 @@ function createChordProgEngine() {
     getTransportTicks: () => _transportTicks,
     // actions
     chordNotes, handleSlotSelect, triggerChordStep, stopHeldChord, releaseChord, stopAllNotes,
-    previewChord, previewStep, handleGenerate, loadProgressionAsIs,
+    previewChord, previewStep, handleGenerate, handleVary, loadProgressionAsIs,
   }
 }

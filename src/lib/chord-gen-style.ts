@@ -9,9 +9,12 @@
  * - the mood: on Modal Chords, progressions whose name carries one of the style's moods first;
  * - the voicing: triads as written, sevenths, stabs (no bass), power chords, open / spread;
  * - Arpeggio / Berlin School: the chords are arpeggiated (the step's Arp mode, 16ths).
+ * More steps than chords: the repeats varied by the Variation (chord-vary.ts) — Off repeats them as
+ * they are; Strong may bring a second progression of the same key / root in between (A B A′ B′).
  */
 import { NOTE_NAMES, generateMajor, keyRoot, MODAL_KEY_INDEX, type KeyMode } from './chord-key'
 import { detectChord } from './chord-detector'
+import { fillWithVariations, type ChordVariation } from './chord-vary'
 
 export type ChordVoicing = 'triad' | 'seventh' | 'stab' | 'power' | 'open'
 
@@ -166,6 +169,8 @@ export interface StyledGenOpts {
   rnd?: () => number
   /** This progression of the library (the Progressions browser) instead of one picked. */
   name?: string
+  /** How the repeats change when there are more steps than chords (default 'off': as they are). */
+  variation?: ChordVariation
 }
 
 /** The steps of a new progression in the style (null when the library has nothing). */
@@ -190,10 +195,24 @@ export function generateStyled(o: StyledGenOpts): { name: string; steps: StyledS
     name = picked
     chords = o.data[picked]
   }
+  const variation = o.variation ?? 'off'
+  // Strong, room for two: a second progression of the same file and mode (on Modal Chords the same
+  // root), picked as the first — A B A′ B′
+  const sources: GenChord[][] = [chords]
+  if (variation === 'strong' && o.name == null && chords.length * 2 <= o.numSteps && rnd() < 0.5) {
+    const keyFile = o.selectedKey >= 0 && o.selectedKey < 12
+    const all = keyFile ? progressionsInMode(Object.keys(o.data), o.keyMode) : Object.keys(o.data)
+    const others = all.filter(n => n !== name && o.data[n]?.length)
+    const root = o.selectedKey === MODAL_KEY_INDEX ? (o.root ?? modalRoot(name)) : null
+    const onRoot = root == null ? others : others.filter(n => modalRoot(n) === root)
+    const second = onRoot.length ? pickProgression(onRoot, { moods: st.moods, rnd }) : null
+    if (second) sources.push(o.data[second])
+  }
+  const filled = fillWithVariations(sources, o.numSteps, variation, rnd)
   const rhythm = st.rhythms[Math.floor(rnd() * st.rhythms.length)]
   const steps: StyledStep[] = []
   for (let i = 0; i < o.numSteps; i++) {
-    const c = voiceChord(chords[i % chords.length], st.voicing)
+    const c = voiceChord(filled[i] ?? chords[i % chords.length], st.voicing)
     steps.push({
       chordName: c.chordName,
       notes: c.notes,

@@ -1,5 +1,6 @@
 import { customChordName, normalizeCustomStep } from '@/lib/chord-custom'
-import { autoName, copySlotName } from '@/lib/slot-names'
+import { autoName, copySlotName, slotName } from '@/lib/slot-names'
+import { isChordVariation, varyChords, cadenceFor, type ChordVariation } from '@/lib/chord-vary'
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { keyPhrase, keyRoot, progressionKey, NOTE_NAMES as KEY_NOTE_NAMES, type KeyMode } from '@/lib/chord-key'
@@ -185,6 +186,11 @@ export const useChordProgStore = defineStore('chordProg', () => {
   const selectedKey = ref(startKey(saved))
   // Generate: the style (chord-gen-style.ts) and, on Modal Chords, the root to stay on (null = any).
   const genStyle = ref<string>(isChordGenStyle(saved?.genStyle) ? saved!.genStyle! : DEFAULT_CHORD_GEN_STYLE)
+  // Generate's Variation (chord-vary.ts): how the repeats change when the slot has more steps than the
+  // progression has chords — Off as they are, Light (default), Strong. Remembered.
+  const LS_GEN_VARIATION = 'SYCORE_CHORD_GEN_VARIATION'
+  const genVariation = ref<ChordVariation>((() => { try { const v = localStorage.getItem(userKey(LS_GEN_VARIATION)); return isChordVariation(v) ? v : 'light' } catch { return 'light' as ChordVariation } })())
+  watch(genVariation, v => { try { localStorage.setItem(userKey(LS_GEN_VARIATION), v) } catch {} })
   const validRoot = (v: unknown) => (typeof v === 'number' && v >= 0 && v < 12 ? v : null)
   const modalRoot = ref<number | null>(validRoot(saved?.modalRoot))
   // The key's mode for generating (chord-key.ts): 'major' / 'minor' = exactly that key of the
@@ -552,6 +558,7 @@ export const useChordProgStore = defineStore('chordProg', () => {
     const gen = generateStyled({
       data: progressionData, selectedKey: selectedKey.value, keyMode: keyMode.value,
       root: modalRoot.value, style: genStyle.value, numSteps: numSteps.value, name,
+      variation: genVariation.value,
     })
     if (!gen) return false
     autoName('chord', activeSlotIndex.value, String(genStyle.value ?? ''))
@@ -567,6 +574,46 @@ export const useChordProgStore = defineStore('chordProg', () => {
         ...(g.stepMode ? { stepMode: g.stepMode, arpRate: g.arpRate as DurationOption } : {}),
       }
     })
+    return true
+  }
+
+  /** A slot with no chord in its steps. */
+  function slotIsEmpty(i: number): boolean {
+    const sl = i === activeSlotIndex.value ? { steps: steps.value, numSteps: numSteps.value } : slots.value[i]
+    return !sl || !sl.steps.slice(0, sl.numSteps).some(st => st.active && st.notes?.length)
+  }
+  /** Where Vary writes: the first empty slot after the active one (wrapping); -1 when none is empty
+   *  or the active slot has no chords. */
+  function varyTarget(): number {
+    if (slotIsEmpty(activeSlotIndex.value)) return -1
+    for (let k = 1; k < SLOT_COUNT; k++) {
+      const i = (activeSlotIndex.value + k) % SLOT_COUNT
+      if (slotIsEmpty(i)) return i
+    }
+    return -1
+  }
+  /**
+   * Vary (chord-vary.ts): a variation of the active slot into slot `target` (varyTarget()): the same
+   * steps (durations, gate, velocity, modes), 1–2 chords substituted in the key and a cadence on the
+   * last (Strong: two and maybe a borrowed chord). Named after the slot (`Verse′`). The active slot
+   * stays the one shown. false when there is nothing to vary.
+   */
+  function varyToSlot(target: number, rnd: () => number = Math.random): boolean {
+    if (target < 0 || target >= SLOT_COUNT || target === activeSlotIndex.value) return false
+    const src = steps.value.slice(0, numSteps.value)
+    const idx = src.map((st, i) => (st.active && st.notes?.length ? i : -1)).filter(i => i >= 0)
+    if (!idx.length) return false
+    const strong = genVariation.value === 'strong'
+    const varied = varyChords(idx.map(i => ({ chordName: src[i].chordName ?? '', notes: [...src[i].notes] })), {
+      subs: strong ? 2 : 1, cadence: idx.length > 1 ? cadenceFor(strong ? 'strong' : 'light', rnd) : null, rnd,
+    })
+    slotSave(activeSlotIndex.value)
+    const out = ensureSteps16(steps.value.map(st => ({ ...st, notes: [...(st.notes ?? [])] })))
+    idx.forEach((i, k) => { out[i] = { ...out[i], chordName: varied[k].chordName, notes: varied[k].notes } })
+    slots.value[target] = { steps: out, numSteps: numSteps.value, playMode: playMode.value, arpRate: arpRate.value }
+    const from = slotName('chord', activeSlotIndex.value) || String.fromCharCode(65 + activeSlotIndex.value)
+    autoName('chord', target, `${from}′`, true)
+    persistSlots()
     return true
   }
 
@@ -847,10 +894,10 @@ export const useChordProgStore = defineStore('chordProg', () => {
 
   return {
     steps, numSteps, isPlaying, currentStep, playingChordName, playingChordDuration, playingChordMs, playingChordBars, playingChordSeq, nextChord, latchStep, stepLimit, stepLimitNext, songLatch, selectedStepIdx,
-    selectedKey, keyMode, genStyle, modalRoot, progMode, detectedKey, playMode, arpRate, midiChannel,
+    selectedKey, keyMode, genStyle, genVariation, modalRoot, progMode, detectedKey, playMode, arpRate, midiChannel,
     libraryPatterns, loadingLibrary,
     setStep, replaceStep, moveStep, toggleStepActive, assignChordToStep, cycleDuration,
-    loadProgressionByName, generateAlgorithmic, generateFromAiPrompt, clearSteps,
+    loadProgressionByName, generateAlgorithmic, varyTarget, varyToSlot, generateFromAiPrompt, clearSteps,
     saveToLibrary, saveAllSlotsToLibrary, updateLibraryPattern, loadLibrary, deleteFromLibrary, loadFromDocument, loadAllSlotsFromDocument,
     loadFromMidiImport,
     // Chord Capture
