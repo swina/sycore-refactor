@@ -34,7 +34,7 @@ describe('rig-actions', () => {
     expect(isContinuousRigAction({ kind: 'slot', app: 'drum', slot: 0 })).toBe(false)
     expect(rigSlotParam('drum', 7)).toBe('rig_slot_drum_h')
     const cat = rigActionCatalog()
-    expect(cat.length).toBe(5 * 15 + 3 + 1 + 1 + 1 + 1 + 3 + 8 + 3 + 8 + 3 + 4 + 7) // + 3 lane Keys, 4 Transpose, 5 + 2 lane focus + Bass Density (its lane) + Seq Free, 3 chains, play, pause, mixer, tap, tempo − / +, round, tempo knob
+    expect(cat.length).toBe(5 * 15 + 3 + 1 + 1 + 1 + 1 + 3 + 8 + 3 + 8 + 3 + 3 + 4 + 7) // + 3 lane Keys, 3 lane Mods, 4 Transpose, 5 + 2 lane focus + Bass Density (its lane) + Seq Free, 3 chains, play, pause, mixer, tap, tempo − / +, round, tempo knob
     for (const { paramName } of cat) expect(parseRigAction(paramName)).not.toBeNull()
   })
 })

@@ -1266,6 +1266,15 @@ function createRigEngine() {
     const a = s.apps.find(x => x.id === id)
     s.display = `${a?.label ?? id} Key: ${SEQ_KEY_MODE_HINT[uiStore.seqKeyMode[lane]]}`
   }
+  /** A Sequencer lane's Mod (Seq, Bass, Arp — each its own): its P1 / P2 CCs out on / off (`on`, or toggled). */
+  const seqModOfRow = id => uiStore.seqParamsOut?.[SEQ_KEY_LANE[id]] !== false
+  function toggleSeqMod(id, on) {
+    const lane = SEQ_KEY_LANE[id]
+    if (!lane) return
+    uiStore.seqParamsOut[lane] = on ?? !seqModOfRow(id)
+    const a = s.apps.find(x => x.id === id)
+    s.display = `${a?.label ?? id} Mod ${uiStore.seqParamsOut[lane] ? 'ON: P1 / P2 go out' : 'OFF: P1 / P2 not sent (external controller)'}`
+  }
   // ── Transpose: each press the next step of 0 +12 +24 +12 0 −12 −24 −12 (rig-actions.ts TRANSPOSE_CYCLE);
   // the row's notes go out moved by it (midiService.setSourceTranspose — the apps that follow its notes
   // still get them as played; a note sounding ends on its own pitch). Not the Drum Machine (nor the Bass
@@ -1412,6 +1421,7 @@ function createRigEngine() {
       case 'fill': return onFill()
       case 'seq_free': return toggleSeqFree()
       case 'seq_key': return setSeqKey(a.app)
+      case 'seq_mod': return toggleSeqMod(a.app)
       case 'focus': return setFocus(a.app)
       case 'focus_prev': return focusStep(-1)
       case 'focus_next': return focusStep(1)
@@ -3236,7 +3246,7 @@ function createRigEngine() {
     onKeyShift,
     onKeyMode,
     setSeqKey,
-    seqKeyModeOfRow,
+    seqKeyModeOfRow, seqModOfRow, toggleSeqMod,
     transposeOf,
     transposeNext,
     perfSlot,

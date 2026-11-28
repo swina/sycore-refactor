@@ -52,6 +52,8 @@ The focused row's **Density**, **Swing**, **Gate** and **Intensity** act on the 
 | **Gate** | 127 notes as long as written; lower shortens them, down to 10% | Drum, Seq, Bass, Seq Arp lane, Chord Prog — not the Arpeggiator |
 | **Intensity** | 127 as played; lower scales the velocity / CC 7 | every row (on the Arpeggiator: its rate) |
 
+Under Intensity, with **SEQ**, **BAS** or **ARP** picked, **Mod ON / OFF** — each lane its own (on by default, saved): **ON** the lane sends its **P1 / P2** CCs on every step (and, Main lane, to Map · Live Instruments); **OFF** it doesn't, so an external controller can drive those CCs on the instrument without being overwritten. Notes play as before. Right-click: MIDI Learn (`rig_seq_mod_<seq|bass|arp>`, a press toggles).
+
 ### Capture clips in the Piano Roll
 
 Right-click a capture pad: its clip opens in MIDI Capture on its own bar grid, from its 1, with the notes **as played** (not yet quantized). **Q** with a grid (1/16 · 1/8 · 1/4) snaps the note-ons and ends; drag notes in time and pitch, change length and velocity, Ctrl+click adds, right-click a note: menu. **IN** / **OUT** (bar.beat.sixteenth) and **Apply length** set the clip's length in whole bars (IN 1.1.0, OUT 3.1.0 = 2 bars; OUT can go past the last note to lengthen it). **Save to C#** writes it back to the pad (the clip before is kept in Session takes › Capt); **Cancel** leaves it. The notes captured in MIDI Capture before come back after either.

@@ -11,6 +11,7 @@
  *   rig_seq_free           Seq Free: the Sequencer decoupled from the Chord Prog on / off button
  *   rig_focus_<app> / rig_focus_prev / rig_focus_next  the lane the knobs act on (PC keys 1–5)  button
  *   rig_seq_key_<seq|bass|arp>  the lane's Key: CP (the Chord Prog's) / Own              button
+ *   rig_seq_mod_<seq|bass|arp>  the lane's Mod: its P1 / P2 CCs out on / off               button
  *   rig_transpose_<chord|seq|bass|arp>  Transpose: each press the next step, 0 +12 +24 +12 0 −12 −24 −12 0… button
  *   rig_chain_<drum|chord|seq>  the app's Chain mode on / off (taken at the end of its bar / slot / pattern) button
  *   rig_section_<1–8>      section: every app to that slot                             button
@@ -45,6 +46,7 @@ export type RigAction =
   | { kind: 'density'; app: 'drum' | 'seq' | 'bass' | 'arp' }
   | { kind: 'chain'; app: 'drum' | 'chord' | 'seq' }
   | { kind: 'seq_key'; app: 'seq' | 'bass' | 'arp' }
+  | { kind: 'seq_mod'; app: 'seq' | 'bass' | 'arp' }
   | { kind: 'focus'; app: RigActionApp }
   | { kind: 'focus_prev' | 'focus_next' }
   | { kind: 'transpose'; app: TransposeApp }
@@ -69,6 +71,8 @@ export function parseRigAction(name: string): RigAction | null {
   if (f && isApp(f[1])) return { kind: 'focus', app: f[1] }
   const k = /^seq_key_(seq|bass|arp)$/.exec(rest)
   if (k) return { kind: 'seq_key', app: k[1] as 'seq' | 'bass' | 'arp' }
+  const md = /^seq_mod_(seq|bass|arp)$/.exec(rest)
+  if (md) return { kind: 'seq_mod', app: md[1] as 'seq' | 'bass' | 'arp' }
   const t = /^transpose_(chord|seq|bass|arp)$/.exec(rest)
   if (t) return { kind: 'transpose', app: t[1] as TransposeApp }
   if (rest === 'fill' || rest === 'seq_free' || rest === 'play' || rest === 'pause' || rest === 'mixer' || rest === 'key_down' || rest === 'key_up' || rest === 'key_mode' || rest === 'global' || rest === 'tap' || rest === 'tempo_down' || rest === 'tempo_up' || rest === 'tempo_round' || rest === 'tempo') return { kind: rest }
@@ -117,6 +121,7 @@ export function rigActionCatalog(): { paramName: string; label: string }[] {
   out.push({ paramName: 'rig_focus_prev', label: 'Knobs → previous lane' })
   out.push({ paramName: 'rig_focus_next', label: 'Knobs → next lane' })
   for (const app of ['seq', 'bass', 'arp'] as const) out.push({ paramName: `rig_seq_key_${app}`, label: `${APP_LABEL[app]} Key: CP / Own` })
+  for (const app of ['seq', 'bass', 'arp'] as const) out.push({ paramName: `rig_seq_mod_${app}`, label: `${APP_LABEL[app]} Mod (P1 / P2 out) on / off` })
   for (const app of TRANSPOSE_APPS) out.push({ paramName: transposeParam(app), label: `${APP_LABEL[app]} Transpose (next step)` })
   out.push({ paramName: 'rig_chain_drum', label: 'Drum Chain' })
   out.push({ paramName: 'rig_chain_chord', label: 'Chord Chain' })

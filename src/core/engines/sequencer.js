@@ -1992,12 +1992,15 @@ function createSequencerEngine(lane = 'main') {
           }
 
           if (step.active && probabilityHit && (!late || chase) && !seqStore.muted) {
-            if (state.param1CC !== null) sendParam(1, state.param1CC, step.param1Value, state.channel)
-            if (state.param2CC !== null) sendParam(2, state.param2CC, step.param2Value, state.channel)
+            // Mod (the Rig's Performance, one per lane — uiStore.seqParamsOut): off = P1 / P2 don't go
+            // out, an external controller drives those CCs
+            const modOn = uiStore.seqParamsOut?.[lane] !== false
+            if (modOn && state.param1CC !== null) sendParam(1, state.param1CC, step.param1Value, state.channel)
+            if (modOn && state.param2CC !== null) sendParam(2, state.param2CC, step.param2Value, state.channel)
             // …and to Map · Live Instruments slots (Live can't MIDI-map a track's own CCs), a route per
             // track (useLiveMapStore.seqRoutes)
-            if (isMain && state.param1CC !== null) liveMap.seqParam(1, step.param1Value)
-            if (isMain && state.param2CC !== null) liveMap.seqParam(2, step.param2Value)
+            if (modOn && isMain && state.param1CC !== null) liveMap.seqParam(1, step.param1Value)
+            if (modOn && isMain && state.param2CC !== null) liveMap.seqParam(2, step.param2Value)
 
             const stepDurationMs = 60000 / (state.bpm * 4) * (tempoMultiplier.value.beatsPerStep * 4)
             let noteDurationMs = stepDurationMs * (step.gate / 100)

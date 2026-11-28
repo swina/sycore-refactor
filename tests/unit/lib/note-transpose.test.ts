@@ -44,6 +44,9 @@ describe('rig actions: lane Key and Transpose', () => {
     expect(parseRigAction('rig_seq_key_bass')).toEqual({ kind: 'seq_key', app: 'bass' })
     expect(parseRigAction('rig_seq_key')).toBeNull()
     expect(parseRigAction('rig_seq_key_chord')).toBeNull()
+    expect(parseRigAction('rig_seq_mod_arp')).toEqual({ kind: 'seq_mod', app: 'arp' })
+    expect(parseRigAction('rig_seq_mod_drum')).toBeNull()
+    expect(isContinuousRigAction({ kind: 'seq_mod', app: 'seq' })).toBe(false)
     expect(parseRigAction(transposeParam('chord'))).toEqual({ kind: 'transpose', app: 'chord' })
     expect(parseRigAction('rig_transpose_arp')).toEqual({ kind: 'transpose', app: 'arp' })
     expect(parseRigAction('rig_transpose_drum')).toBeNull()
@@ -57,7 +60,7 @@ describe('rig actions: lane Key and Transpose', () => {
   })
   it('the catalog has them, every name parses', () => {
     const names = rigActionCatalog().map(c => c.paramName)
-    expect(names).toEqual(expect.arrayContaining(['rig_seq_key_seq', 'rig_seq_key_bass', 'rig_seq_key_arp']))
+    expect(names).toEqual(expect.arrayContaining(['rig_seq_key_seq', 'rig_seq_key_bass', 'rig_seq_key_arp', 'rig_seq_mod_seq', 'rig_seq_mod_bass', 'rig_seq_mod_arp']))
     expect(names.filter(n => n.startsWith('rig_transpose_'))).toEqual(['rig_transpose_chord', 'rig_transpose_seq', 'rig_transpose_bass', 'rig_transpose_arp'])
     for (const n of names) expect(parseRigAction(n)).not.toBeNull()
   })

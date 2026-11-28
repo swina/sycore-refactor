@@ -18,7 +18,7 @@ const {
   tplDevice, refreshInputs, tplDevices, mappedDevices, tplLeds, tplCount, exportTemplate, importTemplate, clearTemplate, tplMsg,
   onFill, setFocus, learnedRing, onKeyShift, tempoStep, tempoDrag, tempoRound, drumStore, fillClass, toggleAutoFill, autoFillEvery, cycleAutoFillEvery, toggleFollowPlay, keyText, onKeyMode,
   knobLabel, knobTitle, knobValue, knobMenu, knobParam, toggleGenMode, holding, holdStart, holdEnd, doPanic, doInt, toggleShift,
-  setSeqKey, seqKeyModeOfRow, transposeOf, transposeNext, perfSlot, focusStep,
+  setSeqKey, seqKeyModeOfRow, seqModOfRow, toggleSeqMod, transposeOf, transposeNext, perfSlot, focusStep,
   captures, sMode, harmonySlot, harmonySlotNext, harmonyLanes, toggleHarmony,
 } = useRigEngine()
 // Transpose (a press: the next step) under the knobs of the app picked (not the Drums); Seq Key on the Seq lanes
@@ -137,6 +137,15 @@ const takes = useSessionTakesStore()
                :title="knobTitle(k[1]) || (knobParam(focused, k[1]) ? 'Right-click: MIDI Learn' : '')"
                @contextmenu="knobMenu($event, focused, k[1])" />
         <span class="w-9 text-right font-mono text-neutral-300">{{ knobValue(k[1]) }}</span>
+      </div>
+      <!-- Mod (Seq, Bass, Arp: each its own): the lane's P1 / P2 CCs out on / off — off leaves them to an
+           external controller -->
+      <div v-if="SEQ_KEY_IDS.includes(focused.id)" class="flex items-center gap-2">
+        <span class="w-14 text-[10px] text-neutral-400">Mod</span>
+        <button :class="[btn, 'flex-1', seqModOfRow(focused.id) ? btnOn : btnIdle, learnedRing(`rig_seq_mod_${focused.id}`)]"
+                :title="`${focused.label} lane's Mod — ON: its P1 / P2 CCs go out on every step · OFF: they don't, an external controller can drive them · right-click: MIDI Learn`"
+                @click="toggleSeqMod(focused.id)"
+                @contextmenu="learnMenu($event, `rig_seq_mod_${focused.id}`, `${focused.label} Mod P1 / P2`)">{{ seqModOfRow(focused.id) ? 'ON' : 'OFF' }}</button>
       </div>
       <!-- Transpose (not the Drums): each click the next step, 0 +12 +24 +12 0 −12 −24 −12 0… -->
       <div v-if="TRANSPOSE_IDS.includes(focused.id)" class="flex items-center gap-2">

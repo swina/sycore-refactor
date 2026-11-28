@@ -250,6 +250,13 @@ export const useUiStore = defineStore('ui', () => {
   }
   const readSeqKeyModeAll = () => ({ main: readSeqKeyMode('main'), bass: readSeqKeyMode('bass'), arp: readSeqKeyMode('arp') })
   const seqKeyMode = reactive<Record<SeqKeyLane, SeqKeyMode>>(readSeqKeyModeAll())
+  // Mod (the Rig's Performance, under Intensity): the lane's P1 / P2 CCs go out (on) or not (off: an
+  // external controller drives them). One per lane, on by default.
+  const readSeqParamsOut = (lane: SeqKeyLane): boolean => {
+    try { return localStorage.getItem(userKey('SYCORE_SEQ_PARAMS_OUT' + SEQ_KEY_LANES[lane])) !== '0' } catch { return true }
+  }
+  const readSeqParamsOutAll = () => ({ main: readSeqParamsOut('main'), bass: readSeqParamsOut('bass'), arp: readSeqParamsOut('arp') })
+  const seqParamsOut = reactive<Record<SeqKeyLane, boolean>>(readSeqParamsOutAll())
   /** The main lane's Key: CP (as before the lanes had their own). */
   const seqGenKeyFromProg = computed<boolean>({ get: () => seqKeyMode.main === 'cp', set: v => { seqKeyMode.main = v ? 'cp' : 'own' } })
   // AUTO SEQ (the Chord Prog's header): the Sequencer's lanes generate again when the progression's key /
@@ -720,6 +727,9 @@ export const useUiStore = defineStore('ui', () => {
   watch(() => ({ ...seqKeyMode }), (v) => {
     try { for (const l of Object.keys(SEQ_KEY_LANES) as SeqKeyLane[]) localStorage.setItem(userKey('SYCORE_SEQ_KEY_MODE' + SEQ_KEY_LANES[l]), v[l]) } catch {}
   })
+  watch(() => ({ ...seqParamsOut }), (v) => {
+    try { for (const l of Object.keys(SEQ_KEY_LANES) as SeqKeyLane[]) localStorage.setItem(userKey('SYCORE_SEQ_PARAMS_OUT' + SEQ_KEY_LANES[l]), v[l] ? '1' : '0') } catch {}
+  })
   watch(seqAutoRegen, (v) => {
     try { localStorage.setItem(userKey('SYCORE_SEQ_AUTO_REGEN'), v ? '1' : '0') } catch {}
   })
@@ -733,6 +743,7 @@ export const useUiStore = defineStore('ui', () => {
       seqAutoStart.value = localStorage.getItem(userKey('SYCORE_SEQ_AUTOSTART')) !== 'false'
       seqFollowMode.value = readSeqFollow()
       Object.assign(seqKeyMode, readSeqKeyModeAll())
+      Object.assign(seqParamsOut, readSeqParamsOutAll())
       seqAutoRegen.value = readSeqAutoRegen()
     }
   })
@@ -774,7 +785,7 @@ export const useUiStore = defineStore('ui', () => {
     showUnifiedMidiManager, unifiedMidiManagerTab, isMidiWizardOpen, isMidiFlowOpen, midiFlowTab,
     midiActionsActiveTab, midiActionsSelectedDevice, enabledControllerDesignerPresetIds,
     isPanelCollapsed, showFavoritesOnly, toolbarIconSize, isFullscreen,
-    isPlayingPreview, isPlayingBacking, isSequencerPlaying, seqAutoStart, seqFollowMode, seqGenKeyFromProg, seqKeyMode, seqAutoRegen, seqDecoupled, isAudioPlaying, lastPlaylistName,
+    isPlayingPreview, isPlayingBacking, isSequencerPlaying, seqAutoStart, seqFollowMode, seqGenKeyFromProg, seqKeyMode, seqParamsOut, seqAutoRegen, seqDecoupled, isAudioPlaying, lastPlaylistName,
     activeVisualizerCategory, seqCurrentConfig, seqCurrentConfig2, seqGlobalTranspose, seqActiveSlot,
     globalModCC, globalTranspose,
     theme, toggleTheme,
