@@ -40,6 +40,7 @@ const {
   captSetName,
   captSetPick,
   onSaveSet,
+  onExportCaptures,
   onLoadSet,
   onDeleteSet,
   setLaneRow,
@@ -318,6 +319,9 @@ const arcPath = v => {
               <button :class="[btn, btnIdle, 'px-2']" :disabled="!captSetPick" title="Load onto the pads (the pads' clips before are kept in Session takes › Capt)" @click="onLoadSet">Load</button>
               <button :class="[btn, btnIdle, 'px-2']" :disabled="!captSetPick" title="Delete the set" @click="onDeleteSet">✕</button>
             </div>
+            <button :class="[btn, btnIdle, 'w-full mt-1']" :disabled="captures.state.clips.every(c => !c)"
+                    title="The pads as a MIDI file (.mid): one track per pad (C1…C8), the notes as they play, each as long as its loop — for a DAW. One clip: its Piano Roll's MIDI button"
+                    @click="onExportCaptures">Export .mid</button>
           </section>
 
           <RigControlSections only="template" />

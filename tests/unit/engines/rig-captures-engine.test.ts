@@ -29,10 +29,11 @@ function setup() {
   const sources: string[] = []
   vi.spyOn(midiStore, 'sendNoteOn').mockImplementation(((n: number, _v: number, ch: number, src: string) => { on.push([n, ch]); sources.push(src) }) as any)
   vi.spyOn(midiStore, 'sendNoteOff').mockImplementation((() => {}) as any)
-  let input: NoteCb | null = null
-  vi.spyOn(midiService, 'addNoteListener').mockImplementation(((cb: NoteCb) => { input = cb; return () => { input = null } }) as any)
+  // every note listener (the recording's, Follow's)
+  const inputs = new Set<NoteCb>()
+  vi.spyOn(midiService, 'addNoteListener').mockImplementation(((cb: NoteCb) => { inputs.add(cb); return () => { inputs.delete(cb) } }) as any)
   const eng = useRigCaptures()
-  return { eng, on, sources, midiStore, play: (type: 'on' | 'off', note: number, chan = 0, inputId?: string) => input?.(type, note, 100, chan, inputId) }
+  return { eng, on, sources, midiStore, play: (type: 'on' | 'off', note: number, chan = 0, inputId?: string) => { for (const cb of [...inputs]) cb(type, note, 100, chan, inputId) } }
 }
 
 describe('Rig captures engine', () => {
@@ -196,5 +197,106 @@ describe('Rig captures engine — out through MIDI Flow', () => {
     expect(sent.map(([m]) => m)).toEqual([[0x97, 60, 100], [0x87, 60, 0]]) // ch 8 (device OUT ch 7, 0-based)
     const [onAt, offAt] = sent.map(([, at]) => at!)
     expect(offAt - onAt).toBeGreaterThan(200) // 2 × 125 ms (×0.98)
+  })
+})
+
+describe('Rig captures: Follow', () => {
+  beforeEach(() => {
+    localStorage.clear(); now = 1000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+  })
+  afterEach(() => { externalGrid.emit({ type: 'stop' }); _resetRigCaptures(); vi.restoreAllMocks() })
+
+  const cMajor = { steps: 16, key: { root: 0, scale: 'Major' }, notes: [
+    { step: 0, pitch: 60, velocity: 100, len: 1, channel: 1 },
+    { step: 4, pitch: 64, velocity: 100, len: 1, channel: 1 },
+    { step: 8, pitch: 67, velocity: 100, len: 1, channel: 1 },
+  ] } as any
+  function playing(eng: any, clip: any) {
+    eng.setClip(0, clip)
+    eng.toggleSlot(0)
+    externalGrid.emit({ type: 'start', sixteenth: 0, t: now, bpm: 120 })
+  }
+
+  it('a chord played into Live Perf moves the clip by degree in its key (C → D: C-E-G plays D-F-A)', () => {
+    const { eng, on, play } = setup()
+    playing(eng, cMajor)
+    expect(on.map(x => x[0])).toEqual([60])
+    play('on', 50) // D held
+    expect(eng.state.follow).toMatchObject({ rootPc: 2, from: 'keys' })
+    for (let i = 0; i < 4; i++) { now += 250; ticker!() }
+    expect(on.map(x => x[0])).toEqual([60, 65, 69])
+  })
+
+  it("the Chord Prog's chord (no cable): moved and fitted to it; Stop goes back to as recorded", () => {
+    const { eng, on } = setup()
+    playing(eng, cMajor)
+    window.dispatchEvent(new CustomEvent('cp-chord-on', { detail: { rootPc: 2, pcs: [2, 6, 9], note: 50 } })) // D major
+    for (let i = 0; i < 4; i++) { now += 250; ticker!() }
+    expect(on.map(x => x[0])).toEqual([60, 66, 69]) // F fitted onto D major's F#
+    externalGrid.emit({ type: 'stop' })
+    expect(eng.state.follow).toBeNull()
+  })
+
+  it('Follow off on a clip: as recorded, and no chord taken', () => {
+    const { eng, on, play } = setup()
+    playing(eng, { ...cMajor, follow: false })
+    play('on', 50)
+    for (let i = 0; i < 4; i++) { now += 250; ticker!() }
+    expect(on.map(x => x[0])).toEqual([60, 64, 67])
+    expect(eng.state.follow).toBeNull() // no clip that follows playing: nothing taken
+  })
+})
+
+describe('Rig captures: Harmony', () => {
+  beforeEach(() => {
+    localStorage.clear(); now = 1000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+  })
+  afterEach(() => { externalGrid.emit({ type: 'stop' }); _resetRigCaptures(); vi.restoreAllMocks() })
+
+  const chords = { steps: 16, key: { root: 0, scale: 'Major' }, notes: [
+    { step: 0, pitch: 48, velocity: 100, len: 8, channel: 1 },
+    { step: 0, pitch: 52, velocity: 100, len: 8, channel: 1 },
+    { step: 0, pitch: 55, velocity: 100, len: 8, channel: 1 },
+    { step: 8, pitch: 50, velocity: 100, len: 8, channel: 1 },
+  ] } as any
+
+  it('a slot with lanes as targets sends them its notes sounding; Stop releases them', async () => {
+    const { onCaptureHarmony } = await import('@/lib/capture-harmony')
+    const got: Array<[string, number[] | null]> = []
+    const off = onCaptureHarmony((lane, notes) => got.push([lane, notes]))
+    const { eng, on } = setup()
+    eng.setClip(0, chords)
+    eng.setHarmony(0, ['seq', 'arp'])
+    expect(eng.state.clips[0]!.harmony).toEqual(['seq', 'arp'])
+    eng.toggleSlot(0)
+    externalGrid.emit({ type: 'start', sixteenth: 0, t: now, bpm: 120 })
+    expect(got).toEqual([['main', [48, 52, 55]], ['arp', [48, 52, 55]]])
+    for (let i = 0; i < 4; i++) { now += 250; ticker!() } // to step 8 (lookahead): D
+    expect(got.slice(2)).toEqual([['main', [50]], ['arp', [50]]])
+    // it plays as recorded (no Follow on the Chord Prog's chord)
+    window.dispatchEvent(new CustomEvent('cp-chord-on', { detail: { rootPc: 7, pcs: [7, 11, 2], note: 55 } }))
+    expect(eng.state.follow).toBeNull()
+    expect(on.map(x => x[0]).slice(0, 4)).toEqual([48, 52, 55, 50])
+    externalGrid.emit({ type: 'stop' })
+    expect(got.slice(4)).toEqual([['main', null], ['arp', null]])
+    off()
+  })
+
+  it('Harmony off on a slot playing: its lanes released', async () => {
+    const { onCaptureHarmony } = await import('@/lib/capture-harmony')
+    const got: Array<[string, number[] | null]> = []
+    const off = onCaptureHarmony((lane, notes) => got.push([lane, notes]))
+    const { eng } = setup()
+    eng.setClip(0, chords)
+    eng.setHarmony(0, ['bass'])
+    eng.toggleSlot(0)
+    externalGrid.emit({ type: 'start', sixteenth: 0, t: now, bpm: 120 })
+    eng.setHarmony(0, [])
+    expect(eng.state.play[0]).toBe('playing') // it plays on
+    expect(eng.state.clips[0]!.harmony).toBeUndefined()
+    expect(got).toEqual([['bass', [48, 52, 55]], ['bass', null]])
+    off()
   })
 })

@@ -9,6 +9,10 @@
  * step. The engine (core/engines/rig-captures.js) records, keeps the slots and plays them.
  */
 
+import { MODE_SCALES } from '@/lib/chord-key'
+import { buildMultiTrackMidi, type MidiTrackOut } from '@/lib/midi-file'
+import { degreeShift, transposeDiatonic, fitToChord, chordPcs } from '@/lib/seq-gen/harmony'
+
 export const CLIP_SLOTS = 8
 
 export interface RecordedNote {
@@ -49,7 +53,19 @@ export interface Clip {
   /** The notes as played (or as edited in the Piano Roll), unquantized: the editor opens these, so the
    *  quantize can be picked there (1/16, 1/8…). Missing on clips recorded before it: the editor opens `notes`. */
   src?: ClipSourceNote[]
+  /** The key it was played in (what Follow moves it from): the Chord Prog's while it played, else
+   *  detected from the notes (detectClipKey). Missing on older clips: detected when it plays. */
+  key?: ClipKey
+  /** Follows the chords (the Chord Prog's, or played into Live Perf): unset — on, unless every note is
+   *  on channel 10 (drums). */
+  follow?: boolean
+  /** Harmony (lib/capture-harmony.ts): the Sequencer lanes it drives while it plays ('seq' | 'bass' | 'arp');
+   *  with any, it plays as recorded (it doesn't follow the chords). Unset: none. */
+  harmony?: ('seq' | 'bass' | 'arp')[]
 }
+
+/** A clip's key: its tonic (pitch class) and scale (a MODE_SCALES name: Major, Minor, Dorian…). */
+export interface ClipKey { root: number; scale: string }
 
 /** A first note up to this early (sixteenths) before a bar line belongs to that bar (played ahead). */
 const EARLY = 1
@@ -140,4 +156,68 @@ export function targetSlot(clips: (Clip | null)[], selected: number | null): num
 export function clipSummary(clip: Clip | null): string {
   if (!clip) return 'empty'
   return `${clip.steps / 16} bar${clip.steps > 16 ? 's' : ''} · ${clip.notes.length} notes`
+}
+
+// ── Follow: a clip moved onto the chord played (as the Sequencer follows it) ───────────────────────
+
+const mod12 = (n: number) => ((n % 12) + 12) % 12
+
+/** The scale of a clip key (Major when the name is unknown). */
+export const clipScale = (k: ClipKey): readonly number[] => MODE_SCALES[k.scale] ?? MODE_SCALES.Major
+
+/** The key a clip sits in, from its notes: the tonic the lowest note on its first step, Major or Minor
+ *  — the one more of its notes (weighted by length) fall in. Null without notes. */
+export function detectClipKey(clip: Pick<Clip, 'notes'>): ClipKey | null {
+  if (!clip.notes.length) return null
+  const first = Math.min(...clip.notes.map(n => n.step))
+  const root = mod12(Math.min(...clip.notes.filter(n => n.step === first).map(n => n.pitch)))
+  const fit = (scale: readonly number[]) => clip.notes.reduce((t, n) => t + (scale.includes(mod12(n.pitch - root)) ? n.len : 0), 0)
+  return { root, scale: fit(MODE_SCALES.Minor) > fit(MODE_SCALES.Major) ? 'Minor' : 'Major' }
+}
+
+/** The key a clip is followed from: its own, else detected. */
+export const clipKeyOf = (clip: Clip): ClipKey | null => clip.key ?? detectClipKey(clip)
+
+/** Whether a clip follows the chords (its Follow, else: not a drum clip — every note on channel 10). */
+export const clipFollows = (clip: Clip): boolean =>
+  !clip.harmony?.length && (clip.follow ?? !clip.notes.every(n => n.channel === 10))
+
+/** The chord the clips follow: its root (pitch class) and, when known, its pitch classes (Fit to it). */
+export interface FollowTarget { rootPc: number; pcs: number[] | null }
+
+/** The chord of the notes held on a keyboard: the root the lowest, its pitch classes from 3 notes up. */
+export function followOfHeld(held: Iterable<number>): FollowTarget | null {
+  const notes = [...held]
+  if (!notes.length) return null
+  return { rootPc: mod12(Math.min(...notes)), pcs: notes.length >= 3 ? chordPcs(notes) : null }
+}
+
+/**
+ * A clip's note moved onto the chord: by scale degree in the clip's key, from its tonic to the chord's
+ * root (in C major, Dm moves C-E-G to D-F-A), then — with the chord's notes known — fitted onto it
+ * (a strong step on a chord tone; fitToChord). 0–127.
+ */
+export function followPitch(pitch: number, key: ClipKey, target: FollowTarget, strong: boolean): number {
+  const scale = clipScale(key)
+  let p = transposeDiatonic(pitch, degreeShift(target.rootPc, key.root, scale), key.root, scale)
+  if (target.pcs?.length) p = fitToChord(p, target.pcs, strong, key.root, scale)
+  return Math.max(0, Math.min(127, p))
+}
+
+// ── Export: the pads as a MIDI file ──────────────────────────────────────────────────────────────
+
+/** The capture pads as a type-1 MIDI file: one track per pad with a clip ("C1"…), the notes as they
+ *  play (on their 1/16, from the clip's 1), each track as long as its loop; channel 1. */
+export function clipsToMidi(clips: (Clip | null)[], bpm: number, firstPad = 0): Uint8Array | null {
+  const T16 = 120 // 480 per quarter
+  const tracks: MidiTrackOut[] = []
+  clips.forEach((c, i) => {
+    if (!c?.notes.length) return
+    tracks.push({
+      name: `C${firstPad + i + 1}`,
+      notes: c.notes.map(n => ({ tick: n.step * T16, len: n.len * T16, pitch: n.pitch, velocity: n.velocity, channel: 0 })),
+      endTick: c.steps * T16,
+    })
+  })
+  return tracks.length ? buildMultiTrackMidi(tracks, bpm) : null
 }

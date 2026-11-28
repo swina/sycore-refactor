@@ -56,6 +56,29 @@ The focused row's **Density**, **Swing**, **Gate** and **Intensity** act on the 
 
 Right-click a capture pad: its clip opens in MIDI Capture on its own bar grid, from its 1, with the notes **as played** (not yet quantized). **Q** with a grid (1/16 · 1/8 · 1/4) snaps the note-ons and ends; drag notes in time and pitch, change length and velocity, Ctrl+click adds, right-click a note: menu. **IN** / **OUT** (bar.beat.sixteenth) and **Apply length** set the clip's length in whole bars (IN 1.1.0, OUT 3.1.0 = 2 bars; OUT can go past the last note to lengthen it). **Save to C#** writes it back to the pad (the clip before is kept in Session takes › Capt); **Cancel** leaves it. The notes captured in MIDI Capture before come back after either.
 
+### Capture clips follow the chords
+
+A capture clip playing moves onto the chord, as the Sequencer follows it:
+
+- **the Chord Prog's** chords (no cable needed), from the step its chord sounds on;
+- **a chord played into Live Perf's IN** (the inputs cabled into it in MIDI Flow; none cabled: every input) while nothing is being recorded — the lowest note held is the root, with three notes or more the clip is fitted to that chord. Channel 10 (drum pads) doesn't move it.
+
+The clip moves **by scale degree in its own key** (in C major, a D moves C-E-G to D-F-A) and, when the chord's notes are known, its strong steps land on a chord tone. Its key is the Chord Prog's when it was recorded with the Chord Prog playing, otherwise detected from its notes. The last chord stays until **Stop**, which puts the clips back as recorded. In the Piano Roll banner: **Follow on / off** (on by default; off for a clip all on channel 10, i.e. drums) and the clip's **Key** (tonic and scale), saved with **Save to C#**.
+
+### Harmony: a capture clip drives the Sequencer lanes
+
+With the Rig's row S in **Captures** mode, Rig Controls › Performance shows **Harmony**: the chip **C1…C8** is the capture slot being set (a click: the next one; pressing a capture pad picks it too), and **Seq · Bas · Arp** are the lanes it drives — any of them, all three at once. Each slot keeps its own, saved on its clip: the Piano Roll banner shows the same **Harmony Seq / Bas / Arp** buttons, saved with **Save to C#**.
+
+While a slot with lanes picked plays, those lanes follow **its notes sounding** as the **Key** mode does — the lowest note is the root, three or more notes are the chord Fit CHD fits to — and the **Chord Prog doesn't move them**, whatever their Key (CP / Own / Key / Stay). Several slots on the same lane: their notes together. The clip itself plays **as recorded** (it is the harmony: it doesn't follow the chords, so its Follow is hidden). When no slot drives a lane any more (the clip ends, Harmony switched off, **Stop**), the lane goes back to its own Key.
+
+### Capture pads: in the session, and as a MIDI file
+
+The 8 capture pads belong to the **session** (each session has its own; loading a session brings its pads). **Export .mid** (Rig › Captures, under the sets) saves the pads as one MIDI file — a track per pad (C1…C8), the notes as they play, each track as long as its loop — for a DAW; the Piano Roll's **MIDI** button, with a clip open, exports that clip alone.
+
+### Sessions: New is empty
+
+In the Session Browser, **+** (New session) saves the session you are in and starts an **empty** one: no chords in the Chord Prog, no Drum Machine steps (the kit's sounds stay), new Sequencer banks on every lane, one blank song, the capture pads empty. The tempo, the key and the Rig's settings stay. Only with everything stopped. To start from a copy of a session instead: **Duplicate**.
+
 ### Play views
 
 The players show **what plays**, in one colour scheme with the Rig (dark amber filled · amber blinking queued / armed · full amber playing). **EDIT** in the header opens the full panel; **Play view** in the full panel's header goes back.

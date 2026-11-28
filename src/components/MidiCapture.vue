@@ -1,7 +1,7 @@
 <script setup>
 import { ref, watch, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { X, Minus, Download, RotateCcw, Play, Square, Scissors, SendHorizonal, Trash2, Magnet, Music, Repeat } from 'lucide-vue-next'
-import { buildMidiFile, parseMidiFile } from '@/lib/midi-file'
+import { buildMidiFile, parseMidiFile, downloadBlob } from '@/lib/midi-file'
 import { storeToRefs } from 'pinia'
 import { useMidiStore } from '@/stores/useMidiStore'
 import { useCaptureStore } from '@/stores/useCaptureStore'
@@ -12,8 +12,10 @@ import { useGlobalTransportControls } from '@/composables/useGlobalTransportCont
 import { splitTheme, extractChords, extractMelody, themeBars } from '@/lib/theme-extract'
 import { applyThemeChords, applyThemeMelody } from '@/lib/theme-apply'
 import { noteLabel } from '@/lib/chord-detector'
-import { editNotesToClip, quantizeEditNotes } from '@/lib/rig-captures'
+import { editNotesToClip, quantizeEditNotes, clipsToMidi } from '@/lib/rig-captures'
+import { MODE_SCALES } from '@/lib/chord-key'
 import { useRigCaptures } from '@/core/engines/rig-captures'
+import { HARMONY_LANES, HARMONY_LANE_LABEL, toggleHarmonyLane } from '@/lib/capture-harmony'
 
 const { panelStyle, onDragStart, onResizeStart, isMinimized, toggleMinimize, bringToFront, maximize } = useDraggableResizable({
   storageKey: 'SYCORE_POS_MIDI_CAPTURE',
@@ -59,7 +61,8 @@ const clipMsg = ref('')
 function saveClip() {
   const e = clipEdit.value
   if (!e) return
-  const clip = editNotesToClip(frozenNotes.value, e.sixteenthMs, e.originMs, e.steps)
+  const notes = editNotesToClip(frozenNotes.value, e.sixteenthMs, e.originMs, e.steps)
+  const clip = notes && { ...notes, follow: e.follow, ...(e.key ? { key: e.key } : {}), ...(e.harmony?.length ? { harmony: [...e.harmony] } : {}) }
   captures.setClip(e.slot, clip)
   stopPlayback()
   deselectNote()
@@ -73,6 +76,13 @@ function cancelClip() {
   captureStore.closeClip()
   clipMsg.value = ''
   nextTick(() => drawReviewPianoRoll())
+}
+// Follow (the chords: the Chord Prog's, or played into Live Perf) and the clip's key, moved from
+const CLIP_KEY_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+const CLIP_SCALES = Object.keys(MODE_SCALES)
+function setClipKey(patch) {
+  const e = clipEdit.value
+  if (e) captureStore.clipEdit = { ...e, key: { ...(e.key ?? { root: 0, scale: 'Major' }), ...patch } }
 }
 watch(clipEdit, v => { if (v) { clipMsg.value = ''; selectedNoteIdx.value = null; inlineEdit.value = null; nextTick(() => drawReviewPianoRoll()) } })
 // Quantize grid (sixteenths): 1/16, 1/8, 1/4; on a clip the note ends too
@@ -1221,6 +1231,14 @@ function sendToSequencer() {
 }
 
 function exportMidi() {
+  // a capture clip open: that clip as it would be saved (from its 1, as long as its loop, on its 1/16)
+  const e = clipEdit.value
+  if (e) {
+    const clip = editNotesToClip(frozenNotes.value, e.sixteenthMs, e.originMs, e.steps)
+    const bytes = clip && clipsToMidi([clip], 15000 / e.sixteenthMs, e.slot)
+    if (bytes) downloadBlob(bytes, `SYCORE_Capture_C${e.slot + 1}.mid`)
+    return
+  }
   const notes = croppedNotes.value
   if (!notes.length) return
   const minTime = Math.min(...notes.map(n => n.startTime))
@@ -1372,6 +1390,26 @@ onUnmounted(() => {
           <span class="text-[10px] font-black uppercase tracking-widest text-amber-300">Capture C{{ clipEdit.slot + 1 }}</span>
           <span class="text-[10px] font-mono text-amber-100/70 truncate min-w-0">{{ clipEdit.steps / 16 }} bar{{ clipEdit.steps > 16 ? 's' : '' }} from its 1 · notes as played: quantize (starts and ends), drag, Ctrl+click adds, right-click: menu</span>
           <div class="flex-1" />
+          <!-- Harmony: the Sequencer lanes this clip drives while it plays (in place of the Chord Prog) -->
+          <div class="flex items-center gap-1 shrink-0" title="Harmony: while it plays, the lanes picked follow this clip's notes (the lowest the root, three or more the chord) instead of the Chord Prog; the clip plays as recorded">
+            <span class="text-[10px] font-mono text-amber-100/70">Harmony</span>
+            <button v-for="l in HARMONY_LANES" :key="l" @click="captureStore.clipEdit = { ...clipEdit, harmony: toggleHarmonyLane(clipEdit.harmony ?? [], l) }"
+              class="px-1.5 py-1 rounded text-[10px] font-bold uppercase border"
+              :class="clipEdit.harmony?.includes(l) ? 'bg-amber-500 text-black border-amber-300' : 'bg-neutral-900 text-neutral-500 border-neutral-700'">{{ HARMONY_LANE_LABEL[l] }}</button>
+          </div>
+          <button v-if="!clipEdit.harmony?.length" @click="captureStore.clipEdit = { ...clipEdit, follow: !clipEdit.follow }"
+            class="px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest border shrink-0"
+            :class="clipEdit.follow ? 'bg-amber-500/20 text-amber-200 border-amber-500/60' : 'bg-neutral-900 text-neutral-500 border-neutral-700'"
+            title="Follow: while it plays the clip moves onto the chord — the Chord Prog's, or one played into Live Perf's IN (not while recording) — by scale degree in its key, fitted to the chord. Off: always as recorded (e.g. drums)">Follow {{ clipEdit.follow ? 'on' : 'off' }}</button>
+          <label v-if="clipEdit.follow && !clipEdit.harmony?.length" class="flex items-center gap-1 text-[10px] font-mono text-amber-100/70 shrink-0" title="The key it was played in: Follow moves it from here">
+            Key
+            <select :value="clipEdit.key?.root ?? 0" @change="setClipKey({ root: Number($event.target.value) })" class="bg-neutral-900 border border-neutral-700 rounded px-1 py-0.5 text-amber-100">
+              <option v-for="(n, i) in CLIP_KEY_NAMES" :key="n" :value="i">{{ n }}</option>
+            </select>
+            <select :value="clipEdit.key?.scale ?? 'Major'" @change="setClipKey({ scale: $event.target.value })" class="bg-neutral-900 border border-neutral-700 rounded px-1 py-0.5 text-amber-100">
+              <option v-for="sc in CLIP_SCALES" :key="sc" :value="sc">{{ sc }}</option>
+            </select>
+          </label>
           <button @click="saveClip"
             class="px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest bg-amber-500 text-black hover:bg-amber-400 shrink-0"
             :title="`Write these notes to the pad C${clipEdit.slot + 1} (on the 1/16 it plays on; the clip before goes to Session takes › Capt)`">Save to C{{ clipEdit.slot + 1 }}</button>

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { clipToEditNotes, type Clip } from '@/lib/rig-captures'
+import { clipToEditNotes, clipKeyOf, clipFollows, type Clip, type ClipKey } from '@/lib/rig-captures'
+import { harmonyOf, type HarmonyLane } from '@/lib/capture-harmony'
 
 export type CapturePhase = 'idle' | 'review'
 
@@ -15,6 +16,11 @@ export interface ClipEdit {
   originMs: number
   sixteenthMs: number
   steps: number
+  /** Its Follow and key (what Follow moves it from), saved with it. */
+  follow: boolean
+  key: ClipKey | null
+  /** Harmony: the Sequencer lanes it drives while it plays (lib/capture-harmony.ts). */
+  harmony: HarmonyLane[]
   stash: { frozenNotes: CaptureNote[]; phase: CapturePhase; rangeStartMs: number; rangeEndMs: number }
 }
 
@@ -36,7 +42,7 @@ export const useCaptureStore = defineStore('capture', () => {
   function openClip(slot: number, clip: Clip, sixteenthMs: number) {
     const stash = clipEdit.value?.stash
       ?? { frozenNotes: frozenNotes.value, phase: phase.value, rangeStartMs: rangeStartMs.value, rangeEndMs: rangeEndMs.value }
-    clipEdit.value = { slot, originMs: 0, sixteenthMs, steps: clip.steps, stash }
+    clipEdit.value = { slot, originMs: 0, sixteenthMs, steps: clip.steps, follow: clipFollows({ ...clip, harmony: undefined }), key: clipKeyOf(clip), harmony: harmonyOf(clip), stash }
     frozenNotes.value = clipToEditNotes(clip, sixteenthMs, 0)
     phase.value = 'review'
     rangeStartMs.value = 0

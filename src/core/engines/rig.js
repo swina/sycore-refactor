@@ -62,7 +62,9 @@ import { useCaptureStore } from '@/stores/useCaptureStore'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { useGlobalTransportControls } from '@/composables/useGlobalTransportControls'
 import { useRigCaptures } from '@/core/engines/rig-captures'
-import { clipSummary } from '@/lib/rig-captures'
+import { clipSummary, clipsToMidi, CLIP_SLOTS } from '@/lib/rig-captures'
+import { harmonyOf, toggleHarmonyLane, HARMONY_LANE_LABEL } from '@/lib/capture-harmony'
+import { downloadBlob } from '@/lib/midi-file'
 import { useSyncStore } from '@/stores/useSyncStore'
 import { countIn, startCountIn, cancelCountIn } from '@/lib/count-in'
 
@@ -138,6 +140,14 @@ function createRigEngine() {
     const name = captSetName.value || captures.state.setName || ''
     s.display = await captures.saveSet(name)
     if (captures.state.setName === name.trim()) { captSetPick.value = name.trim(); captSetName.value = '' }
+  }
+  /** The 8 pads as a MIDI file (one track per pad, as long as its loop) — for a DAW. */
+  function onExportCaptures() {
+    const bytes = clipsToMidi(captures.state.clips, s.clock.bpm > 0 ? s.clock.bpm : 120)
+    if (!bytes) { s.display = 'Capture export: the pads are empty'; return }
+    const name = (captures.state.setName || 'Captures').replace(/[^\w\- ]+/g, '').trim() || 'Captures'
+    downloadBlob(bytes, `SYCORE_${name.replace(/ +/g, '_')}.mid`)
+    s.display = `Capture export: ${captures.state.clips.filter(Boolean).length} pads → .mid (a track each)`
   }
   function onLoadSet() {
     if (!captSetPick.value) return
@@ -2828,6 +2838,7 @@ function createRigEngine() {
     captSetName,
     captSetPick,
     onSaveSet,
+    onExportCaptures,
     onLoadSet,
     onDeleteSet,
     onCapturePad,

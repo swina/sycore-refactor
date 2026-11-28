@@ -222,3 +222,33 @@ export function downloadBlob(data: Blob | Uint8Array, filename: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
+
+/** A track of a multi-track file: notes on ticks (480 per quarter), its end (a loop's length). */
+export interface MidiTrackOut { name: string; notes: { tick: number; len: number; pitch: number; velocity: number; channel?: number }[]; endTick: number }
+
+/** A type-1 MIDI file: a tempo track (and 4/4), then one named track per entry. Ticks: 480 per quarter. */
+export function buildMultiTrackMidi(tracks: MidiTrackOut[], bpm = 120): Uint8Array {
+  const tpb = 480
+  const uspb = Math.round(60_000_000 / bpm)
+  const chunk = (body: number[]) => [0x4D, 0x54, 0x72, 0x6B, (body.length >> 24) & 0xFF, (body.length >> 16) & 0xFF, (body.length >> 8) & 0xFF, body.length & 0xFF, ...body]
+  const tempo = [...varLen(0), 0xFF, 0x51, 0x03, (uspb >> 16) & 0xFF, (uspb >> 8) & 0xFF, uspb & 0xFF,
+    ...varLen(0), 0xFF, 0x58, 0x04, 4, 2, 24, 8, ...varLen(0), 0xFF, 0x2F, 0x00]
+  const out: number[] = [0x4D, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, tracks.length + 1, (tpb >> 8) & 0xFF, tpb & 0xFF, ...chunk(tempo)]
+  for (const t of tracks) {
+    const name = Array.from(new TextEncoder().encode(t.name.slice(0, 60)))
+    const evs: { tick: number; off: boolean; b: number[] }[] = []
+    for (const n of t.notes) {
+      const ch = (n.channel ?? 0) & 0xF
+      const st = Math.max(0, Math.round(n.tick))
+      evs.push({ tick: st, off: false, b: [0x90 | ch, n.pitch & 0x7F, Math.max(1, n.velocity & 0x7F)] })
+      evs.push({ tick: Math.max(st + 1, Math.round(n.tick + n.len)), off: true, b: [0x80 | ch, n.pitch & 0x7F, 0] })
+    }
+    evs.sort((a, b) => a.tick - b.tick || (a.off === b.off ? 0 : a.off ? -1 : 1)) // an off before an on on the same tick
+    const body: number[] = [...varLen(0), 0xFF, 0x03, ...varLen(name.length), ...name]
+    let prev = 0
+    for (const ev of evs) { body.push(...varLen(ev.tick - prev), ...ev.b); prev = ev.tick }
+    body.push(...varLen(Math.max(0, Math.round(t.endTick) - prev)), 0xFF, 0x2F, 0x00)
+    out.push(...chunk(body))
+  }
+  return new Uint8Array(out)
+}

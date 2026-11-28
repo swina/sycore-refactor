@@ -73,3 +73,46 @@ describe('rig captures: the Piano Roll round trip', () => {
     expect(quantizeEditNotes(notes, 200, 0, true)).toEqual([{ startTime: 200, duration: 200 }, { startTime: 200, duration: 400 }])
   })
 })
+
+import { detectClipKey, followPitch, followOfHeld, clipFollows } from '@/lib/rig-captures'
+describe('rig captures: Follow', () => {
+  const note = (step: number, pitch: number, len = 2, channel = 1) => ({ step, pitch, len, velocity: 100, channel })
+  it('the key of a clip: the lowest note on its first step, Major or Minor by its notes', () => {
+    expect(detectClipKey({ notes: [note(0, 57), note(0, 60), note(0, 64), note(4, 62)] })).toEqual({ root: 9, scale: 'Minor' })
+    expect(detectClipKey({ notes: [note(0, 60), note(4, 64), note(8, 67)] })).toEqual({ root: 0, scale: 'Major' })
+    expect(detectClipKey({ notes: [] })).toBeNull()
+  })
+  it('moved by degree in its key, then fitted to the chord when known', () => {
+    const c = { root: 0, scale: 'Major' }
+    expect([60, 64, 67].map(p => followPitch(p, c, { rootPc: 9, pcs: null }, true))).toEqual([57, 60, 64]) // Am: 2 degrees down
+    expect(followPitch(65, c, { rootPc: 2, pcs: [2, 6, 9] }, true)).toBe(66) // F on D major: F#
+  })
+  it('a keyboard chord: the lowest note the root, its notes from three up; a drum clip does not follow', () => {
+    expect(followOfHeld([62, 57])).toEqual({ rootPc: 9, pcs: null })
+    expect(followOfHeld([57, 60, 64])).toEqual({ rootPc: 9, pcs: [0, 4, 9] })
+    expect(clipFollows({ steps: 16, notes: [note(0, 36, 1, 10)] })).toBe(false)
+    expect(clipFollows({ steps: 16, notes: [note(0, 36, 1, 10)], follow: true })).toBe(true)
+  })
+})
+
+import { clipsToMidi } from '@/lib/rig-captures'
+import { parseMidiFile } from '@/lib/midi-file'
+import { parseMidi } from 'midi-file'
+describe('rig captures: MIDI export', () => {
+  it('one track per pad with a clip, notes on their 1/16 (120 ticks), the tempo kept', () => {
+    const c = (pitch: number) => ({ steps: 32, notes: [{ step: 0, len: 2, pitch, velocity: 90, channel: 1 }, { step: 4, len: 1, pitch: pitch + 2, velocity: 80, channel: 1 }] })
+    const bytes = clipsToMidi([c(60), null, c(48)], 100)!
+    const f = parseMidiFile(bytes)
+    expect(Math.round(f.bpm)).toBe(100)
+    expect(f.tracks.filter((t: any) => t.notes.length).map((t: any) => t.name)).toEqual(['C1', 'C3'])
+    // the raw events: on / off ticks, and each track as long as its loop (2 bars = 3840)
+    const raw = parseMidi(bytes).tracks.slice(1).map(evs => {
+      let t = 0
+      return evs.map((e: any) => { t += e.deltaTime; return [t, e.type, e.noteNumber] })
+    })
+    expect(raw[0].filter(e => e[1] === 'noteOn' || e[1] === 'noteOff')).toEqual([[0, 'noteOn', 60], [240, 'noteOff', 60], [480, 'noteOn', 62], [600, 'noteOff', 62]])
+    expect(raw[0].at(-1)).toEqual([3840, 'endOfTrack', undefined])
+    expect(raw[1][1][2]).toBe(48)
+    expect(clipsToMidi([null, null], 120)).toBeNull()
+  })
+})

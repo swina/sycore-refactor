@@ -11,6 +11,12 @@
  * reach the recording (rigIngress takes their input first). Live's Stop / SY.CORE's Stop stops the
  * clips (they stay in their slots). With nothing playing a pad waits for Play and starts on its 1.
  *
+ * Follow (as the Sequencer follows the chords): a clip playing moves onto the chord — the Chord Prog's
+ * (no cable needed), or one played into Live Perf's IN while nothing is being recorded (the notes held:
+ * the lowest the root) — by scale degree in its own key (Clip.key: the Chord Prog's key while it played,
+ * else detected from its notes), fitted onto the chord when its notes are known. Each clip's Follow
+ * (the Piano Roll): on by default, off for a drum clip (channel 10). The last chord stays until Stop.
+ *
  * Kept: every clip set, recorded over or cleared is journaled in Session takes (app 'capt'); named
  * sets of the 8 pads in IndexedDB (saveSet / loadSet / deleteSet).
  */
@@ -27,8 +33,11 @@ import { useTransportManager } from '@/composables/useTransportManager'
 import { userKey } from '@/lib/userKey'
 import { bigLoad, bigSave } from '@/lib/big-storage'
 import { useSessionTakesStore } from '@/stores/useSessionTakesStore'
-import { CLIP_SLOTS, buildClip, clipEventsAt, targetSlot, clipSummary } from '@/lib/rig-captures'
+import { CLIP_SLOTS, buildClip, clipEventsAt, targetSlot, clipSummary, clipKeyOf, clipFollows, followPitch, followOfHeld, detectClipKey } from '@/lib/rig-captures'
+import { MODE_SCALES } from '@/lib/chord-key'
+import { useChordProgStore } from '@/stores/useChordProgStore'
 import { onStopAll } from '@/lib/stop-hooks'
+import { HARMONY_LANES, harmonyOf, soundingAt, emitCaptureHarmony } from '@/lib/capture-harmony'
 
 const LS_KEY = 'SYCORE_RIG_CAPTURES'
 /** The named sets (the 8 pads saved under a name) — IndexedDB (lib/big-storage.ts). */
@@ -46,6 +55,7 @@ function loadClips() {
 
 let engine = null
 let offStopAll = null
+let offFollow = null
 
 export function useRigCaptures() {
   if (engine) return engine
@@ -65,6 +75,8 @@ export function useRigCaptures() {
     sets: [],
     /** The set last saved or loaded (the pads may have changed since). */
     setName: null,
+    /** The chord the clips follow now ({ rootPc, pcs, from: 'cp' | 'keys' }); null: as recorded. */
+    follow: null,
   })
   watch(() => state.clips, v => { try { localStorage.setItem(userKey(LS_KEY), JSON.stringify(v)) } catch {} }, { deep: true })
 
@@ -133,15 +145,29 @@ export function useRigCaptures() {
     const stopS = songPos(performance.now())
     for (const n of held.values()) n.len = stopS - n.s
     held.clear()
-    const clip = buildClip(recNotes, stopS)
+    const built = buildClip(recNotes, stopS)
     recNotes = []
-    if (!clip) return 'Capture: no notes played'
+    if (!built) return 'Capture: no notes played'
+    const clip = { ...built, key: recordKey(built) }
     const slot = targetSlot(state.clips, state.selected)
     if (slot == null) return 'Capture: all 8 slots full (Shift + a pad clears it; or, while recording, press a pad to record over it)'
     const over = !!state.clips[slot]
     setClip(slot, clip)
     state.selected = null
     return `Capture → S${slot + 1}${over ? ' (recorded over: the old one is in Session takes)' : ''}: ${clipSummary(clip)} — press S${slot + 1} to play it`
+  }
+  /** The key a new clip was played in: the Chord Prog's while it plays (its progression's key), else
+   *  detected from the notes. */
+  function recordKey(clip) {
+    try {
+      const cp = useChordProgStore()
+      const k = cp.isPlaying ? cp.detectedKey : null
+      if (k && typeof k.root === 'number') {
+        const scale = k.scale && MODE_SCALES[k.scale] ? k.scale : (k.mode === 'minor' ? 'Minor' : 'Major')
+        return { root: ((k.root % 12) + 12) % 12, scale }
+      }
+    } catch {}
+    return detectClipKey(clip) ?? undefined
   }
   function toggleRecording() { return state.recording ? stopRecording() : (startRecording(), 'Capture: recording — Capt again to stop') }
 
@@ -240,10 +266,12 @@ export function useRigCaptures() {
     stopTicker?.(); stopTicker = null
     offGrid?.(); offGrid = null
     sched?.stop(); sched = null
+    for (const l of HARMONY_LANES) releaseHarmony(l) // nothing plays: no lane driven
   }
   watch(bpm, v => { if (sched && !externalGrid.active) sched.setTempo(v) })
 
   function onStep(song, t, late) {
+    takePendingChord(t)
     const bar = song % 16 === 0
     const ms = stepMs()
     for (let i = 0; i < CLIP_SLOTS; i++) {
@@ -255,14 +283,59 @@ export function useRigCaptures() {
       if (late) continue
       const pos = (song - clipStart[i]) % clip.steps
       const seen = new Set() // a capture saved before the de-dup (one pitch on several channels): once
+      const target = state.follow && clipFollows(clip) ? state.follow : null
+      const key = target ? clipKeyOf(clip) : null
       for (const n of clipEventsAt(clip, pos)) {
-        if (seen.has(n.pitch)) continue
-        seen.add(n.pitch)
-        midiStore.sendNoteOn(n.pitch, n.velocity, 1, MidiSource.LIVE_PERF, null, t)
-        midiStore.sendNoteOff(n.pitch, 0, 1, MidiSource.LIVE_PERF, null, t + n.len * ms * 0.98)
+        // Follow: moved onto the chord (its note-off goes with it, so nothing hangs on a chord change)
+        const pitch = key ? followPitch(n.pitch, key, target, pos % 4 === 0) : n.pitch
+        if (seen.has(pitch)) continue
+        seen.add(pitch)
+        midiStore.sendNoteOn(pitch, n.velocity, 1, MidiSource.LIVE_PERF, null, t)
+        midiStore.sendNoteOff(pitch, 0, 1, MidiSource.LIVE_PERF, null, t + n.len * ms * 0.98)
       }
     }
+    driveHarmony(song, t)
     if (!state.play.some(p => p !== 'idle')) stopGrid()
+  }
+
+  // ── Harmony: the clips with lanes as targets drive them (lib/capture-harmony.ts) ──
+  /** Per lane: the notes last sent (joined), or null — no clip drives it. */
+  const harmonySent = { seq: null, bass: null, arp: null }
+  /** On each step: per lane, the notes sounding in the clips playing that drive it (all of them); a
+   *  change sent at the step's time. A step with none sounding keeps the last (as a held chord). */
+  function driveHarmony(song, t) {
+    for (const lane of HARMONY_LANES) {
+      let driving = false
+      const notes = new Set()
+      for (let i = 0; i < CLIP_SLOTS; i++) {
+        const clip = state.clips[i]
+        if (!clip || (state.play[i] !== 'playing' && state.play[i] !== 'stopping') || !harmonyOf(clip).includes(lane)) continue
+        driving = true
+        for (const p of soundingAt(clip.notes, (song - clipStart[i]) % clip.steps)) notes.add(p)
+      }
+      if (!driving) { releaseHarmony(lane, t); continue }
+      if (!notes.size) continue
+      const list = [...notes].sort((a, b) => a - b)
+      const k = list.join()
+      if (k === harmonySent[lane]) continue
+      harmonySent[lane] = k
+      emitCaptureHarmony(lane, list, t)
+    }
+  }
+  function releaseHarmony(lane, t = null) {
+    if (harmonySent[lane] == null) return
+    harmonySent[lane] = null
+    emitCaptureHarmony(lane, null, t)
+  }
+  /** A slot's Harmony targets (kept on its clip: the Piano Roll shows them too). Not a Session take. */
+  function setHarmony(i, lanes) {
+    const clip = state.clips[i]
+    if (!clip) return
+    const h = harmonyOf({ harmony: lanes })
+    const next = { ...clip }
+    if (h.length) next.harmony = h; else delete next.harmony
+    state.clips[i] = next
+    if (!h.length) for (const l of HARMONY_LANES) if (!state.clips.some((c, j) => c && state.play[j] !== 'idle' && harmonyOf(c).includes(l))) releaseHarmony(l)
   }
 
   /** A slot's pad: idle → plays from the next bar (nothing playing: waits for Play, starts on its 1);
@@ -295,7 +368,42 @@ export function useRigCaptures() {
   function stopAllClips() {
     for (let i = 0; i < CLIP_SLOTS; i++) state.play[i] = 'idle'
     stopGrid()
+    state.follow = null
+    pendingChord = null
+    keysHeld.clear()
   }
+
+  // ── Follow: the chord the clips move onto ──────────────────────────────
+  const clipsPlaying = () => state.play.some((p, i) => p !== 'idle' && state.clips[i] && clipFollows(state.clips[i]))
+  // The Chord Prog announces a chord ahead of the time it sounds (`at`, CLK SYS): kept until the first
+  // step at or after it, so a clip's downbeat doesn't move onto the next chord early.
+  let pendingChord = null
+  function takePendingChord(t) {
+    if (!pendingChord || t < pendingChord.at - 2) return
+    state.follow = pendingChord.follow
+    pendingChord = null
+  }
+  const onCpChord = e => {
+    const d = e.detail ?? {}
+    if (typeof d.rootPc !== 'number' || !clipsPlaying()) return
+    const follow = { rootPc: d.rootPc, pcs: Array.isArray(d.pcs) && d.pcs.length ? d.pcs : null, from: 'cp' }
+    if (typeof d.at === 'number' && d.at - performance.now() > 5) pendingChord = { at: d.at, follow }
+    else { pendingChord = null; state.follow = follow }
+  }
+  window.addEventListener('cp-chord-on', onCpChord)
+  // A chord played into Live Perf's IN (the inputs cabled into it; none cabled: every input — as Capt
+  // records), while nothing is recorded and a clip that follows plays. Channel 10 (drum pads): not.
+  const keysHeld = new Set()
+  const offKeys = midiService.addNoteListener((type, note, velocity, chan, inputId) => {
+    if (state.recording || chan === 9 || !deviceAllowed(inputId, note, chan)) return
+    if (type === 'on' && velocity > 0) {
+      keysHeld.add(note)
+      if (!clipsPlaying()) return
+      const f = followOfHeld(keysHeld)
+      if (f) { pendingChord = null; state.follow = { ...f, from: 'keys' } }
+    } else keysHeld.delete(note)
+  })
+  offFollow = () => { window.removeEventListener('cp-chord-on', onCpChord); offKeys?.() }
   // Play (Live's, SY.CORE's): the pads waiting start on its first bar line. Stop: the clips stop
   // (they stay in their slots).
   externalGrid.on(e => {
@@ -338,7 +446,7 @@ export function useRigCaptures() {
 
   // every Stop All stops the clips (stopRigCaptures)
   offStopAll = onStopAll(() => stopRigCaptures())
-  engine = { state, hasOutCable, staleNode, outTargets, toggleRecording, startRecording, stopRecording, select, clear, setClip, toggleSlot, playOnly, stopAllClips, clockRunning, saveSet, loadSet, deleteSet, setsReady }
+  engine = { state, hasOutCable, staleNode, outTargets, toggleRecording, startRecording, stopRecording, select, clear, setClip, toggleSlot, playOnly, stopAllClips, setHarmony, clockRunning, saveSet, loadSet, deleteSet, setsReady }
   return engine
 }
 
@@ -355,5 +463,6 @@ export function stopRigCaptures() {
 export function _resetRigCaptures() {
   engine?.stopAllClips()
   offStopAll?.(); offStopAll = null
+  offFollow?.(); offFollow = null
   engine = null
 }
