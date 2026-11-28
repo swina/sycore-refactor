@@ -40,7 +40,7 @@ import { userKey } from '@/lib/userKey'
 import { defaultKitAssets, resolveDefaultKitAssetUrl } from '@/lib/default-kit-assets'
 import GeneratingModal from '@/components/ui/GeneratingModal.vue'
 import { beatPosition, setDrumPosition, resetDrumPosition } from '@/lib/drum-position'
-import { buildDrumExportEvents, splitBars, drumEventsToMidi, renderDrumEvents, audioBufferToWav, hasActiveSteps, fillHasHits, stepSeconds, STEPS_PER_BAR } from '@/lib/drum-export'
+import { buildDrumExportEvents, splitBars, drumEventsToMidi, renderDrumEvents, audioBufferToWav, hasActiveSteps, fillHasHits, stepSeconds, STEPS_PER_BAR, DRUM_TRANSPOSE_MIN, DRUM_TRANSPOSE_MAX, clampDrumTranspose, transposeDrumNote } from '@/lib/drum-export'
 import { captureInputDeviceId, isLoopbackAudioInput } from '@/lib/capture-input'
 import DrumExportModal from '@/components/DrumExportModal.vue'
 import { openCaptureInput, recordPart } from '@/lib/drum-export-capture'
@@ -563,7 +563,7 @@ async function exportPatterns() {
       for (const key of keys) {
         const tracks = drumStore.sequences[key]
         const bassTracks = withBass ? drumStore.basslineSequences[key] : null
-        const events = buildDrumExportEvents({ tracks, fillSteps: fill, bpm, swing, basslineTracks: bassTracks, basslineSourceSlots: drumStore.basslineSourceSlots })
+        const events = buildDrumExportEvents({ tracks, fillSteps: fill, bpm, swing, basslineTracks: bassTracks, basslineSourceSlots: drumStore.basslineSourceSlots, transpose: drumStore.midiTranspose })
         const [patternBar, fillBar] = splitBars(events, bpm)
         const buffers = rec ? null : await Promise.all(tracks.map((t, i) => padBuffer(key, i, t)))
         if (buffers && !events.some(e => buffers[e.pad])) silent.push(key)
@@ -1349,7 +1349,7 @@ const SEQUENCES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
                 v-if="track.midiOutEnabled"
                 class="text-[9px] font-black text-amber-400 truncate leading-none mt-0.5"
                 title="Internal sample skipped — sending MIDI notes instead"
-              >MIDI → {{ midiNoteName(track.midiNote ?? 36) }}</div>
+              >MIDI → {{ midiNoteName(transposeDrumNote(track.midiNote ?? 36, drumStore.midiTranspose)) }}</div>
               <div
                 v-else-if="drumStore.resolveTrackSound(trackIdx)?.soundLabel"
                 :class="[
@@ -2197,6 +2197,32 @@ const SEQUENCES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
             <span
               v-if="mappingStore.learningParamName === 'dm_midi_out_only'"
               class="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-orange-500 shadow-[0_0_6px_rgba(249,115,22,0.8)] animate-pulse pointer-events-none z-50"
+            />
+          </div>
+          <div class="w-px h-4 bg-neutral-800 shrink-0" />
+        </template>
+
+        <!-- MIDI Transpose (-24…+48) on the drum tracks' MIDI notes: how the target device maps its kit -->
+        <template v-if="midiOutTargets.length || drumStore.currentPattern.some(t => t.midiOutEnabled)">
+          <div
+            class="flex items-center gap-1 -mt-1"
+            :title="`MIDI Transpose: semitones added to every drum track's MIDI note (MIDI OUT ONLY, track MIDI OUT, the export), ${DRUM_TRANSPOSE_MIN} to +${DRUM_TRANSPOSE_MAX}. Set it to how your target device maps its drum kit. Not the bassline. Scroll to change, double-click: 0`"
+          >
+            <span class="text-[8px] font-black uppercase tracking-widest text-neutral-500">Transp</span>
+            <input
+              type="number"
+              :min="DRUM_TRANSPOSE_MIN"
+              :max="DRUM_TRANSPOSE_MAX"
+              step="1"
+              :value="drumStore.midiTranspose"
+              @change="drumStore.midiTranspose = clampDrumTranspose($event.target.value); $event.target.value = drumStore.midiTranspose"
+              @wheel.prevent="drumStore.midiTranspose = clampDrumTranspose(drumStore.midiTranspose - Math.sign($event.deltaY))"
+              @dblclick="drumStore.midiTranspose = 0"
+              @click.stop
+              :class="[
+                'w-11 text-center text-[9px] font-mono font-bold bg-neutral-800 border rounded px-0.5 py-0.5 focus:outline-none focus:border-sky-500',
+                drumStore.midiTranspose ? 'border-sky-500/70 text-sky-300' : 'border-neutral-700 text-neutral-400'
+              ]"
             />
           </div>
           <div class="w-px h-4 bg-neutral-800 shrink-0" />

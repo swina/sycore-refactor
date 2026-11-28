@@ -39,7 +39,22 @@ export interface DrumExportInput {
   basslineTracks?: DrumTrack[] | null
   basslineSourceSlots?: number[]
   bars?: number       // default 2 (the last one with the fill)
+  /** Drum MIDI transpose (semitones, the Drum Machine's Transpose): on the drum notes, not the bassline. */
+  transpose?: number
 }
+
+/** The Drum Machine's MIDI Transpose range: how the target device maps its kit is up to the user. */
+export const DRUM_TRANSPOSE_MIN = -24
+export const DRUM_TRANSPOSE_MAX = 48
+
+export const clampDrumTranspose = (v: unknown): number => {
+  const n = Math.round(Number(v))
+  return Number.isFinite(n) ? Math.max(DRUM_TRANSPOSE_MIN, Math.min(DRUM_TRANSPOSE_MAX, n)) : 0
+}
+
+/** A drum track's MIDI note with the Transpose on it, kept in 0–127. */
+export const transposeDrumNote = (note: number, semitones: number): number =>
+  Math.max(0, Math.min(127, note + (semitones || 0)))
 
 export const stepSeconds = (bpm: number) => 60 / (bpm * 4)
 
@@ -81,7 +96,7 @@ export function buildDrumExportEvents(input: DrumExportInput): DrumExportEvent[]
       if (!step?.active) return
       const dur = step.tie > 0 ? step.tie * stepT : stepT
       const div = Math.max(1, step.ratchet || 1)
-      const note = track.midiNote ?? 36
+      const note = transposeDrumNote(track.midiNote ?? 36, input.transpose ?? 0)
       if (div <= 1) {
         out.push({ kind: 'drum', pad: ti, note, time, duration: dur, velocity: step.velocity, accent: !!step.accent, taper: 1 })
       } else {

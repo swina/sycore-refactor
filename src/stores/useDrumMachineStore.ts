@@ -10,6 +10,7 @@ import { DRUM_TRACK_LABELS } from '@/types/drum-machine'
 import { EXTRA_DRUM_STYLES, EXTRA_DRUM_STYLE_VARIATION } from '@/lib/drum-styles-extra'
 import { genStyleName } from '@/lib/gen-styles'
 import { parseAiDrumPattern } from '@/lib/drum-grid'
+import { clampDrumTranspose } from '@/lib/drum-export'
 import { IMPORTED_PATTERNS, patternToDrumSteps } from '@/data/imported-patterns'
 import { DEFAULT_ADSR } from '@/core/audio/envelope'
 import { euclid, rotate } from '@/lib/seq-gen/rhythm'
@@ -854,6 +855,13 @@ export const useDrumMachineStore = defineStore('drumMachine', () => {
     try { const v = Number(localStorage.getItem(userKey(LS_BASSLINE_MIDI_CH))); return Number.isInteger(v) && v >= 0 && v <= 16 ? v : 0 } catch { return 0 }
   })())
   watch(basslineMidiChannel, v => { try { localStorage.setItem(userKey(LS_BASSLINE_MIDI_CH), String(v)) } catch {} })
+  // MIDI Transpose (-24…+48 semitones) on the drum tracks' MIDI notes (MIDI OUT ONLY, per-track
+  // MIDI OUT, the export): set by the user for how the target device maps its kit. Not the bassline.
+  const LS_MIDI_TRANSPOSE = 'SYCORE_DM_MIDI_TRANSPOSE'
+  const midiTranspose = ref<number>((() => {
+    try { return clampDrumTranspose(localStorage.getItem(userKey(LS_MIDI_TRANSPOSE)) ?? 0) } catch { return 0 }
+  })())
+  watch(midiTranspose, v => { try { localStorage.setItem(userKey(LS_MIDI_TRANSPOSE), String(v)) } catch {} })
 
   // AutoFill/Chain — canonical state lives here (not in DrumMachine.vue) so
   // sibling components (e.g. DECK's per-app summary) can read it reactively.
@@ -1507,7 +1515,7 @@ return (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const).reduce((acc, key) => 
 
   return {
     presetsReady,
-    bpm, swing, isPlaying, currentStep, repeaterActive, repeaterDivision, fillWhen, midiOutOnly, systemClock, basslineMidiChannel,
+    bpm, swing, isPlaying, currentStep, repeaterActive, repeaterDivision, fillWhen, midiOutOnly, systemClock, basslineMidiChannel, midiTranspose,
     autofillEnabled, chainEnabled,
     sequences, activeSequence, currentPattern,
     TRACK_LABELS, DRUM_STYLES, DRUM_STYLE_NAMES,

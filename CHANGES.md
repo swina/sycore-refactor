@@ -2,6 +2,10 @@
  
 A running log of new features added to SY.CORE, newest first.
 
+## 2026-11-27
+
+- **Drum Machine: MIDI Transpose** (branch `feat/scenario-workspaces`): in EDIT, next to *MIDI Out Only*, a **Transp** setting from **−24 to +48** semitones added to every drum track's MIDI note — set it to how the target device maps its drum kit. Applies to MIDI OUT ONLY, the per-track MIDI OUT, pad hits and the export (.mid and the recorded WAVs); not the bassline. Notes kept in 0–127; the track's *MIDI →* label shows the note sent. Type a value, scroll to change, double-click for 0; saved per user. Shown while the Drum Machine is wired to a virtual instrument or a track has MIDI OUT on. `lib/drum-export.ts` (`transposeDrumNote`, `clampDrumTranspose`).
+
 ## 2026-11-25
 
 - **Fixed: Rig Controller error "Cannot read properties of undefined (reading 'value')"** (branch `feat/scenario-workspaces`): the panel read its view (Rig / Launchpad / MIDImix) from the Rig engine, which didn't hand it out (an old slip put it inside the MIDImix strips) — the panel failed to draw whenever it was not in its play view (e.g. at start, before the workspace, or with EDIT).

@@ -42,7 +42,7 @@ import { useMidiStore } from '@/stores/useMidiStore'
 import { userKey } from '@/lib/userKey'
 import { resolveDefaultKitAssetUrl } from '@/lib/default-kit-assets'
 import { beatPosition, setDrumPosition, resetDrumPosition } from '@/lib/drum-position'
-import { fillHasHits } from '@/lib/drum-export'
+import { fillHasHits, transposeDrumNote } from '@/lib/drum-export'
 import { rigReports, rigParts } from '@/lib/rig-live'
 
 let engine = null
@@ -235,7 +235,7 @@ function createDrumMachineEngine() {
   // a pad hit (live pad, MIDI-triggered pad, preview): the track's MIDI note instead of its sample
   function _hitPad(trackIdx, velocity) {
     if (midiOutOnly.value) {
-      const note = drumStore.currentPattern[trackIdx]?.midiNote ?? 36
+      const note = transposeDrumNote(drumStore.currentPattern[trackIdx]?.midiNote ?? 36, drumStore.midiTranspose)
       _sendMidiNote(note, velocity, false, null, 0.1)   // live: now
       return
     }
@@ -559,10 +559,11 @@ function createDrumMachineEngine() {
         // MIDI Out (this track, or MIDI OUT ONLY for all): drive an external drum
         // machine/synth's own sound instead of SY.CORE's internal sample.
         const vel = hitVel(step.velocity * rigParts.drumVelocity)
+        const note = transposeDrumNote(track.midiNote ?? 36, drumStore.midiTranspose)   // the Transpose (EDIT)
         if (divisions <= 1) {
-          _sendMidiNote(track.midiNote, vel, step.accent, hitTime, stepDur)
+          _sendMidiNote(note, vel, step.accent, hitTime, stepDur)
         } else {
-          _sendMidiRatchet(track.midiNote, stepTimeSec, divisions, {
+          _sendMidiRatchet(note, stepTimeSec, divisions, {
             velocity: vel,
             accent:   step.accent,
             baseTime: hitTime,

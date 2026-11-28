@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { parseMidi } from 'midi-file'
-import { buildDrumExportEvents, splitBars, drumEventsToMidi, envelopeLevel, midiVelocity, stepSeconds, fillHasHits } from '@/lib/drum-export'
+import { buildDrumExportEvents, splitBars, drumEventsToMidi, envelopeLevel, midiVelocity, stepSeconds, fillHasHits, transposeDrumNote, clampDrumTranspose } from '@/lib/drum-export'
 import type { DrumStep, DrumTrack } from '@/types/drum-machine'
 
 const off = (): DrumStep => ({ active: false, velocity: 100, accent: false, ratchet: 1, tie: 0 })
@@ -60,6 +60,22 @@ describe('drum-export events', () => {
   it('fillHasHits', () => {
     expect(fillHasHits(fillOf(2, {}))).toBe(false)
     expect(fillHasHits(fillOf(2, { 0: { 3: {} } }))).toBe(true)
+  })
+})
+
+describe('drum-export transpose', () => {
+  it('moves the drum notes by the Transpose, kept in 0–127', () => {
+    const ev = buildDrumExportEvents({ tracks: [track({ 0: {} }, { midiNote: 36 })], bpm: 120, swing: 0, bars: 1, transpose: -12 })
+    expect(ev.map(e => e.note)).toEqual([24])
+    expect(transposeDrumNote(120, 48)).toBe(127)
+    expect(transposeDrumNote(10, -24)).toBe(0)
+    expect(transposeDrumNote(36, 0)).toBe(36)
+  })
+  it('clamps the setting to -24…+48', () => {
+    expect(clampDrumTranspose(60)).toBe(48)
+    expect(clampDrumTranspose('-30')).toBe(-24)
+    expect(clampDrumTranspose('abc')).toBe(0)
+    expect(clampDrumTranspose('7')).toBe(7)
   })
 })
 
