@@ -510,11 +510,11 @@ const arcPath = v => {
             <!-- 8 rows: 8 pads + 1 side button -->
             <template v-for="row in 8" :key="'r' + row">
               <button v-for="col in 8" :key="'p' + row + col"
-                      :class="['rounded-md border font-sans font-semibold tracking-tight leading-tight', play ? 'w-full h-full text-[clamp(10px,2.6cqmin,18px)]' : 'w-10 h-10 text-[10px]', ledClass(lpPad(row - 1, col - 1).color)]"
+                      :class="['relative rounded-md border font-sans font-semibold tracking-tight leading-tight', play ? 'w-full h-full text-[clamp(9px,2.6cqmin,14px)]' : 'w-10 h-10 text-[10px]', ledClass(lpPad(row - 1, col - 1).color), col === 1 && row < 6 ? 'uppercase text-amber-300' : '']"
                       :title="`Note ${lpGridNote(row - 1, col - 1)} · ${lpPad(row - 1, col - 1).label}${row - 1 === 6 && sMode === 'captures' ? ' · right-click: edit in the Piano Roll' : ''}`"
                       @pointerdown="$event.button !== 2 && lpPadDown(row - 1, col - 1)" @pointerup="$event.button !== 2 && lpPadUp(row - 1, col - 1)" @pointerleave="lpPadUp(row - 1, col - 1)"
-                      @contextmenu.prevent="row - 1 === 6 && sMode === 'captures' && onEditCapture(col - 1)">{{ showLabels || play ? lpPad(row - 1, col - 1).short : '' }}</button>
-              <button :class="['m-auto rounded-full border font-sans font-semibold tracking-tight leading-tight', play ? 'w-4/5 h-4/5 text-[clamp(9px,2.1cqmin,15px)]' : 'w-9 h-9 text-[9px]', ledClass(lpSide(row - 1).color)]"
+                      @contextmenu.prevent="row - 1 === 6 && sMode === 'captures' && onEditCapture(col - 1)">{{ showLabels || play ? lpPad(row - 1, col - 1).short : '' }} <span class="absolute bottom-1 right-1 opacity-50 text-[9px]">{{ row < 6  ? SLOT_LABELS[col-1] : '' }}</span></button>
+              <button :class="['m-auto rounded-full border font-sans font-normal tracking-tight leading-tight', play ? 'w-4/5 h-4/5 text-[clamp(9px,2.1cqmin,15px)]' : 'w-9 h-9 text-[9px]', ledClass(lpSide(row - 1).color)]"
                       :title="`Note ${lpSideNote(row - 1)} · ${lpSide(row - 1).label}`"
                       @pointerdown="lpSideDown(row - 1)" @pointerup="lpSideUp(row - 1)" @pointerleave="lpSideUp(row - 1)">{{ showLabels || play ? lpSide(row - 1).short : '' }}</button>
             </template>

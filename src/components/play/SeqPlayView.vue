@@ -143,7 +143,7 @@ const label = (s) => {
     <!-- the banks A–H; the panel's own buttons (library load / save) on their right -->
     <!-- Chain mode on (this lane's): the slots narrow, the chain on their right -->
     <div class="flex items-center gap-3 min-w-0">
-      <PlaySlots :snap="snap" :compact="seqStore.chainEnabled" :class="seqStore.chainEnabled ? '' : 'flex-1 max-w-[34rem]'" />
+      <PlaySlots :snap="snap" :compact="seqStore.chainEnabled" :class="seqStore.chainEnabled ? '' : 'flex-1 max-w-[24rem]'" />
       <PlayChain v-if="seqStore.chainEnabled" class="flex-1" :entries="chainEntries" :current="isPlaying ? (seqStore.playingChainIndex ?? -1) : -1" />
       <div class="ml-auto flex items-center gap-1.5 shrink-0"><slot name="slots-end" /></div>
     </div>

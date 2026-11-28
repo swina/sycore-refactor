@@ -65,7 +65,7 @@ function onDbl(t, i) {
   <div class="flex flex-col gap-2 p-3 min-h-0">
     <!-- Chain mode on: the slots narrow, the chain on their right -->
     <div class="flex items-center gap-3 min-w-0">
-      <PlaySlots accent="purple" :snap="snap" :compact="drumStore.chainEnabled" :class="drumStore.chainEnabled ? '' : 'flex-1'" />
+      <PlaySlots accent="purple" :snap="snap" :compact="drumStore.chainEnabled" :class="drumStore.chainEnabled ? '' : 'flex-1 max-w-[24rem]'" />
       <PlayChain v-if="drumStore.chainEnabled" class="flex-1" :entries="chainEntries" :trim-empty="false" :current="drumStore.isPlaying ? props.chainPos : -1" />
     </div>
     <div class="flex flex-col gap-1 min-h-0">

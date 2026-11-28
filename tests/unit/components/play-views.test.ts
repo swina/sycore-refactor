@@ -35,7 +35,7 @@ describe('play views', () => {
     expect(w.text()).toContain('Cm7')
     expect(w.text()).toContain('1/4') // each chord with its length (default 4n)
     const f7 = w.findAll('div').find(d => d.text().startsWith('F7'))!
-    expect(f7.classes()).toContain('bg-purple-400')
+    expect(f7.classes()).toContain('bg-purple-800')
     // slot A: playing (full purple)
     const a = w.findAll('div').find(d => d.text() === 'A')!
     for (const c of SLOT_CLASS_PURPLE.playing.split(' ')) expect(a.classes()).toContain(c)
