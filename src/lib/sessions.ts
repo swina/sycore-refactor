@@ -5,7 +5,8 @@
  *   - the three engines' material (lib/engine-snapshot.ts): Chord Prog, Drum Machine, Sequencer
  *     lanes, with tempo and key;
  *   - the Rig's Trigger sync and Fades (master / Drum, and per MIDI channel);
- *   - its songs (Session > Songs, SG3: one session, several songs).
+ *   - its songs (Session > Songs, SG3: one session, several songs);
+ *   - the Rig's capture pads C1–C8.
  * The current session is what is in the apps now (it follows the user, S2): its stored copy is
  * refreshed when it is left (another session, another project) or saved. Loading one: with the
  * apps stopped (else at the next stop).
@@ -18,6 +19,8 @@ export interface SessionData {
   /** the Rig's settings as stored (SYCORE_RIG_SYNC / _FADES / _CH_FADES); null = left as they are */
   rig: { sync: unknown; fades: unknown; chFades: unknown }
   songs: SongLibrary | null
+  /** the Rig's capture pads C1–C8 (their clips, null an empty pad); missing (saved before): left as they are */
+  captures?: (unknown | null)[] | null
 }
 
 export interface Session {

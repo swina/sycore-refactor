@@ -10,8 +10,10 @@
 import { ref, computed, watch } from 'vue'
 import { bigLoad, bigSave } from '@/lib/big-storage'
 import { userKey } from '@/lib/userKey'
-import { captureEngines, applyEngines } from '@/lib/engine-snapshot'
-import { songLibrary, saveSongs, parseLibrary, SESSION_MATERIAL, songRun } from '@/lib/songs'
+import { captureEngines, applyEngines, emptyEngines } from '@/lib/engine-snapshot'
+import { useRigCaptures } from '@/core/engines/rig-captures'
+import { CLIP_SLOTS } from '@/lib/rig-captures'
+import { songLibrary, saveSongs, parseLibrary, SESSION_MATERIAL, songRun, newSong, emptyLanes } from '@/lib/songs'
 import { songMaterial, loadSongMaterial, copyMaterial, deleteMaterial, persistSongMaterial, needsSwitch, switchMaterial } from '@/lib/song-material'
 import { intGrid } from '@/core/midi/int-grid'
 import {
@@ -85,7 +87,21 @@ export async function captureNow(): Promise<SessionData> {
   }
   const songs = JSON.parse(JSON.stringify(lib))
   songs.loadedId = null // the session comes back with its own slots in the apps
-  return { engines: JSON.parse(JSON.stringify(engines)), rig: readRig(), songs }
+  return { engines: JSON.parse(JSON.stringify(engines)), rig: readRig(), songs, captures: readCaptures() }
+}
+
+/** The Rig's capture pads C1–C8 (their clips; null an empty pad). */
+function readCaptures(): SessionData['captures'] {
+  try { return JSON.parse(JSON.stringify(useRigCaptures().state.clips)) } catch { return null }
+}
+/** The pads of a session onto the Rig (stopped; not kept as Session takes). null / missing (a session
+ *  saved before the pads were in it): the pads as they are. */
+function applyCaptures(c: SessionData['captures']): void {
+  if (!Array.isArray(c)) return
+  const eng = useRigCaptures()
+  eng.stopAllClips()
+  for (let i = 0; i < CLIP_SLOTS; i++) eng.setClip(i, (c[i] as any) ?? null, { journal: false })
+  eng.state.selected = null
 }
 
 async function applyData(d: SessionData): Promise<void> {
@@ -96,6 +112,7 @@ async function applyData(d: SessionData): Promise<void> {
     try { if (v != null) localStorage.setItem(key, JSON.stringify(v)); else localStorage.removeItem(key) } catch {}
   }
   window.dispatchEvent(new CustomEvent(RIG_SETTINGS_EVENT))
+  applyCaptures(d.captures)
   // its songs; the session's slots are in the apps (nothing kept aside any more)
   const lib = songLibrary()
   const next = parseLibrary(d.songs ?? null)
@@ -122,16 +139,34 @@ export async function saveCurrentSession(): Promise<void> {
   await persist()
 }
 
-/** A new session from what is in the apps now; it becomes the current one (nothing changes in the apps). */
-export async function newSession(name: string): Promise<Session | null> {
+/** A new, empty session (a copy of one: Duplicate): the current one saved, then the apps emptied — no chords,
+ *  no Drum steps (the kit's sounds kept), new Sequencer banks, one blank song, the capture pads empty; the tempo,
+ *  the key and the Rig's settings stay. It becomes the current one. Only with the apps stopped: 'playing'. */
+export async function newSession(name: string): Promise<Session | 'playing' | null> {
   const p = ps()
   if (!p) return null
-  await saveCurrentSession()
-  const s = createSession(uniqueSessionName(p.sessions.map(x => x.name), name), await captureNow())
-  p.sessions.push(s)
-  p.currentId = s.id
-  await persist()
-  return s
+  if (!appsIdle() || busy) return 'playing'
+  busy = true
+  try {
+    const cur = p.sessions.find(x => x.id === p.currentId)
+    const now = await captureNow()
+    if (cur) { cur.data = now; cur.updatedAt = Date.now() }
+    const data: SessionData = {
+      engines: emptyEngines(captureEngines()),
+      rig: { ...now.rig, slotPerf: null }, // the slots are empty: their Performance settings too
+      // one blank song (a library always has one; empty, it would get the example song)
+      // (its Intro without clips: the apps are empty, a Chord A clip would point at nothing)
+      songs: (() => { const song = newSong('Song 1'); for (const sec of song.sections) sec.lanes = emptyLanes(); return { songs: [song], currentId: song.id, loadedId: null } })(),
+      captures: Array(CLIP_SLOTS).fill(null),
+    }
+    await applyData(data)
+    const s = createSession(uniqueSessionName(p.sessions.map(x => x.name), name), await captureNow())
+    p.sessions.push(s)
+    p.currentId = s.id
+    pendingSession.value = null
+    await persist()
+    return s
+  } finally { busy = false }
 }
 
 export async function renameSession(id: string, name: string): Promise<void> {

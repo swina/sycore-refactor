@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import 'fake-indexeddb/auto'
 import { createPinia, setActivePinia } from 'pinia'
-import { captureEngines, applyEngines } from '@/lib/engine-snapshot'
+import { captureEngines, applyEngines, emptyEngines } from '@/lib/engine-snapshot'
 import { captureInto, switchMaterial, dropMaterial, needsSwitch, songMaterial } from '@/lib/song-material'
 import { newSong, parseLibrary, type SongLibrary } from '@/lib/songs'
 import { useChordProgStore } from '@/stores/useChordProgStore'
@@ -26,6 +26,30 @@ describe('engine snapshot', () => {
     expect(chordNumSteps()).toBe(4)
     expect(bassSteps()).toBe(32)
     expect(dm.swing).toBe(30)
+  })
+
+  it('empty (a new session): no chords, no Drum steps (the sounds kept), new Sequencer banks; tempo, key, swing kept', () => {
+    const cp = useChordProgStore()
+    const dm = useDrumMachineStore()
+    setChord(4); setBass(32)
+    cp.slots[2].steps[0] = { ...cp.slots[2].steps[0], notes: [60, 64, 67], active: true } as any
+    cp.chain[0] = 2
+    const seq = Object.keys(dm.sequences)[0]
+    const track = (dm.sequences as any)[seq][0]
+    track.soundLabel = 'Kick 909'
+    track.steps[0] = { ...track.steps[0], active: true }
+    dm.swing = 30
+    cp.selectedKey = 5
+    applyEngines(emptyEngines(captureEngines()))
+    expect(chordNumSteps()).toBe(8)
+    expect(cp.slots[2].steps[0].notes ?? []).toEqual([])
+    expect(cp.chain.every(c => c === -1)).toBe(true)
+    expect(bassSteps()).not.toBe(32)
+    const t = (dm.sequences as any)[seq][0]
+    expect(t.soundLabel).toBe('Kick 909')
+    expect(t.steps.some((st: any) => st.active)).toBe(false)
+    expect(dm.swing).toBe(30)
+    expect(cp.selectedKey).toBe(5)
   })
 })
 

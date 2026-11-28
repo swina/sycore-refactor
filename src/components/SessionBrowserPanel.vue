@@ -91,8 +91,9 @@ const sessionSummary = s => {
 const newSessionName = ref('')
 async function addSession() {
   const s = await newSession(newSessionName.value || 'Session')
+  if (s === 'playing') { say('New session: stop first (it empties the apps)'); return }
   newSessionName.value = ''
-  if (s) say(`New session: ${s.name} (from what is in the apps now)`)
+  if (s) say(`New session: ${s.name} — empty (the session before saved; a copy of one: Duplicate)`)
 }
 function renameSessionPrompt(s) {
   const v = window.prompt('Session name', s.name)
@@ -716,7 +717,8 @@ const slotClass = (l, v, on) => on
                 <span class="hidden group-hover:flex items-center gap-1">
                   <button class="text-neutral-500 hover:text-white" title="Rename" @click.stop="renameSessionPrompt(s)"><Pencil class="w-3 h-3" /></button>
                   <button class="text-neutral-500 hover:text-white" title="Duplicate (its songs and patterns too)" @click.stop="duplicateSession(s.id)"><Copy class="w-3 h-3" /></button>
-                  <button class="text-neutral-500 hover:text-red-400" title="Delete (its songs too)" @click.stop="removeSession(s)"><Trash2 class="w-3 h-3" /></button>
+                  <!-- the current session can't be deleted (load another one first): no bin on it -->
+                  <button v-if="s.id !== currentSession?.id" class="text-neutral-500 hover:text-red-400" title="Delete (its songs too)" @click.stop="removeSession(s)"><Trash2 class="w-3 h-3" /></button>
                 </span>
               </div>
             </div>
@@ -724,7 +726,7 @@ const slotClass = (l, v, on) => on
           <div class="p-1.5 border-t border-white/10 flex flex-col gap-1">
             <div class="flex gap-1">
               <input v-model="newSessionName" placeholder="New session…" class="flex-1 min-w-0 bg-black/40 border border-white/10 rounded px-1.5 py-1 text-[10px]" @keydown.enter="addSession" />
-              <button :class="[btn, 'border-sky-400/40 text-sky-300 hover:bg-sky-500/20']" title="A new session from what is in the apps now" @click="addSession"><Plus class="w-3 h-3" /></button>
+              <button :class="[btn, 'border-sky-400/40 text-sky-300 hover:bg-sky-500/20']" title="A new, empty session: no chords, Drum steps, Sequencer banks, songs or capture pads (the kit's sounds, the tempo, the key and the Rig's settings stay). The session before is saved. A copy of a session: Duplicate. Only with everything stopped" @click="addSession"><Plus class="w-3 h-3" /></button>
             </div>
             <button :class="[btn, 'border-white/15 hover:bg-white/10']" title="Save the current session now (it is also saved when you leave it)" @click="save"><Save class="w-3 h-3 inline" /> Save</button>
           </div>

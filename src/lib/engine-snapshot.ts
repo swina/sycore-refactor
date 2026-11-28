@@ -7,7 +7,7 @@
  * A session and a song with its own material are both one of these. Apply only with the apps
  * stopped (a slot playing would change under the notes).
  */
-import { useChordProgStore } from '@/stores/useChordProgStore'
+import { useChordProgStore, DEFAULT_CHORD_STEP } from '@/stores/useChordProgStore'
 import { useDrumMachineStore } from '@/stores/useDrumMachineStore'
 import { useSeqLaneStore } from '@/stores/useStepSequencerStore'
 import { useArpStore } from '@/stores/useArpStore'
@@ -84,4 +84,35 @@ export function applyEngines(s: EngineSnapshot): void {
   }
   if (s.bpm > 0) useMidiStore().setGlobalBpm(s.bpm)
   applyNames(s.names ?? null)
+}
+
+/**
+ * The apps empty (a new session): every Chord Prog slot without chords, the chain cleared; every Drum
+ * Machine sequence and bassline without steps (their tracks' sounds kept); every Sequencer lane's banks
+ * new, its chain cleared; no slot names. The tempo, the Chord Prog's key and the Drum Machine's swing
+ * stay as in `from`.
+ */
+export function emptyEngines(from: EngineSnapshot): EngineSnapshot {
+  const emptySteps = (steps: any) => (Array.isArray(steps) ? steps : []).map((st: any) => ({ ...st, active: false, velocity: 100, accent: false, ratchet: 1, tie: 0, note: undefined }))
+  const emptyTracks = (seqs: Record<string, unknown> | undefined) => Object.fromEntries(Object.entries(seqs ?? {}).map(([k, tracks]) =>
+    [k, (Array.isArray(tracks) ? tracks : []).map((t: any) => ({ ...t, muted: false, solo: false, steps: emptySteps(t?.steps) }))]))
+  const chainLen = Array.isArray(from.chord?.chain) ? from.chord.chain.length : 16
+  return {
+    v: 1,
+    takenAt: new Date().toISOString(),
+    chord: {
+      slots: Array.from({ length: Math.max(8, from.chord?.slots?.length ?? 8) }, () => ({
+        steps: Array.from({ length: 16 }, () => ({ ...DEFAULT_CHORD_STEP })), numSteps: 8, playMode: 'chord', arpRate: '16n',
+      })),
+      chain: Array(chainLen).fill(-1), chainEnabled: false, activeSlotIndex: 0,
+      selectedKey: from.chord?.selectedKey ?? 0, keyMode: from.chord?.keyMode ?? null, slotBpm: {}, slotPresets: {},
+    },
+    drum: {
+      sequences: emptyTracks(from.drum?.sequences), basslineSequences: emptyTracks(from.drum?.basslineSequences),
+      activeSequence: 'A', chainEnabled: false, swing: from.drum?.swing ?? 0,
+    },
+    lanes: Object.fromEntries(SEQ_LANES.map(l => [l, { banks: [], chain: [], chainEnabled: false, activeBankIndex: 0 }])),
+    bpm: from.bpm,
+    names: {} as SlotNamesData,
+  }
 }
