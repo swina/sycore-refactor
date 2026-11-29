@@ -211,6 +211,22 @@ Parameter locks let each step send a different CC value — the classic "per-ste
 4. Turn a knob assigned to P1/P2 to record parameter locks simultaneously.
 5. Click **⏺ REC** again or press Stop to exit.
 
+**Step REC from the controllers (no screen needed):** the **Step REC** bar in the play view (under the lanes) has every control of step recording; right-click each once to **MIDI Learn** it onto a pad / button / knob of your controllers, then record with the screen off. It works with the Sequencer's panel closed, on **one lane at a time** (Main, Bass or Arp), on the bank that lane has selected.
+
+| Control | MIDI Learn | What it does |
+|---|---|---|
+| **● REC** | `srec_rec` | REC on the target lane, the cursor on **step 1** / off. Playing: overdub on the step playing (as above) |
+| **MAIN / BASS / ARP** | `srec_lane` | the target lane, the next at each press; a lane recording hands REC to it |
+| *(the keyboard)* | — | a note or chord held is one step (velocity as played); all keys released → the next step |
+| **Rest** | `srec_rest` | the step left empty, next |
+| **Tie** | `srec_tie` | the note before lasts one step more (its gate +100 %), the step empty, next |
+| **◀ Back** | `srec_back` | one step back, that step emptied |
+| **Clear** | `srec_clear` | every step of the pattern emptied, the cursor on step 1 |
+| **Hear** | `srec_hear` | on (default): the notes recorded sound on the lane's OUT. Off when your keyboard already reaches the synth by itself (it would sound twice) |
+| **Gate** | `srec_gate` (a knob) | the length of the notes recorded next, 5–100 % of a step (Tie for longer) |
+
+The pattern keeps its length (**Steps**): after the last step the cursor goes back to step 1. The step being recorded blinks red in the play view; the bar shows *step N / Steps*. The keyboard must reach the lane (MIDI Flow: cabled into the Sequencer, or the lane's IN). The Chord Prog's chords are not recorded.
+
 ---
 
 ### 5.8 Chain Mode

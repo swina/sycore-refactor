@@ -60,6 +60,7 @@ import { onCaptureHarmony } from '@/lib/capture-harmony'
 import { pickFromMidi, stepList } from '@/lib/midi-pick'
 import { laneScaleSource } from '@/lib/seq-key-mode'
 import { sameSeqScale } from '@/lib/seq-scale'
+import { seqStepRec, tieTarget, SREC_GATE_TIE_MAX } from '@/lib/seq-step-rec'
 
 export const DEFAULT_STEP = {
   active: false,
@@ -1603,8 +1604,9 @@ function createSequencerEngine(lane = 'main') {
     // When the panel is closed: still handle auto-start and transposition (no
     // preset-linking concept here — see docs/plans/modular/new-step-sequencer.md's
     // scoping notes — so this simply stays reachable any time a routed device sends notes).
-    if (!uiStore.isSequencer2Open) {
-      if (!isRecording.value && allowed) {
+    // (REC on — Step REC from the controllers, lib/seq-step-rec.ts — records with the panel closed too)
+    if (!uiStore.isSequencer2Open && !isRecording.value) {
+      if (allowed) {
         if (type === 'on' && velocity > 0) {
           if (!isPlaying.value && uiStore.seqAutoStart) {
             if (!_heldOff && sourceApp !== MidiSource.CHORD_PROG && canAutoStart(sourceApp, inputId)) {
@@ -1702,6 +1704,8 @@ function createSequencerEngine(lane = 'main') {
 
     // Step modification is strictly enabled only when in RECORD mode
     if (!isRecording.value) return
+    // (Step REC records what's played into it, not the Chord Prog's chords)
+    if (sourceApp === MidiSource.CHORD_PROG) return
 
     const isNoteOn = (type === 'on' && velocity > 0)
     const isNoteOff = (type === 'off' || (type === 'on' && velocity === 0))
@@ -1720,21 +1724,19 @@ function createSequencerEngine(lane = 'main') {
       currentlyHeldNotes.value.add(note)
       recordedNotesForCurrentStep.value.sort((a, b) => a - b)
 
-      const currentStepObj = steps.value[selectedStepIdx.value]
-      const updates = { 
-        active: true, 
-        notes: [...recordedNotesForCurrentStep.value], 
+      // (the Step REC Gate: the length of the notes recorded; Hear: they sound while stopped)
+      const updates = {
+        active: true,
+        notes: [...recordedNotesForCurrentStep.value],
         velocity,
-        explicitNotes: true
+        explicitNotes: true,
+        gate: seqStepRec.gate,
       }
-      
-      if (!currentStepObj.gate || currentStepObj.gate === 0) {
-        updates.gate = 50
-      }
-
       updateStep(selectedStepIdx.value, updates)
+      if (seqStepRec.hear) { _srecHeard.add(note); midiStore.sendNoteOn(note, velocity, channel() || 1, SRC, null, undefined, chOpts()) }
     } 
     else if (isNoteOff) {
+      if (_srecHeard.delete(note)) midiStore.sendNoteOff(note, 0, channel() || 1, SRC, null, undefined, chOpts())
       if (currentlyHeldNotes.value.has(note)) {
         currentlyHeldNotes.value.delete(note)
         
@@ -1745,6 +1747,59 @@ function createSequencerEngine(lane = 'main') {
         }
       }
     }
+  }
+
+  // ── Step REC (lib/seq-step-rec.ts; the commands: core/engines/seq-step-rec.js) ──
+  // the notes sounding from Hear (released with their key, or when REC goes off)
+  const _srecHeard = new Set()
+  function _srecReleaseHeard() {
+    for (const n of _srecHeard) midiStore.sendNoteOff(n, 0, channel() || 1, SRC, null, undefined, chOpts())
+    _srecHeard.clear()
+  }
+  // REC on this lane (the panel's button, or srecArm): the only lane recording
+  watch(isRecording, on => {
+    if (on) {
+      for (const l of SEQ_LANES) if (l !== lane && engines[l]?.isRecording.value) engines[l].isRecording.value = false
+      seqStepRec.recording = lane
+    } else {
+      _srecReleaseHeard()
+      if (seqStepRec.recording === lane) seqStepRec.recording = null
+    }
+  })
+  const _srecStepping = () => isRecording.value && !isPlaying.value
+  const _srecNext = () => { selectedStepIdx.value = ((selectedStepIdx.value ?? 0) + 1) % numSteps.value }
+  /** REC on (the cursor on step 1) / off. */
+  function srecArm(on) {
+    if (on) { selectedStepIdx.value = 0; currentlyHeldNotes.value.clear(); recordedNotesForCurrentStep.value = [] }
+    isRecording.value = on
+  }
+  /** Rest: the step left empty, the cursor on the next. */
+  function srecRest() {
+    if (!_srecStepping()) return
+    updateStep(selectedStepIdx.value ?? 0, { active: false })
+    _srecNext()
+  }
+  /** Tie: the last note before the cursor lasts a step more; the step empty, the cursor on the next. */
+  function srecTie() {
+    if (!_srecStepping()) return
+    const idx = selectedStepIdx.value ?? 0
+    const j = tieTarget(steps.value, idx)
+    if (j >= 0) updateStep(j, { gate: Math.min(SREC_GATE_TIE_MAX, (steps.value[j].gate || seqStepRec.gate) + 100) })
+    updateStep(idx, { active: false })
+    _srecNext()
+  }
+  /** Back: one step back, that step emptied. */
+  function srecBack() {
+    if (!_srecStepping()) return
+    const idx = ((selectedStepIdx.value ?? 0) - 1 + numSteps.value) % numSteps.value
+    updateStep(idx, { active: false })
+    selectedStepIdx.value = idx
+  }
+  /** Clear: every step of the pattern emptied, the cursor on step 1. */
+  function srecClear() {
+    if (!isRecording.value) return
+    steps.value = steps.value.map(st => ({ ...st, active: false }))
+    selectedStepIdx.value = 0
   }
 
   const handleIncomingCC = (cc, val, chan, inputId) => {
@@ -2228,5 +2283,6 @@ function createSequencerEngine(lane = 'main') {
     syncLocalToBank, loadBankIntoLocal, selectBank, generateSequence, regenerateParams, journaledGenerate, duplicateLength, reduceLength,
     updateStep, clearStep, stepMidiNote, isNoteBarActive, toggleNoteBar, setStepOctave, applyToAll,
     randomize, getPresetValueForCC, userTogglePlay,
+    srecArm, srecRest, srecTie, srecBack, srecClear,
   }
 }

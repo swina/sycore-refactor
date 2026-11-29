@@ -46,6 +46,7 @@ import ArpeggiatorPanel from '@/components/ArpeggiatorPanel.vue'
 import NoteLatchPanel from '@/components/NoteLatchPanel.vue'
 import KeyboardSplitPanel from '@/components/KeyboardSplitPanel.vue'
 import { useKeyboardSplitEngine } from '@/core/engines/keyboard-split'
+import { installSeqStepRec } from '@/core/engines/seq-step-rec'
 import VirtualKeyboard from '@/components/VirtualKeyboard.vue'
 import LiveSet from '@/components/LiveSet.vue'
 import MidiCapture from '@/components/MidiCapture.vue'
@@ -131,6 +132,8 @@ useSequencerEngine()
 useDrumMachineEngine()
 // And the Keyboard Split (core/engines/keyboard-split.js): its MIDI Flow cables work with the panel closed.
 useKeyboardSplitEngine()
+// The Sequencer's Step REC commands (MIDI Learn srec_…): core/engines/seq-step-rec.js.
+installSeqStepRec()
 // And the Rig (core/engines/rig.js): pads, fades, controllers in Rig mode and the Session > Songs player,
 // with the Rig panel closed (after the three players: it drives them).
 useRigEngine()

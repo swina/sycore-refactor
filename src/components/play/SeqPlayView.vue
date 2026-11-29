@@ -19,6 +19,7 @@ import { ARP_MODES } from '@/lib/arp-patterns'
 import { useMidiContextMenu } from '@/composables/useMidiContextMenu'
 import PlaySlots from './PlaySlots.vue'
 import SeqLanesStrip from './SeqLanesStrip.vue'
+import SeqStepRecBar from './SeqStepRecBar.vue'
 import SeqViewSelect from './SeqViewSelect.vue'
 import KnobDial from '@/components/ui/KnobDial.vue'
 import SeqMapModal from '@/components/SeqMapModal.vue'
@@ -42,7 +43,7 @@ const {
   selectedStyle, chordsEnabled, genDensity, rhythmMode, syncopation, euclidRotation, melodyMode, varyAmount, arpNotes, arpModeForGen,
   param1CC, param2CC, param1Variation, param2Variation,
   generateSequence, regenerateParams, updateStep, selectedKey, selectedScale, progKey, selectedOctave, octaveRange,
-  scaleFollows, setScaleFollow,
+  scaleFollows, setScaleFollow, isRecording, selectedStepIdx,
 } = useSequencerEngine(lane)
 const STYLE_NAMES = Object.keys(STYLES)
 const KNOB_AMBER = '#f59e0b'
@@ -62,6 +63,7 @@ const melodic = computed(() => !ownGen.value && !chordsEnabled.value)
 const { openMenu } = useMidiContextMenu()
 const toggleStep = (i) => updateStep(i, { active: !steps.value[i]?.active })
 const stepClass = (s, i) => isPlaying.value && gridCurrentStep.value === i ? 'bg-amber-400 border-amber-200 text-black'
+  : isRecording.value && !isPlaying.value && selectedStepIdx.value === i ? 'bg-red-950 border-red-500 text-red-200 animate-pulse'
   : s.active && s.notes?.length ? VEL_CLASS[velLevel(s.velocity ?? 100)]
   : s.active ? 'bg-neutral-900 border-neutral-700 text-neutral-200'
   : 'bg-neutral-950 border-neutral-900 text-neutral-700'
@@ -151,6 +153,8 @@ const label = (s) => {
       <div class="ml-auto flex items-center gap-1.5 shrink-0"><slot name="slots-end" /></div>
     </div>
     <SeqLanesStrip class="shrink-0" :scale-row="false" />
+    <!-- Step REC: from the controllers (MIDI Learn each control once) -->
+    <SeqStepRecBar class="shrink-0" />
     <!-- lanes: one cell per step, each note a bar at its pitch; under it the note, the velocity meter, M (mute) -->
     <!-- a pattern longer than the View: its pages (the playhead's lit while playing; stopped: click one) -->
     <div v-if="lanes && viewPage.pages > 1" class="flex items-center gap-1 -mb-1.5 pl-5 text-[9px] font-mono" data-view-pages>
