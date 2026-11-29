@@ -60,7 +60,7 @@ import { onCaptureHarmony } from '@/lib/capture-harmony'
 import { pickFromMidi, stepList } from '@/lib/midi-pick'
 import { laneScaleSource } from '@/lib/seq-key-mode'
 import { sameSeqScale } from '@/lib/seq-scale'
-import { seqStepRec, tieTarget, SREC_GATE_TIE_MAX } from '@/lib/seq-step-rec'
+import { seqStepRec, tieTarget, snapNoteToScale, SREC_GATE_TIE_MAX } from '@/lib/seq-step-rec'
 
 export const DEFAULT_STEP = {
   active: false,
@@ -1552,6 +1552,9 @@ function createSequencerEngine(lane = 'main') {
   // MIDI Flow routing entry for the source, mirroring the same guard applied to
   // ChordProgSequencer.vue and DrumMachine.vue.
   function canAutoStart(sourceApp, inputId) {
+    // Step REC on (any lane, lib/seq-step-rec.ts): the notes played are being recorded — they start no
+    // lane (a lane started by them put the one recording into overdub)
+    if (seqStepRec.recording) return false
     const sourceKey = sourceApp || midiService.getInputs().find(i => i.id === inputId)?.name
     return !!sourceKey && midiStore.hasExplicitInputRouting(sourceKey)
   }
@@ -1633,10 +1636,12 @@ function createSequencerEngine(lane = 'main') {
     if (isPlaying.value && isRecording.value) {
       const isNoteOn = (type === 'on' && velocity > 0)
       const isNoteOff = (type === 'off' || (type === 'on' && velocity === 0))
+      // (Step REC's Scale on: the note onto the lane's key / scale — what sounds and what's recorded)
+      const rn = _recNote(isNoteOn, note)
 
       if (isNoteOn) {
         // 1. Make the note audible immediately
-        midiStore.sendNoteOn(note, velocity, channel() || 1, SRC, null, undefined, chOpts())
+        midiStore.sendNoteOn(rn, velocity, channel() || 1, SRC, null, undefined, chOpts())
 
         // 2. Record it onto the currently active play step (overdub/overwrite)
         const stepIdx = currentStep.value
@@ -1652,11 +1657,11 @@ function createSequencerEngine(lane = 'main') {
 
           if (lastLiveRecordStepRef.value === stepIdx) {
             newNotes = [...(currentStepObj.notes || [])]
-            if (!newNotes.includes(note)) {
-              newNotes.push(note)
+            if (!newNotes.includes(rn)) {
+              newNotes.push(rn)
             }
           } else {
-            newNotes = [note]
+            newNotes = [rn]
             lastLiveRecordStepRef.value = stepIdx
           }
           newNotes.sort((a, b) => a - b)
@@ -1680,7 +1685,7 @@ function createSequencerEngine(lane = 'main') {
         }
       } else if (isNoteOff) {
         // Make the note-off audible immediately
-        midiStore.sendNoteOff(note, 0, channel() || 1, SRC, null, undefined, chOpts())
+        midiStore.sendNoteOff(rn, 0, channel() || 1, SRC, null, undefined, chOpts())
       }
       return
     }
@@ -1711,13 +1716,15 @@ function createSequencerEngine(lane = 'main') {
     const isNoteOff = (type === 'off' || (type === 'on' && velocity === 0))
 
     if (isNoteOn && selectedStepIdx.value !== null) {
+      // (Step REC's Scale on: the note recorded / heard is on the lane's key / scale; the key held stays `note`)
+      const rn = _recNote(true, note)
       // If we were not holding any notes, this starts a new step chord recording
       if (currentlyHeldNotes.value.size === 0) {
-        recordedNotesForCurrentStep.value = [note]
+        recordedNotesForCurrentStep.value = [rn]
       } else {
         // Otherwise, append to the active step chord
-        if (!recordedNotesForCurrentStep.value.includes(note)) {
-          recordedNotesForCurrentStep.value.push(note)
+        if (!recordedNotesForCurrentStep.value.includes(rn)) {
+          recordedNotesForCurrentStep.value.push(rn)
         }
       }
       
@@ -1733,10 +1740,11 @@ function createSequencerEngine(lane = 'main') {
         gate: seqStepRec.gate,
       }
       updateStep(selectedStepIdx.value, updates)
-      if (seqStepRec.hear) { _srecHeard.add(note); midiStore.sendNoteOn(note, velocity, channel() || 1, SRC, null, undefined, chOpts()) }
+      if (seqStepRec.hear) { _srecHeard.set(note, rn); midiStore.sendNoteOn(rn, velocity, channel() || 1, SRC, null, undefined, chOpts()) }
     } 
     else if (isNoteOff) {
-      if (_srecHeard.delete(note)) midiStore.sendNoteOff(note, 0, channel() || 1, SRC, null, undefined, chOpts())
+      _recNote(false, note)
+      if (_srecHeard.has(note)) { midiStore.sendNoteOff(_srecHeard.get(note), 0, channel() || 1, SRC, null, undefined, chOpts()); _srecHeard.delete(note) }
       if (currentlyHeldNotes.value.has(note)) {
         currentlyHeldNotes.value.delete(note)
         
@@ -1750,11 +1758,25 @@ function createSequencerEngine(lane = 'main') {
   }
 
   // ── Step REC (lib/seq-step-rec.ts; the commands: core/engines/seq-step-rec.js) ──
-  // the notes sounding from Hear (released with their key, or when REC goes off)
-  const _srecHeard = new Set()
+  // the notes sounding from Hear, key held → note sounding (released with their key, or when REC goes off)
+  const _srecHeard = new Map()
   function _srecReleaseHeard() {
-    for (const n of _srecHeard) midiStore.sendNoteOff(n, 0, channel() || 1, SRC, null, undefined, chOpts())
+    for (const n of new Set(_srecHeard.values())) midiStore.sendNoteOff(n, 0, channel() || 1, SRC, null, undefined, chOpts())
     _srecHeard.clear()
+  }
+  // Scale (seqStepRec.snap): a note recorded goes onto the nearest note of the lane's key / scale (the
+  // bank's — the pattern's own; the Chord Prog's alignment moves it when played). Key held → the note
+  // it became, so its release ends that one.
+  const _snapMap = new Map()
+  function _recNote(on, note) {
+    if (on) {
+      const n = seqStepRec.snap ? snapNoteToScale(note, keyPc(), scaleNow()) : note
+      _snapMap.set(note, n)
+      return n
+    }
+    const n = _snapMap.get(note) ?? note
+    _snapMap.delete(note)
+    return n
   }
   // REC on this lane (the panel's button, or srecArm): the only lane recording
   watch(isRecording, on => {

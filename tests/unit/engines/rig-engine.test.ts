@@ -18,6 +18,12 @@ vi.mock('@/composables/useFreesoundCache', () => ({
 
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
+import { useSequencerEngine } from '@/core/engines/sequencer'
+import { useSeqLaneStore } from '@/stores/useStepSequencerStore'
+import { midiService } from '@/core/midi/midi-service'
+import { MidiSource } from '@/types/midi'
+import { seqActiveLane } from '@/lib/seq-lanes'
+import { srecToggle } from '@/core/engines/seq-step-rec'
 import { useRigEngine, _resetRigEngine } from '@/core/engines/rig'
 import { _resetDrumMachineEngine } from '@/core/engines/drum-machine'
 import { songCommand, songRun, songPaused, songPreview, rigLaneMutes, exampleSong } from '@/lib/songs'
@@ -215,6 +221,78 @@ describe('Rig engine — no panel mounted', () => {
     rig.lpPadDown(chord, 7) // Chord Transpose +12
     expect(rig.transposeOf('chord')).toBe(12)
     expect(rig.s.apps[seq].playing ?? null).toBeNull()
+    rig.lpTopDown(5)
+    expect(rig.lpPage.value).toBe('step')
+    rig.lpTopDown(5)
+    expect(rig.lpPage.value).toBe('rig')
+  })
+
+  it('Step REC Hear: a lane channel left at CC 7 = 0 (a Fade Out / Reset all volumes) is back to its level on REC', async () => {
+    const sent: number[][] = []
+    vi.spyOn(midiService, 'getCableTargets').mockImplementation(((src: string) => (src === MidiSource.SEQUENCER2 ? ['Synth'] : [])) as any)
+    vi.spyOn(midiService, 'appChannelsOn').mockReturnValue([0] as any)
+    vi.spyOn(midiService, 'sendRawToDeviceByName').mockImplementation(((dev: string, d: number[]) => { if (dev === 'Synth') sent.push(d) }) as any)
+    const rig = useRigEngine()
+    useSequencerEngine('main')
+    rig.resetAllVolumes()
+    expect(sent.at(-1)).toEqual([0xB0, 7, 0])
+    seqActiveLane.value = 'main'
+    await flush()
+    srecToggle(true)
+    await flush()
+    expect(sent.at(-1)).toEqual([0xB0, 7, 127])
+    srecToggle(false)
+  })
+
+  it('Step REC procedure: a Bass slot picked on the Rig page → the Step page shows BAS F red, REC records Bass on F', async () => {
+    const rig = useRigEngine()
+    useSequencerEngine('bass') // (its engine listens for the slot)
+    const bassRow = rig.s.apps.findIndex((a: any) => a.id === 'bass')
+    expect(bassRow).toBeGreaterThanOrEqual(0) // Bass on its Seq lane (the default)
+    rig.lpPadDown(bassRow, 5); rig.lpPadUp(bassRow, 5) // Bass slot F
+    await flush()
+    expect(useSeqLaneStore('bass').activeBankIndex).toBe(5)
+    rig.lpTopDown(5); rig.lpTopDown(5) // the Step page
+    expect(rig.lpPad(2, 1)).toMatchObject({ short: 'BAS F', color: 'red' })
+    expect(rig.lpPad(2, 0).color).toBe('amber')
+    rig.lpPadDown(2, 7) // REC
+    expect(useSequencerEngine('bass').isRecording.value).toBe(true)
+    expect(useSequencerEngine('bass').isPlaying.value).toBe(false)
+    rig.lpPadDown(2, 7)
+    rig.lpTopDown(5)
+  })
+
+  it('Launchpad Step page: REC, a step recorded, Rest, the cursor moved by a step pad, Lane', async () => {
+    const rig = useRigEngine()
+    rig.lpTopDown(5); rig.lpTopDown(5)
+    expect(rig.lpPage.value).toBe('step')
+    expect(rig.lpTop.value[5].color).toBe('red')
+    const e = useSequencerEngine('main')
+    const seqRow = rig.s.apps.findIndex((a: any) => a.id === 'seq')
+    rig.lpTopDown(5) // back to the Rig page: Main's slot A picked, the target
+    rig.lpPadDown(seqRow, 0); rig.lpPadUp(seqRow, 0)
+    await flush()
+    rig.lpTopDown(5); rig.lpTopDown(5)
+    expect(rig.lpPad(2, 0).color).toBe('red')
+    rig.lpPadDown(2, 7); rig.lpPadUp(2, 7) // REC
+    expect(e.isRecording.value).toBe(true)
+    expect(rig.lpPad(0, 0).color).toBe('redFlash') // the cursor on step 1
+    rig.lpPadDown(3, 0) // Rest
+    expect(e.selectedStepIdx.value).toBe(1)
+    rig.lpPadDown(0, 5) // the cursor on step 6
+    expect(e.selectedStepIdx.value).toBe(5)
+    expect(rig.lpPad(0, 5).color).toBe('redFlash')
+    rig.lpPadDown(3, 5) // Gate +
+    rig.lpPadDown(2, 1) // BAS: play / stop only — Main keeps recording
+    expect(e.isRecording.value).toBe(true)
+    expect(useSequencerEngine('bass').isRecording.value).toBe(false)
+    expect(useSequencerEngine('bass').isPlaying.value).toBe(true)
+    await flush()
+    expect(rig.lpPad(2, 1).color).toBe('green')
+    rig.lpPadDown(2, 1) // BAS stop
+    expect(useSequencerEngine('bass').isPlaying.value).toBe(false)
+    rig.lpPadDown(2, 7) // REC off
+    expect(e.isRecording.value).toBe(false)
     rig.lpTopDown(5)
     expect(rig.lpPage.value).toBe('rig')
   })

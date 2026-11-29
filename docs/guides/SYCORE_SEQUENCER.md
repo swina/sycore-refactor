@@ -215,17 +215,20 @@ Parameter locks let each step send a different CC value — the classic "per-ste
 
 | Control | MIDI Learn | What it does |
 |---|---|---|
-| **● REC** | `srec_rec` | REC on the target lane, the cursor on **step 1** / off. Playing: overdub on the step playing (as above) |
-| **MAIN / BASS / ARP** | `srec_lane` | the target lane, the next at each press; a lane recording hands REC to it |
+| **● REC** | `srec_rec` | REC on the lane / slot picked, the cursor on **step 1** / off. Playing: overdub on the step playing (as above) |
+| **MAIN / BAS / ARP + slot** | — | shows the lane and slot REC records on: the one picked on the Rig page (a lane's slot), or the Sequencer's lane tab |
 | *(the keyboard)* | — | a note or chord held is one step (velocity as played); all keys released → the next step |
 | **Rest** | `srec_rest` | the step left empty, next |
 | **Tie** | `srec_tie` | the note before lasts one step more (its gate +100 %), the step empty, next |
 | **◀ Back** | `srec_back` | one step back, that step emptied |
 | **Clear** | `srec_clear` | every step of the pattern emptied, the cursor on step 1 |
-| **Hear** | `srec_hear` | on (default): the notes recorded sound on the lane's OUT. Off when your keyboard already reaches the synth by itself (it would sound twice) |
+| **Hear** | `srec_hear` | on (default): the notes recorded sound on the lane's OUT. Off when your keyboard already reaches the synth by itself (it would sound twice). REC brings the lane's channels back to their volume (CC 7) if the Rig's Fade Out at the last Stop left them at 0 |
+| **Scale** | `srec_snap` | off (default): the notes recorded as played. On: every note recorded — step and overdub — goes onto the nearest note of the lane's **Key / Scale** (down on a tie: in C major C# → C, F# → F); Hear plays the corrected note. The button shows the key / scale used |
 | **Gate** | `srec_gate` (a knob) | the length of the notes recorded next, 5–100 % of a step (Tie for longer) |
 
-The pattern keeps its length (**Steps**): after the last step the cursor goes back to step 1. The step being recorded blinks red in the play view; the bar shows *step N / Steps*. The keyboard must reach the lane (MIDI Flow: cabled into the Sequencer, or the lane's IN). The Chord Prog's chords are not recorded.
+The pattern keeps its length (**Steps**): after the last step the cursor goes back to step 1. The step being recorded blinks red in the play view; the bar shows *step N / Steps*. The keyboard must reach the lane (MIDI Flow: cabled into the Sequencer, or the lane's IN). The Chord Prog's chords are not recorded. While REC is on, the notes played **don't auto-start** any Sequencer lane (AUTO): Play only from Play (then REC is overdub).
+
+**On the Launchpad:** its **Step page** (top Page → Step, red) has the same controls and shows the steps — filled, the cursor, the step playing — so no MIDI Learn is needed (see the Ableton Live guide, *The Step page*).
 
 ---
 

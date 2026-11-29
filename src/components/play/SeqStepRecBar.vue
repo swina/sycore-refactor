@@ -7,7 +7,9 @@ import { useMidiContextMenu } from '@/composables/useMidiContextMenu'
 import { useMappingStore } from '@/stores/useMappingStore'
 import { useSequencerEngine } from '@/core/engines/sequencer'
 import { SEQ_LANE_CFG } from '@/lib/seq-lanes'
-import { seqStepRec, srecToggle, srecLane, srecRest, srecTie, srecBack, srecClear, srecToggleHear, srecSetGate } from '@/core/engines/seq-step-rec'
+import { useSeqLaneStore } from '@/stores/useStepSequencerStore'
+import { slotLetter } from '@/lib/rig-lp-step'
+import { seqStepRec, srecToggle, srecRest, srecTie, srecBack, srecClear, srecToggleHear, srecToggleSnap, srecSetGate } from '@/core/engines/seq-step-rec'
 import { SREC_GATE_MIN, SREC_GATE_MAX } from '@/lib/seq-step-rec'
 
 const { openMenu } = useMidiContextMenu()
@@ -15,9 +17,11 @@ const mappingStore = useMappingStore()
 const learn = (e, name, label) => openMenu(e, { name, label: `Step REC: ${label}` })
 const learning = (name) => mappingStore.learningParamName === name
 
-const LANE_LABEL = { main: 'MAIN', bass: 'BASS', arp: 'ARP' }
+const LANE_LABEL = { main: 'MAIN', bass: 'BAS', arp: 'ARP' }
+const slotOf = (l) => slotLetter(useSeqLaneStore(l).activeBankIndex)
 const rec = computed(() => seqStepRec.recording !== null)
 const eng = computed(() => useSequencerEngine(seqStepRec.recording ?? seqStepRec.lane))
+const scaleLabel = computed(() => `${eng.value.selectedKey.value} ${eng.value.selectedScale.value}`)
 const where = computed(() => {
   if (!rec.value) return '—'
   if (eng.value.isPlaying.value) return 'overdub'
@@ -35,10 +39,8 @@ const OFF = 'bg-black text-neutral-400 border-neutral-700 hover:text-white'
       title="REC on the lane on the right (cursor on step 1) / off. Right-click: MIDI Learn">
       ● REC<span v-if="learning('srec_rec')" class="sy-learn-dot" />
     </button>
-    <button :class="[BTN, OFF]" @click="srecLane()" @contextmenu.prevent="learn($event, 'srec_lane', 'Lane')"
-      :title="`The lane REC records on: ${SEQ_LANE_CFG[seqStepRec.lane] ? LANE_LABEL[seqStepRec.lane] : ''} — a press: the next (Main → Bass → Arp). Right-click: MIDI Learn`">
-      {{ LANE_LABEL[seqStepRec.lane] }}<span v-if="learning('srec_lane')" class="sy-learn-dot" />
-    </button>
+    <span class="px-2 py-1 rounded-md border border-neutral-800 text-[9px] font-black text-neutral-300"
+      title="The lane and slot REC records on: the one picked on the Rig page (a lane's slot)">{{ LANE_LABEL[seqStepRec.lane] }} {{ slotOf(seqStepRec.lane) }}</span>
     <span class="w-24 text-center" :class="rec ? 'text-red-400' : 'text-neutral-600'">{{ where }}</span>
     <button :class="[BTN, OFF]" :disabled="!rec" @click="srecRest()" @contextmenu.prevent="learn($event, 'srec_rest', 'Rest')" title="Rest: the step left empty, next. Right-click: MIDI Learn">
       Rest<span v-if="learning('srec_rest')" class="sy-learn-dot" />
@@ -55,6 +57,10 @@ const OFF = 'bg-black text-neutral-400 border-neutral-700 hover:text-white'
     <button :class="[BTN, seqStepRec.hear ? 'bg-cyan-500 text-black border-cyan-500' : OFF]" @click="srecToggleHear()" @contextmenu.prevent="learn($event, 'srec_hear', 'Hear')"
       title="Hear: the notes recorded sound on the lane's OUT (off: when the keyboard already reaches the synth). Right-click: MIDI Learn">
       Hear<span v-if="learning('srec_hear')" class="sy-learn-dot" />
+    </button>
+    <button :class="[BTN, seqStepRec.snap ? 'bg-green-500 text-black border-green-500' : OFF]" @click="srecToggleSnap()" @contextmenu.prevent="learn($event, 'srec_snap', 'Scale')"
+      :title="`Scale: the notes recorded (step and overdub) go onto the nearest note of ${scaleLabel} (the lane's Key / Scale). Off: as played. Right-click: MIDI Learn`">
+      Scale<span v-if="seqStepRec.snap" class="ml-1 normal-case font-normal">{{ scaleLabel }}</span><span v-if="learning('srec_snap')" class="sy-learn-dot" />
     </button>
     <label class="relative flex items-center gap-1 text-neutral-500 uppercase" @contextmenu.prevent="learn($event, 'srec_gate', 'Gate')" title="Gate of the notes recorded next (% of a step; Tie for longer). Right-click: MIDI Learn (a knob)">
       Gate

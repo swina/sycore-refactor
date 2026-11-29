@@ -337,11 +337,11 @@ Turn on **Launchpad Rig** in the Rig Controller's mode bar. The Launchpad then b
 | **Row 7** | **Sections 1–8** — or **Captures 1–8** (side **S·SEC / S·CAP**, below) |
 | **Row 8** | **Latch 1–8**: the Chord Prog stays on chord 1–8 of the slot playing, without advancing (amber: a chord there · blinking: waits for the chord sounding to end · green: holding); press it again and the progression goes on from the chord after it. Another Latch pad moves the hold to that chord; Panic releases it. (To silence an app: its slot pads, the MIDImix's Mute, the panel's **M**.) |
 | **Side** | **GEN** Drum, Chord, Seq, Bass, Arp (**Shift: Mute** that lane, red while muted; Mutate: the panel's Shift + GEN) · **DJ** Filter (hold: the cutoff CC — default 21, set in the Launchpad panel's **DJ Filter CC** — closes on every real app, release: opens) · **Capt** · **S·SEC / S·CAP** (row 7: Sections / Captures) |
-| **Top** | Beat/Tap · EXT/INT (hold) · **Shift** · Gen AI · **Song** (the bottom row: the song's sections, Shift + bottom row: the session's songs — on the next bar line; off: Latch 1–8) · **Page** (Rig ⇄ **Studio** page, below; green on Studio) · **Play / Stop** (as Rig Controls' Play) · Panic (hold: stops every lane and the song at once, all notes off) |
+| **Top** | Beat/Tap · EXT/INT (hold) · **Shift** · Gen AI · **Song** (the bottom row: the song's sections, Shift + bottom row: the session's songs — on the next bar line; off: Latch 1–8) · **Page** (Rig → **Studio** → **Step** page, below; amber · green · red) · **Play / Stop** (as Rig Controls' Play) · Panic (hold: stops every lane and the song at once, all notes off) |
 
 ### The Studio page (top **Page**)
 
-**Page** (top button 6) switches rows 1–5 from the slots to **creative** settings — the **Studio page** (Page green; press again: the Rig page). Key, Mod and Transpose of the Seq lanes stay on Rig Controls › Performance. Rows 6–8, the side and the top buttons stay as they are, so Fill, the sections and GEN still work. The choice is remembered.
+**Page** (top button 6) switches rows 1–5 from the slots to **creative** settings — the **Studio page** (Page green; press again: the Step page, then the Rig page). Key, Mod and Transpose of the Seq lanes stay on Rig Controls › Performance. Rows 6–8, the side and the top buttons stay as they are, so Fill, the sections and GEN still work. The choice is remembered.
 
 | Pad | Drum | Chord | Seq · Bass · Arp (Bass / Arp on their Seq lane) |
 |---|---|---|---|
@@ -352,6 +352,28 @@ Turn on **Launchpad Rig** in the Rig Controller's mode bar. The Launchpad then b
 | **8** | — | **Transpose** (the next step) | **Direction**: Up → Down → Up/Down → Random |
 
 The display names each new value. A slot pad held while switching page still ends on release.
+
+### The Step page (top **Page**, after Studio)
+
+**Page** steps through **Rig** (amber) → **Studio** (green) → **Step** (red) → Rig. The Step page is the Sequencer's **Step REC** without a screen ([Sequencer guide](./SYCORE_SEQUENCER.md), *Step REC from the controllers*): rows 1–5 become the page; rows 6–8, the side and the top buttons stay as they are.
+
+| Row | Pads |
+|---|---|
+| **1 · 2** | the **16 steps** of the target lane (a longer pattern: a page of 16): empty off · a note **amber** · the REC cursor **red blinking** · the step playing **green**. A pad: while recording stopped, the cursor goes there; otherwise the step on / off |
+| **3** | **MAIN · BAS · ARP** with each lane's slot (e.g. `MAIN A · BAS F · ARP C`): the lane REC records on **red** (recording: red blinking; its pad does nothing), the others **Play / Stop** on their slot (playing green, stopped amber) — they never record · — · **Page ◀ ▶** (only with more than 16 steps; recording: the cursor on the page's first step) · **Hear** (green on) · **REC** (red blinking on: from step 1) |
+| **4** | **Rest · Tie · Back** (while recording stopped) · **Clear** (red, while recording) · **Gate − / +** (10 % a press) · **Scale** (green on: the notes recorded go onto the lane's Key / Scale) |
+| **5** | — |
+
+**To record a lane's slot:**
+
+1. On the **Rig page**, pick the lane's slot (e.g. the Bass row, slot **F**): the Sequencer shows that lane and slot.
+2. **Page** → the **Step page**: row 3 shows **BAS F** in red — that's the lane and slot REC records on.
+3. **REC**, then play: a chord held = one step, released → the next (the keyboard must reach the lane).
+4. While recording, the other lanes' pads (e.g. **MAIN**, **ARP**) only **play / stop** them on their slot, to hear them with the part you record — they never go into REC.
+
+A lane / slot is recorded **only if picked on the Rig page** first (step 1); to record another one, go back to the Rig page and pick it.
+
+The display names each action.
 
 ### Captures (row 7 in Captures mode)
 

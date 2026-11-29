@@ -13,11 +13,14 @@ vi.mock('@/core/midi/step-scheduler', async (orig) => {
 })
 
 import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
+import { seqActiveLane } from '@/lib/seq-lanes'
 import { useSequencerEngine, _resetSequencerEngine } from '@/core/engines/sequencer'
 import { useMidiStore } from '@/stores/useMidiStore'
+import { midiService } from '@/core/midi/midi-service'
 import { useUiStore } from '@/stores/useUiStore'
-import { seqStepRec, _resetSeqStepRec, srecGateOf, tieTarget } from '@/lib/seq-step-rec'
-import { srecToggle, srecLane, srecRest, srecTie, srecBack, srecClear, installSeqStepRec } from '@/core/engines/seq-step-rec'
+import { seqStepRec, _resetSeqStepRec, srecGateOf, tieTarget, snapNoteToScale } from '@/lib/seq-step-rec'
+import { srecToggle, srecRest, srecTie, srecBack, srecClear, installSeqStepRec } from '@/core/engines/seq-step-rec'
 
 function setup() {
   setActivePinia(createPinia())
@@ -87,15 +90,41 @@ describe('Sequencer Step REC (controllers only, panel closed)', () => {
     expect(seqStepRec.recording).toBeNull()
   })
 
-  it('one lane records at a time: Lane hands REC to the next lane', () => {
+  it('Step REC on: a routed keyboard starts no lane (AUTO on) — it stays a step recording', () => {
+    const noteCbs: any[] = []
+    vi.spyOn(midiService, 'addNoteListener').mockImplementation((cb: any) => { noteCbs.push(cb); return () => {} })
+    vi.spyOn(midiService, 'getInputs').mockReturnValue([{ id: 'k', name: 'Keys' }] as any)
     const { engine } = setup()
+    useUiStore().seqAutoStart = true
+    const bass = useSequencerEngine('bass')
+    const dev = (type: string, note: number) => noteCbs.forEach(cb => cb(type, note, type === 'on' ? 100 : 0, 0, 'k'))
     srecToggle()
-    srecLane()
+    dev('on', 60); dev('off', 60)
+    expect(engine.isPlaying.value).toBe(false)
+    expect(bass.isPlaying.value).toBe(false)
+    expect(engine.selectedStepIdx.value).toBe(1)
+    srecToggle()
+    dev('on', 62)
+    expect(bass.isPlaying.value || engine.isPlaying.value).toBe(true) // REC off: AUTO as before
+    dev('off', 62)
+  })
+
+  it('the target is the lane picked (Rig page / seqActiveLane); recording, picking another lane does not move REC', async () => {
+    const { engine } = setup()
+    seqActiveLane.value = 'bass'
+    await nextTick()
     expect(seqStepRec.lane).toBe('bass')
-    expect(seqStepRec.recording).toBe('bass')
-    expect(engine.isRecording.value).toBe(false)
-    expect(useSequencerEngine('bass').isRecording.value).toBe(true)
-    srecLane('main')
+    seqActiveLane.value = 'main'
+    await nextTick()
+    srecToggle()
+    expect(seqStepRec.recording).toBe('main')
+    seqActiveLane.value = 'arp'
+    await nextTick()
+    expect(seqStepRec.lane).toBe('main')
+    expect(engine.isRecording.value).toBe(true)
+    expect(useSequencerEngine('arp').isRecording.value).toBe(false)
+    srecToggle()
+    seqActiveLane.value = 'main'
   })
 
   it('MIDI Learn reaches it as a window event; the Gate knob 0–127 → 5–100 %', () => {
@@ -108,6 +137,30 @@ describe('Sequencer Step REC (controllers only, panel closed)', () => {
     expect(srecGateOf(0)).toBe(5)
     window.dispatchEvent(new CustomEvent('seq-srec', { detail: { action: 'rest' } }))
     expect(engine.selectedStepIdx.value).toBe(1)
+  })
+
+  it('Scale on: the notes recorded go onto the lane key / scale; Hear plays the snapped note, its release ends it', () => {
+    const { engine, on, off } = setup()
+    engine.selectedKey.value = 'C'
+    engine.selectedScale.value = 'Major'
+    seqStepRec.snap = true
+    srecToggle()
+    key('on', 61); key('on', 66)          // C# → C, F# → F (down on a tie)
+    expect(engine.steps.value[0].notes).toEqual([60, 65])
+    expect(on).toEqual([60, 65])
+    key('off', 61); key('off', 66)
+    expect(off).toEqual([60, 65])
+    seqStepRec.snap = false
+    key('on', 61); key('off', 61)
+    expect(engine.steps.value[1].notes).toEqual([61])
+  })
+
+  it('snapNoteToScale: nearest, down on a tie; A minor; in range', () => {
+    const minor = [0, 2, 3, 5, 7, 8, 10]
+    expect(snapNoteToScale(61, 9, minor)).toBe(60) // C# in A minor → C
+    expect(snapNoteToScale(70, 9, minor)).toBe(69) // A# → A
+    expect(snapNoteToScale(64, 0, [0, 2, 4, 5, 7, 9, 11])).toBe(64)
+    expect(snapNoteToScale(127, 0, [0, 2, 4, 5, 7, 9, 11])).toBe(127)
   })
 
   it('tieTarget: the last active step before (wrapping)', () => {

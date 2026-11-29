@@ -54,7 +54,9 @@ import { useSequencerEngine, STYLES as SEQ_STYLES } from '@/core/engines/sequenc
 import { DRUM_STYLE_NAMES } from '@/stores/useDrumMachineStore'
 import { CHORD_GEN_STYLE_NAMES } from '@/lib/chord-gen-style'
 import { stepList } from '@/lib/midi-pick'
-import { studioPad, studioAction, isLpPage } from '@/lib/rig-lp-studio'
+import { studioPad, studioAction, isLpPage, nextLpPage } from '@/lib/rig-lp-studio'
+import { stepPad, stepAction, stepPageShown, stepPages, slotLetter, STEP_GATE_STEP, STEP_PAGE_STEPS } from '@/lib/rig-lp-step'
+import { seqStepRec, srecToggle, srecRest, srecTie, srecBack, srecClear, srecToggleHear, srecToggleSnap, srecSetGate } from '@/core/engines/seq-step-rec'
 import { useChordProgStore, DURATION_LABELS } from '@/stores/useChordProgStore'
 import { isChord } from '@/lib/chord-next'
 import { rigChord } from '@/lib/chord-next'
@@ -2357,7 +2359,12 @@ function createRigEngine() {
     if (i === 2) color = s.shift ? 'green' : 'amber'
     if (i === 3) color = s.generateMode === 'ai' ? 'green' : 'amber'
     // Page: Rig (amber) ⇄ Studio (green) — rows 1–5 show the lanes' settings (lib/rig-lp-studio.ts)
-    if (i === 5) return { label, color: lpPage.value === 'studio' ? 'green' : 'amber', id: `CC ${lpTopCc(i)}`, title: lpPage.value === 'studio' ? 'Studio page: rows 1–5 = Style ◀ ▶; Seq / Bass / Arp: Oct − +, Scale Own / Seq, Time − +, Direction; Chord: Transpose (press: the Rig page)' : 'Page (press: the Studio page — Style, Oct, Scale, Time, Direction per lane)' }
+    // Page: Rig (amber) → Studio (green) → Step (red: Step REC, lib/rig-lp-step.ts) → Rig
+    if (i === 5) return { label, color: { rig: 'amber', studio: 'green', step: 'red' }[lpPage.value], id: `CC ${lpTopCc(i)}`, title: {
+      rig: 'Page (press: the Studio page — Style, Oct, Scale, Time, Direction per lane)',
+      studio: 'Studio page: rows 1–5 = Style ◀ ▶; Seq / Bass / Arp: Oct − +, Scale Own / Seq, Time − +, Direction; Chord: Transpose (press: the Step page)',
+      step: 'Step page: rows 1–2 the steps, row 3 Lane · Page ◀ ▶ · Hear · REC, row 4 Rest · Tie · Back · Clear · Gate − + (press: the Rig page)',
+    }[lpPage.value] }
     if (i === 6) color = countIn.active ? 'amberFlash' : playOn.value ? 'green' : 'amber'
     if (i === 7) color = holding.panic ? 'amberFlash' : 'red'
     // Song: the bottom row shows the song's sections (Shift: the session's songs) instead of Latch 1–8
@@ -2367,6 +2374,7 @@ function createRigEngine() {
 
   function lpPad(row, col) {
     if (row < 5 && lpPage.value === 'studio') return studioPad(studioRow(s.apps[row]), col)
+    if (row < 5 && lpPage.value === 'step') return stepPad(stepModel(), row, col)
     if (row < 5) {
       const a = s.apps[row]
       // The row's first pad names its app (Chord A, Drum A…); a slot with a name shows it (Verse-A)
@@ -2428,8 +2436,80 @@ function createRigEngine() {
   const lpPage = ref((() => { try { const v = localStorage.getItem(LS_LP_PAGE); return isLpPage(v) ? v : 'rig' } catch { return 'rig' } })())
   watch(lpPage, v => { try { localStorage.setItem(LS_LP_PAGE, v) } catch {} })
   function toggleLpPage() {
-    lpPage.value = lpPage.value === 'studio' ? 'rig' : 'studio'
-    s.display = lpPage.value === 'studio' ? 'Launchpad Studio page: Style ◀ ▶ · Oct − + · Scale Own / Seq · Time − + · Direction' : 'Launchpad Rig page: the slots'
+    lpPage.value = nextLpPage(lpPage.value)
+    s.display = {
+      rig: 'Launchpad Rig page: the slots',
+      studio: 'Launchpad Studio page: Style ◀ ▶ · Oct − + · Scale Own / Seq · Time − + · Direction',
+      step: 'Launchpad Step page: the steps · Lane · Page ◀ ▶ · Hear · REC · Rest · Tie · Back · Clear · Gate − +',
+    }[lpPage.value]
+  }
+  // ── The Step page (lib/rig-lp-step.ts): Step REC on the target lane (core/engines/seq-step-rec.js) ──
+  // A lane's channels left at CC 7 = 0 by the Stop's Fade Out (they wait for the next Play's Fade In):
+  // back to their level (the channel's Max) — Step REC's Hear, a lane started from the Step page with the
+  // transport stopped, would sound at volume 0. A channel never sent / not at 0 is left as it is.
+  const LANE_ROW_ID = { main: 'seq', bass: 'bass', arp: 'arp' }
+  function laneLevelUp(lane) {
+    const row = fadeLanes.value.find(l => l.id === LANE_ROW_ID[lane])
+    for (const r of row?.rows ?? []) {
+      if (chValue[r.key] !== 0 && !chRamps.some(x => x.key === r.key)) continue
+      chRamps = chRamps.filter(x => x.key !== r.key)
+      sendCh(r.key, chFadeSettings[r.key]?.max ?? 127)
+    }
+  }
+  watch(() => seqStepRec.recording, lane => { if (lane && live.value) laneLevelUp(lane) })
+  const stepPicked = ref(0) // the page of 16 steps picked (stopped, not recording)
+  function stepModel() {
+    const lane = seqStepRec.lane
+    const e = useSequencerEngine(lane)
+    const playing = !!e.isPlaying.value
+    const m = {
+      lane, recording: seqStepRec.recording, playing,
+      cursor: e.selectedStepIdx.value ?? 0, current: playing ? e.gridCurrentStep.value : null,
+      numSteps: e.numSteps.value, filled: e.steps.value.map(st => !!st?.active && !!st?.notes?.length),
+      hear: seqStepRec.hear, gate: seqStepRec.gate,
+      slots: Object.fromEntries(['main', 'bass', 'arp'].map(l => [l, slotLetter(useSeqLaneStore(l).activeBankIndex)])),
+      lanePlaying: { ...seqLanePlaying },
+      snap: seqStepRec.snap, scaleLabel: `${e.selectedKey.value} ${e.selectedScale.value}`,
+    }
+    return { ...m, page: stepPageShown(m, stepPicked.value) }
+  }
+  function onStepPad(row, col) {
+    const m = stepModel()
+    const a = stepAction(m, row, col)
+    if (!a) return
+    const e = useSequencerEngine(m.lane)
+    const stepping = m.recording === m.lane && !m.playing
+    const LANE = { main: 'Main', bass: 'Bass', arp: 'Arp' }
+    switch (a.kind) {
+      case 'step':
+        if (stepping) { e.selectedStepIdx.value = a.index; s.display = `Step REC: cursor on step ${a.index + 1}` }
+        else { const on = !e.steps.value[a.index]?.active; e.updateStep(a.index, { active: on }); s.display = `${LANE[m.lane]} step ${a.index + 1} ${on ? 'on' : 'off'}` }
+        return
+      case 'lanePlay': {
+        // another lane: Play / Stop on its slot (it doesn't record; the target is picked on the Rig page)
+        const play = !seqLanePlaying[a.lane]
+        useSequencerEngine(a.lane)
+        if (play && !s.clock.running) laneLevelUp(a.lane)
+        window.dispatchEvent(new CustomEvent(SEQ_LANE_CFG[a.lane].toggle, { detail: { play, user: true } }))
+        s.display = `${LANE[a.lane]} ${slotLetter(useSeqLaneStore(a.lane).activeBankIndex)} ${play ? 'plays' : 'stopped'}`
+        return
+      }
+      case 'page': {
+        const p = Math.max(0, Math.min(stepPages(m.numSteps) - 1, m.page + a.dir))
+        stepPicked.value = p
+        if (stepping) e.selectedStepIdx.value = p * STEP_PAGE_STEPS
+        s.display = `Steps page ${p + 1} / ${stepPages(m.numSteps)}`
+        return
+      }
+      case 'hear': srecToggleHear(); s.display = `Step REC Hear ${seqStepRec.hear ? 'on' : 'off'}`; return
+      case 'rec': srecToggle(); s.display = seqStepRec.recording ? `Step REC on ${LANE[seqStepRec.recording]} ${slotLetter(useSeqLaneStore(seqStepRec.recording).activeBankIndex)} from step 1` : 'Step REC off'; return
+      case 'rest': srecRest(); s.display = 'Step REC: rest'; return
+      case 'tie': srecTie(); s.display = 'Step REC: tie'; return
+      case 'back': srecBack(); s.display = 'Step REC: back'; return
+      case 'clear': srecClear(); s.display = `Step REC: ${LANE[m.lane]} cleared`; return
+      case 'snap': srecToggleSnap(); s.display = seqStepRec.snap ? `Step REC Scale on: the notes recorded onto ${m.scaleLabel}` : 'Step REC Scale off: the notes as played'; return
+      default: srecSetGate(seqStepRec.gate + a.dir * STEP_GATE_STEP); s.display = `Step REC Gate ${seqStepRec.gate}%`
+    }
   }
   // a row's style: the Drum Machine's, the Chord Prog's Generate style, the Seq lane's (Bass / Arp only on their lane)
   const STYLE_LISTS = { drum: DRUM_STYLE_NAMES, chord: CHORD_GEN_STYLE_NAMES, seq: Object.keys(SEQ_STYLES) }
@@ -2598,6 +2678,7 @@ function createRigEngine() {
   const studioHeld = new Set()
   function lpPadDown(row, col) {
     if (row < 5 && lpPage.value === 'studio') { studioHeld.add(row * 8 + col); return onStudioPad(s.apps[row].id, col) }
+    if (row < 5 && lpPage.value === 'step') { studioHeld.add(row * 8 + col); return onStepPad(row, col) }
     if (row < 5) return onSlotDown(s.apps[row].id, col)
     if (row === 5) {
       if (col === 0) return onFill()

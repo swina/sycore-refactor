@@ -175,8 +175,8 @@ export function applyParamValue(fieldName, val, fromNote = false, stores = {}) {
     else if (buttonEdges.fires(fieldName, val, fromNote, performance.now())) window.dispatchEvent(new CustomEvent('rig-action', { detail: { action: rigAction } }))
     return
   }
-  // ── Sequencer Step REC (core/engines/seq-step-rec.js): srec_rec / _lane / _rest / _tie / _back / _clear /
-  //    _hear — a press each (momentary or toggle buttons, notes); srec_gate — a knob (0–127 → 5–100 %)
+  // ── Sequencer Step REC (core/engines/seq-step-rec.js): srec_rec / _rest / _tie / _back / _clear /
+  //    _hear / _snap — a press each (momentary or toggle buttons, notes); srec_gate — a knob (0–127 → 5–100 %)
   if (fieldName.startsWith('srec_')) {
     const action = fieldName.slice(5)
     if (action === 'gate') { if (!fromNote) window.dispatchEvent(new CustomEvent('seq-srec', { detail: { action, value: val } })); return }
