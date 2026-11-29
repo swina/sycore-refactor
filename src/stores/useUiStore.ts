@@ -20,6 +20,7 @@ export interface PanelVisibility {
   isSequencerModalOpen: boolean
   isArpOpen: boolean
   isNoteLatchOpen: boolean
+  isKeyboardSplitOpen: boolean
   isSequencer2Open: boolean
   isMidiPortOpen: boolean
   isMidiMappingOpen: boolean
@@ -123,6 +124,7 @@ export const useUiStore = defineStore('ui', () => {
   const isSequencerModalOpen = ref(false)
   const isArpOpen          = ref(false)
   const isNoteLatchOpen    = ref(false)
+  const isKeyboardSplitOpen = ref(false)
   // Additional Note Latch instance panels (source keys NOTE_LATCH:1, ...),
   // keyed by their source key. The base instance still uses isNoteLatchOpen.
   const noteLatchOpen = ref<Record<string, boolean>>({})
@@ -466,6 +468,7 @@ export const useUiStore = defineStore('ui', () => {
     isSequencerModalOpen.value = false
     isArpOpen.value          = false
     isNoteLatchOpen.value    = false
+    isKeyboardSplitOpen.value = false
     noteLatchOpen.value = {}
     isSequencer2Open.value   = false
     isMidiPortOpen.value     = false
@@ -555,6 +558,7 @@ export const useUiStore = defineStore('ui', () => {
     keyboard: isKeyboardOpen,
     arp: isArpOpen,
     'note-latch': isNoteLatchOpen,
+    'keyboard-split': isKeyboardSplitOpen,
     sequencer2: isSequencer2Open,
     favorites: isFavoritesOpen,
     profile: isProfileOpen,
@@ -790,7 +794,7 @@ export const useUiStore = defineStore('ui', () => {
   return {
     isAppInitializing,
     isHistoryOpen, isTypesOpen, isKeyboardOpen, isSequencerOpen, isSequencerModalOpen,
-    isArpOpen, isNoteLatchOpen, noteLatchOpen, isSequencer2Open, isMidiPortOpen, isMidiMappingOpen, isProfileOpen,
+    isArpOpen, isNoteLatchOpen, isKeyboardSplitOpen, noteLatchOpen, isSequencer2Open, isMidiPortOpen, isMidiMappingOpen, isProfileOpen,
     isAuthModalOpen, isAdminPanelOpen, isPushNotificationsOpen, isModuleManagerOpen, isHelpOpen, isManualOpen,
     isSupportOpen, isVisualizerOpen, isCaptureOpen, isAudioCaptureOpen, isRoutingOpen,
     isBackingTrackOpen, isTracksPlayerOpen, isLiveSetOpen, isAppMidiMapperOpen,

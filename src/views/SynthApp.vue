@@ -44,6 +44,8 @@ import SoundTypesPanel from '@/components/SoundTypesPanel.vue'
 import MidiMappingPanel from '@/components/MidiMappingPanel.vue'
 import ArpeggiatorPanel from '@/components/ArpeggiatorPanel.vue'
 import NoteLatchPanel from '@/components/NoteLatchPanel.vue'
+import KeyboardSplitPanel from '@/components/KeyboardSplitPanel.vue'
+import { useKeyboardSplitEngine } from '@/core/engines/keyboard-split'
 import VirtualKeyboard from '@/components/VirtualKeyboard.vue'
 import LiveSet from '@/components/LiveSet.vue'
 import MidiCapture from '@/components/MidiCapture.vue'
@@ -127,6 +129,8 @@ useChordProgEngine()
 useSequencerEngine()
 // And the Drum Machine: core/engines/drum-machine.js (its samples, last preset and Default Kit load here).
 useDrumMachineEngine()
+// And the Keyboard Split (core/engines/keyboard-split.js): its MIDI Flow cables work with the panel closed.
+useKeyboardSplitEngine()
 // And the Rig (core/engines/rig.js): pads, fades, controllers in Rig mode and the Session > Songs player,
 // with the Rig panel closed (after the three players: it drives them).
 useRigEngine()
@@ -450,6 +454,14 @@ onMounted(() => {
         <NoteLatchPanel
           :isOpen="uiStore.isNoteLatchOpen"
           @close="uiStore.isNoteLatchOpen = false"
+        />
+      </div>
+
+      <!-- Keyboard Split -->
+      <div :style="focusStyle('keyboardSplit')">
+        <KeyboardSplitPanel
+          :is-open="uiStore.isKeyboardSplitOpen"
+          @close="uiStore.isKeyboardSplitOpen = false"
         />
       </div>
 

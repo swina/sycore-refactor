@@ -4,7 +4,7 @@
  * the Instrument Cockpit (InstrumentCockpitPanel.vue). Single source of
  * truth so both stay in sync if an app is ever added/renamed.
  */
-import { ListMusic, Music2, Keyboard as KeyboardIcon, Music, Zap, Layers, Drum, Disc3, Grid3X3, Lock, Rows3, Clapperboard } from 'lucide-vue-next'
+import { ListMusic, Music2, Keyboard as KeyboardIcon, Music, Zap, Layers, Drum, Disc3, Grid3X3, Lock, Rows3, Clapperboard, SplitSquareHorizontal } from 'lucide-vue-next'
 import { MidiSource } from '@/core/midi/midi-service'
 
 export const MIDI_APPS = [
@@ -24,6 +24,8 @@ export const MIDI_APPS = [
   { name: 'Note Latch',        sourceId: MidiSource.NOTE_LATCH, icon: Lock,   hasIn: true },
   // the Rig's captures (Launchpad Capt / row S in Captures): IN = what it records, OUT = where it plays
   { name: 'Live Perf',         sourceId: MidiSource.LIVE_PERF,  icon: Clapperboard, hasIn: true },
+  // a controller's note ranges → MIDI channels (lib/keyboard-split.ts)
+  { name: 'Keyboard Split',    sourceId: MidiSource.KEYBOARD_SPLIT, icon: SplitSquareHorizontal, hasIn: true },
 ]
 
 // Maps a MIDI_APPS sourceId to the uiStore panel id it opens (Transport/Clock
@@ -42,6 +44,7 @@ export const APP_PANEL_ID = {
   [MidiSource.CAPTURE]:      'capture',
   [MidiSource.NOTE_LATCH]:   'note-latch',
   [MidiSource.LIVE_PERF]:    'rig-controller',
+  [MidiSource.KEYBOARD_SPLIT]: 'keyboard-split',
 }
 
 const NOTE_LATCH_BASE = MidiSource.NOTE_LATCH

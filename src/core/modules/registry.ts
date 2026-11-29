@@ -3,7 +3,7 @@ import {
   Mic, FolderOpen, Clock, Drum, ListMusic,
   Cpu, Headphones, Play, LayoutGrid, KeyboardMusic, Activity, Network,
   Gamepad2, Heart, User, HelpCircle, Mail, BookOpen, RotateCw,
-  Settings, Repeat, SlidersHorizontal, History, Settings2, Sparkles, Bot, Grid3X3,
+  Settings, Repeat, SlidersHorizontal, History, Settings2, Sparkles, Bot, Grid3X3, SplitSquareHorizontal,
 } from 'lucide-vue-next'
 import type { ModuleManifest, ModuleCategory } from './types'
 
@@ -46,6 +46,7 @@ export const moduleRegistry: ModuleManifest[] = [
   { id: 'chord-prog', label: 'Chord Progression', icon: Music2, category: 'midi-tools', bg: '/chord-progression-sequencer.png' },
   { id: 'capture', label: 'Piano Roll', icon: Music, category: 'midi-tools', bg: '/midi-capture.jpg' },
   { id: 'device-program-change', label: 'Multi Sounds', icon: Music2, category: 'midi-tools', bg: '/device-program-change.png' },
+  { id: 'keyboard-split', label: 'Keyboard Split', icon: SplitSquareHorizontal, category: 'midi-tools', bg: '/midi-flow.png' },
 
   // ── Audio Tools ──────────────────────────────────────────────────────────
   { id: 'audio-capture', label: 'Audio Capture', icon: Mic, category: 'audio-tools', bg: '/audio-capture-mixer.jpg' },

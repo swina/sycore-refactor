@@ -113,6 +113,7 @@ const CATEGORIES = [
       { id: 'midi-capture',    label: 'Piano Roll',         file: 'SYCORE_MIDI_CAPTURE' },
       { id: 'arpeggiator', label: 'Arpeggiator', file: 'SYCORE_ARPEGGIATOR' },
       { id: 'note-latch', label: 'Note Latch', file: 'SYCORE_NOTE_LATCH' },
+      { id: 'keyboard-split', label: 'Keyboard Split', file: 'SYCORE_KEYBOARD_SPLIT' },
     ],
   },
  

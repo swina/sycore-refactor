@@ -1258,10 +1258,10 @@ export class MidiService {
     this.broadcast('noteoff', { note, velocity }, channel, source, skipDeviceId, at, opts);
   }
 
-  sendPitchBend(value: number, channel = 0, source: MidiSource = MidiSource.UI, skipDeviceId: string | null = null): void {
+  sendPitchBend(value: number, channel = 0, source: MidiSource = MidiSource.UI, skipDeviceId: string | null = null, opts?: BroadcastOptions): void {
     const lsb = value & 0x7F;
     const msb = (value >> 7) & 0x7F;
-    this.broadcast('pitchbend', { lsb, msb }, channel, source, skipDeviceId);
+    this.broadcast('pitchbend', { lsb, msb }, channel, source, skipDeviceId, undefined, opts);
   }
 
   /**

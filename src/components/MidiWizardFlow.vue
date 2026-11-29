@@ -831,7 +831,8 @@ watch(canvasNodes, (nodes) => {
     if (node.name === FM1_OUTPUT && !node.sourceId) continue
     if (!node.sourceId) continue
     const panelId = APP_PANEL_ID[node.sourceId]
-    if (panelId && panelId !== 'arp') uiStore.openSilentPanel(panelId)
+    // (Keyboard Split: its engine runs without the panel — nothing to open)
+    if (panelId && panelId !== 'arp' && panelId !== 'keyboard-split') uiStore.openSilentPanel(panelId)
   }
 }, { immediate: true })
 
