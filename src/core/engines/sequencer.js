@@ -407,7 +407,7 @@ function createSequencerEngine(lane = 'main') {
   const keyMode = () => uiStore.seqKeyMode?.[lane] ?? 'own'
   // the priorities (lib/seq-key-mode.ts): the Chord Prog ON + CP › the Sequencer Scale (Seq) › its own
   function scaleSourceNow() { return laneScaleSource(keyMode(), !uiStore.seqDecoupled, uiStore.seqScaleFollow?.[lane] === true) }
-  // Key mode: the notes held on its input (not the Chord Prog's), the lowest the root, three or more the chord
+  // Key / Own: the notes held on its input (not the Chord Prog's), the lowest the root, three or more the chord
   const _inHeld = new Set()
   const scaleNow = () => SCALES[selectedScale.value] ?? SCALES['Major']
   // Key alignment (Key: CP on, following the Chord Prog — playing, or a chord held): a bank written in
@@ -447,8 +447,9 @@ function createSequencerEngine(lane = 'main') {
       return
     }
     const fromCp = sourceApp === MidiSource.CHORD_PROG
-    // Key: the lowest note held on its input is the root, three or more held the chord (Fit CHD)
-    const held = km === 'key' && _inHeld.size ? [..._inHeld] : null
+    // Key / Own, a note or chord played into it: the lowest held is the root, three or more held the
+    // chord (Fit CHD) — not the last note that arrived (the Chord Prog's chords keep their own root)
+    const held = !fromCp && (km === 'key' || km === 'own') && _inHeld.size ? [..._inHeld] : null
     const root = fromCp && _cpRootPc !== null ? _cpRootPc : held ? ((Math.min(...held) % 12) + 12) % 12 : ((note % 12) + 12) % 12
     dynamicMidiTranspose.value = 0
     dynamicDegreeShift.value = degreeShift(root, playKeyPc(), playScale())
@@ -1593,7 +1594,7 @@ function createSequencerEngine(lane = 'main') {
       if (uiStore.seqDecoupled) return
     }
     const allowed = sourceApp ? isAppSourceAllowed(sourceApp, note) : isMidiDeviceAllowed(chan, inputId, note)
-    // Key mode: the notes held on its input (played, not the Chord Prog's)
+    // Key / Own: the notes held on its input (played, not the Chord Prog's)
     if (allowed && sourceApp !== MidiSource.CHORD_PROG) {
       if (type === 'on' && velocity > 0) _inHeld.add(note)
       else _inHeld.delete(note)

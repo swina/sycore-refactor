@@ -275,6 +275,33 @@ describe('Sequencer engine — no panel mounted', () => {
     expect(engine.dynamicChordPcs.value).toEqual([0, 4, 9])
     ui.seqKeyMode.main = 'own'
   })
+  it('Key: Own — a chord played moves it by its lowest note (not the last to arrive) and, with Fit CHD, is the chord it fits to', async () => {
+    const { engine } = setup()
+    const ui = useUiStore()
+    ui.seqFollowMode = 'degree'
+    ui.seqKeyMode.main = 'own'
+    engine.selectedKey.value = 'C'
+    engine.selectedScale.value = 'Major'
+    const midiStore = useMidiStore()
+    vi.spyOn(midiStore, 'hasExplicitInputRouting').mockReturnValue(true as any)
+    vi.spyOn(midiStore, 'isDeviceRoutedToApp').mockReturnValue(true as any)
+    window.dispatchEvent(new CustomEvent('toggle-sequencer2', { detail: { play: true } }))
+    await flush()
+    const vnote = (type: string, note: number) => window.dispatchEvent(new CustomEvent('virtual-midi-note', { detail: { type, note, velocity: 100, chan: 1 } }))
+    // Fit SCL: A minor played with the A last-but-one, the E last — the root is A (the lowest), no chord
+    engine.fitMode.value = 'scale'
+    for (const n of [60, 57, 64]) vnote('on', n)
+    expect(engine.dynamicDegreeShift.value).toBe(-2)
+    expect(engine.dynamicChordPcs.value).toBeNull()
+    for (const n of [60, 57, 64]) vnote('off', n)
+    // Fit CHD: the chord it fits to
+    engine.fitMode.value = 'chord'
+    for (const n of [64, 57, 60]) vnote('on', n)
+    expect(engine.dynamicDegreeShift.value).toBe(-2)
+    expect(engine.dynamicChordPcs.value).toEqual([0, 4, 9])
+    for (const n of [64, 57, 60]) vnote('off', n)
+    engine.fitMode.value = 'scale'
+  })
   it("a bank coming in while following the Chord Prog: moved onto the chord held at once, by its own key", async () => {
     const { engine } = setup()
     const ui = useUiStore()
