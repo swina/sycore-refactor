@@ -171,7 +171,7 @@ A **Vol** slider in the footer controls the overall output gain of all 11 tracks
 
 ## Generate
 
-Select a style from the dropdown next to the header, then click **Generate**. The pattern replaces the active sequence's steps with a style-aware pattern. The **→Fill** toggle (small button next to Generate) redirects the output to the fill pattern instead.
+Select a style from the dropdown next to the header, then click **Generate**. The pattern replaces the active sequence's steps with a style-aware pattern — **every track** is rewritten (Rim Shot, Cowbell and Tambourine too): nothing of the pattern before stays (it's kept in Session takes). **Simple / Complex** (the button next to the style, in EDIT and in the play view; remembered): **Simple** writes the style's basic groove — Kick, Snare, hats, Clap and Cymbal as the style has them, without its ghost notes, ratchets, toms or random variation; **Complex** (default) writes the full style with its variation and enriches it with more drum elements by the style's family — tambourine and rim on the four-on-the-floor styles, cowbell and clave-like rim on Latin, rim / cowbell / tambourine on the groove styles (Funk, Hip Hop, Reggae…), crash and tom pickups on Rock / Industrial / Drum&Bass, cross-stick on Jazz, soft toms on Ambient — added only on steps the style left empty. The Rig's GEN on the Drum row and Generate song use the same setting. The **→Fill** toggle (small button next to Generate) redirects the output to the fill pattern instead. **Right-click** the style picker (header, or the play view's): MIDI Learn `dm_style` — a knob sweeps the styles, a note or pad steps to the next one; Generate and the Rig's GEN on the Drum row then write in it.
 
 ### Styles
 

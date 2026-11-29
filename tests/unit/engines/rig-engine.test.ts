@@ -188,6 +188,37 @@ describe('Rig engine — no panel mounted', () => {
     expect(rig.songPage.value).toBe(false)
   })
 
+  it('Launchpad Studio page: Style, Oct, Scale, Time, Direction on the Seq row; no slot started', async () => {
+    const rig = useRigEngine()
+    const row = (id: string) => rig.s.apps.findIndex((a: any) => a.id === id)
+    const seq = row('seq'), chord = row('chord')
+    expect(rig.lpTop.value[5].label).toBe('Page')
+    rig.lpTopDown(5)
+    expect(rig.lpPage.value).toBe('studio')
+    expect(rig.lpTop.value[5].color).toBe('green')
+    const before = rig.lpPad(seq, 0).label
+    rig.lpPadDown(seq, 1); rig.lpPadUp(seq, 1) // Style ▶
+    expect(rig.lpPad(seq, 0).label).not.toBe(before)
+    const o = rig.lpPad(seq, 2).short
+    rig.lpPadDown(seq, 3) // Oct +
+    expect(rig.lpPad(seq, 2).short).not.toBe(o)
+    rig.lpPadDown(seq, 4) // Scale: Seq
+    expect(rig.lpPad(seq, 4).short).toBe('SEQ')
+    rig.lpPadDown(seq, 4) // back to Own
+    expect(rig.lpPad(seq, 4).short).toBe('OWN')
+    const t = rig.lpPad(seq, 5).short
+    rig.lpPadDown(seq, 6) // Time +
+    expect(rig.lpPad(seq, 5).short).not.toBe(t)
+    const d = rig.lpPad(seq, 7).short
+    rig.lpPadDown(seq, 7) // Direction
+    expect(rig.lpPad(seq, 7).short).not.toBe(d)
+    rig.lpPadDown(chord, 7) // Chord Transpose +12
+    expect(rig.transposeOf('chord')).toBe(12)
+    expect(rig.s.apps[seq].playing ?? null).toBeNull()
+    rig.lpTopDown(5)
+    expect(rig.lpPage.value).toBe('rig')
+  })
+
   it('Stop song with nothing playing does nothing', async () => {
     useRigEngine()
     songCommand.value = { cmd: 'stop' }

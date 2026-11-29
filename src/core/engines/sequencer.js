@@ -3,7 +3,7 @@
  * component (Scenario Workspaces, Phase 1): the working copy of the active bank, the clock
  * (Tone.js repeat or CLK SYS), the notes it holds, bank cue / chain follow, generate, the Rig and
  * Control Map events (toggle-sequencer2, seq-bank-select, seq-bank-cue, seq-generate,
- * seq-banks-reloaded, seq-time-set, seq-direction-set, seq-steps-set), MIDI inputs (transpose, auto-start,
+ * seq-banks-reloaded, seq-time-set, seq-direction-set, seq-steps-set, seq-style-set), MIDI inputs (transpose, auto-start,
  * record) and the local autosave.
  *
  * One instance per lane (useSequencerEngine(lane): Main — the Sequencer as it always was —, Bass, Arp;
@@ -57,6 +57,9 @@ import { markPresetSent } from '@/lib/songs'
 import { useSeqDeviceParamsStore } from '@/stores/useSeqDeviceParamsStore'
 import { useChordProgStore } from '@/stores/useChordProgStore'
 import { onCaptureHarmony } from '@/lib/capture-harmony'
+import { pickFromMidi, stepList } from '@/lib/midi-pick'
+import { laneScaleSource } from '@/lib/seq-key-mode'
+import { sameSeqScale } from '@/lib/seq-scale'
 
 export const DEFAULT_STEP = {
   active: false,
@@ -295,6 +298,9 @@ function createSequencerEngine(lane = 'main') {
   const arpNotes = ref(seqStore.activeBank.arpNotes ?? 'chord')
   const _onVarySet = (e) => { varyAmount.value = varyFromMidi(e.detail?.value ?? 0) }
   window.addEventListener(ev('vary-set'), _onVarySet)
+  // MIDI Learn seq_density (seqbass_ / seqarp_): Generate's Density, 0–127 → 0–100 %
+  const _onDensitySet = (e) => { genDensity.value = Math.round((Math.max(0, Math.min(127, Number(e.detail?.value) || 0)) / 127) * 100) }
+  window.addEventListener(ev('density-set'), _onDensitySet)
   // the Arpeggio style's order (arp-patterns.ts), per bank
   const arpModeForGen = ref(seqStore.activeBank.arpMode ?? 'up')
   const swingAmount = ref(0)
@@ -399,6 +405,8 @@ function createSequencerEngine(lane = 'main') {
   // What this lane follows (uiStore.seqKeyMode, lib/seq-key-mode.ts): cp · own · key (a note / chord played
   // into it only) · stay (nothing: the pattern as written)
   const keyMode = () => uiStore.seqKeyMode?.[lane] ?? 'own'
+  // the priorities (lib/seq-key-mode.ts): the Chord Prog ON + CP › the Sequencer Scale (Seq) › its own
+  function scaleSourceNow() { return laneScaleSource(keyMode(), !uiStore.seqDecoupled, uiStore.seqScaleFollow?.[lane] === true) }
   // Key mode: the notes held on its input (not the Chord Prog's), the lowest the root, three or more the chord
   const _inHeld = new Set()
   const scaleNow = () => SCALES[selectedScale.value] ?? SCALES['Major']
@@ -547,6 +555,7 @@ function createSequencerEngine(lane = 'main') {
     if (!bank) return
     _loadingBank = true
     try { _loadBank(bank) } finally { _loadingBank = false }
+    applySeqScale() // a lane on Seq: the bank plays in the Sequencer Scale
   }
   // A style picked by the user sets its own Density and octaves (STYLES: density, octaves) — the
   // starting point Generate works from; a bank loaded keeps the ones saved with it.
@@ -919,10 +928,7 @@ function createSequencerEngine(lane = 'main') {
 
   // MIDI Learn (useMidiCCListener.js: seq_time / seq_direction / seq_steps): a CC picks the value across the
   // list (a knob sweeps it), a note steps to the next one.
-  function pickFromMidi(list, current, { value, fromNote }) {
-    if (fromNote) return list[(list.indexOf(current) + 1) % list.length]
-    return list[Math.round((value / 127) * (list.length - 1))]
-  }
+  // (lib/midi-pick.ts pickFromMidi)
 
   watch(swingAmount, (val) => {
     if (!isMain) return // the transport's swing: the Main's
@@ -971,15 +977,19 @@ function createSequencerEngine(lane = 'main') {
     return useChordProgStore().detectedKey ?? null
   }
   function applyProgKey() {
-    if (keyMode() !== 'cp') return
+    if (scaleSourceNow() !== 'cp') return // (the Chord Prog OFF — Seq Free —: the lane's own / the Sequencer Scale)
     const k = progKey()
     if (k) applyKey(k.root, k.mode, k.scale ?? null)
   }
   function _rigGenerate(e) {
     const { root, mode, scale, mutate } = e?.detail ?? {}
-    if (typeof root === 'number' && typeof scale === 'string' && SCALES[scale]) applyKey(root, null, scale)
-    else if (typeof root === 'number' && (mode === 'major' || mode === 'minor')) applyKey(root, mode)
-    else applyProgKey()
+    // the key sent (the Rig's: the Chord Prog's) only for a lane that follows the Chord Prog (laneScaleSource):
+    // on Own / Seq it generates in its own key / the Sequencer Scale
+    if (scaleSourceNow() === 'cp') {
+      if (typeof root === 'number' && typeof scale === 'string' && SCALES[scale]) applyKey(root, null, scale)
+      else if (typeof root === 'number' && (mode === 'major' || mode === 'minor')) applyKey(root, mode)
+      else applyProgKey()
+    }
     // the Rig's Mutate (Shift + GEN): a part of the pattern, Vary's amount or a quarter
     _generateSequence(mutate ? mutateAmount(varyAmount.value) : varyAmount.value)
   }
@@ -1402,7 +1412,62 @@ function createSequencerEngine(lane = 'main') {
   const handleStepsSet = (e) => {
     numSteps.value = pickFromMidi(STEP_COUNTS, STEP_COUNTS.includes(numSteps.value) ? numSteps.value : 16, e.detail ?? {})
   }
+  // Style (seq_style / seqbass_style / seqarp_style): a CC sweeps the styles, a note steps to the next —
+  // as picking it in the panel (its density / octaves come with it); Generate and the Rig's GEN use it
+  const STYLE_LIST = Object.keys(STYLES)
+  const handleStyleSet = (e) => {
+    selectedStyle.value = pickFromMidi(STYLE_LIST, selectedStyle.value, e.detail ?? {})
+  }
+  // ── Sequencer Scale (lib/seq-scale.ts): the lane on Own (its bank's key / scale) or Seq (the shared one) ──
+  const scaleFollows = computed(() => uiStore.seqScaleFollow?.[lane] === true)
+  /** Where its Key / Scale come from now (lib/seq-key-mode.ts laneScaleSource): 'cp' · 'seq' · 'own'. */
+  const scaleSource = computed(() => scaleSourceNow())
+  function applySeqScale() {
+    if (scaleSourceNow() !== 'seq') return // (the Seq flag counts only when the Chord Prog doesn't lead it)
+    const g = uiStore.seqScale
+    if (selectedKey.value !== g.key) selectedKey.value = g.key
+    if (selectedScale.value !== g.scale && SCALES[g.scale]) selectedScale.value = g.scale
+  }
+  watch(() => [scaleSource.value, uiStore.seqScale.key, uiStore.seqScale.scale], applySeqScale)
+  // a lane on Seq (not led by the Chord Prog) whose Key / Scale change (its pickers): the shared scale changes
+  watch([selectedKey, selectedScale], ([k, sc]) => {
+    if (scaleSourceNow() !== 'seq' || _loadingBank) return
+    const next = { key: k, scale: sc }
+    if (!sameSeqScale(next, uiStore.seqScale)) Object.assign(uiStore.seqScale, next)
+  })
+  /** Own (false) / Seq (true): on Seq the lane's own key / scale is kept aside, given back on Own. */
+  function setScaleFollow(on = !scaleFollows.value) {
+    if (on === scaleFollows.value) return
+    if (on) {
+      uiStore.seqOwnScale[lane] = { key: selectedKey.value, scale: selectedScale.value }
+      uiStore.seqScaleFollow[lane] = true
+      applySeqScale()
+    } else {
+      uiStore.seqScaleFollow[lane] = false
+      const own = uiStore.seqOwnScale[lane]
+      if (own) { selectedKey.value = own.key; if (SCALES[own.scale]) selectedScale.value = own.scale }
+      uiStore.seqOwnScale[lane] = null
+    }
+  }
+  // ── The Rig's Studio page (lib/rig-lp-studio.ts): Oct − / +, Time − / +, Direction ──
+  /** The pattern and its Octave an octave down / up (0–8; the notes move only if all stay in 0–127). */
+  function shiftOctave(dir) {
+    const oct = Math.max(0, Math.min(8, selectedOctave.value + dir))
+    if (oct === selectedOctave.value) return false
+    const d = 12 * (oct - selectedOctave.value)
+    const fits = steps.value.every(st => !st?.active || (st.notes ?? []).every(n => n + d >= 0 && n + d <= 127))
+    if (fits) steps.value = steps.value.map(st => (st?.active ? { ...st, notes: (st.notes ?? []).map(n => n + d) } : st))
+    selectedOctave.value = oct
+    return true
+  }
+  function stepTime(dir) {
+    tempoMultiplier.value = stepList(TEMPO_MULTIPLIERS, TEMPO_MULTIPLIERS.find(t => t.label === tempoMultiplier.value?.label) ?? tempoMultiplier.value, dir)
+  }
+  function nextDirection() {
+    sequenceDirection.value = stepList(SEQ_DIRECTIONS, sequenceDirection.value, 1)
+  }
   window.addEventListener(ev('time-set'), handleTimeSet)
+  window.addEventListener(ev('style-set'), handleStyleSet)
   window.addEventListener(ev('mute-set'), _onMuteSet)
   window.addEventListener(ev('direction-set'), handleDirectionSet)
   window.addEventListener(ev('steps-set'), handleStepsSet)
@@ -2130,11 +2195,13 @@ function createSequencerEngine(lane = 'main') {
     window.removeEventListener('cp-chord-release', _onChordRelease)
     window.removeEventListener('cp-chord-on', _onChordOn)
     window.removeEventListener(ev('vary-set'), _onVarySet)
+    window.removeEventListener(ev('density-set'), _onDensitySet)
     window.removeEventListener(ev('bank-select'), handleBankSelect)
     window.removeEventListener(ev('bank-cue'), handleBankCue)
     window.removeEventListener(ev('generate'), handleRigGenerate)
     window.removeEventListener(ev('banks-reloaded'), handleBanksReloaded)
     window.removeEventListener(ev('time-set'), handleTimeSet)
+    window.removeEventListener(ev('style-set'), handleStyleSet)
     window.removeEventListener(ev('mute-set'), _onMuteSet)
     window.removeEventListener(ev('direction-set'), handleDirectionSet)
     window.removeEventListener(ev('steps-set'), handleStepsSet)
@@ -2155,6 +2222,7 @@ function createSequencerEngine(lane = 'main') {
     param1CC, param2CC, clampParam1CC, clampParam2CC, param1Variation, param2Variation,
     dynamicMidiTranspose, dynamicDegreeShift, dynamicChordPcs, gridCurrentStep, systemClock, tempoMultiplier, sequenceDirection,
     TEMPO_MULTIPLIERS, SEQ_DIRECTIONS,
+    scaleFollows, scaleSource, setScaleFollow, shiftOctave, stepTime, nextDirection,
     // actions
     syncLocalToBank, loadBankIntoLocal, selectBank, generateSequence, regenerateParams, journaledGenerate, duplicateLength, reduceLength,
     updateStep, clearStep, stepMidiNote, isNoteBarActive, toggleNoteBar, setStepOctave, applyToAll,

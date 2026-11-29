@@ -28,7 +28,8 @@ import { densityKeeps, densityFor } from '@/lib/rig-density'
 import { swingFraction, gateFactor } from '@/lib/rig-feel'
 import { drumPerform, applyDynamics, humanizeOffsets } from '@/lib/drum-perform'
 import { useTransportManager } from '@/composables/useTransportManager'
-import { useDrumMachineStore, drumStyleOf } from '@/stores/useDrumMachineStore'
+import { useDrumMachineStore, drumStyleOf, DRUM_STYLE_NAMES } from '@/stores/useDrumMachineStore'
+import { pickFromMidi } from '@/lib/midi-pick'
 import { journaled } from '@/lib/session-takes'
 import { useAudioMixerStore } from '@/stores/useAudioMixerStore'
 import { useMappingStore } from '@/stores/useMappingStore'
@@ -780,6 +781,8 @@ function createDrumMachineEngine() {
 
   function _onMidiFill()         { triggerFill() }
   function _onMidiGenerate()     { generatePattern() }
+  // MIDI Learn dm_style: a CC sweeps the styles, a note steps to the next — what Generate / the Rig's GEN write
+  function _onStyleSet(e)        { selectedStyle.value = pickFromMidi(DRUM_STYLE_NAMES, selectedStyle.value, e.detail ?? {}) }
   // Rig Controller Bass GEN: a new bassline in the active sequence, switched on; detail.root (0–11):
   // the Chord Prog's key, else the panel's root note.
   function _onGenerateBass(e) {
@@ -1120,8 +1123,10 @@ function createDrumMachineEngine() {
   // ── Style generation ───────────────────────────────────────────────────────────
   function generatePattern() {
     // journaled (lib/session-takes.ts): the pattern it replaces is kept as a session take
-    journaled('drum', drumStore.activeSequence, () => drumStore.generateDrumPattern(selectedStyle.value), { note: selectedStyle.value })
-    if (generateAsFill.value) {
+    // →Fill on: into the fill only (the sequence untouched); off: the sequence, every track rewritten
+    if (!generateAsFill.value) {
+      journaled('drum', drumStore.activeSequence, () => drumStore.generateDrumPattern(selectedStyle.value), { note: `${selectedStyle.value} ${drumStore.genComplexity === 'simple' ? 'Simple' : 'Complex'}` })
+    } else {
       const raw = drumStore.generateDrumPatternRaw(selectedStyle.value)
       if (raw) {
         fillPattern.value = raw.map(track => track.map(s => ({ ...s })))
@@ -1270,6 +1275,7 @@ function createDrumMachineEngine() {
     window.addEventListener('dm-master-volume',  _onMasterVolume)
     window.addEventListener('dm-trigger-fill',   _onMidiFill)
     window.addEventListener('dm-generate',       _onMidiGenerate)
+    window.addEventListener('dm-style-set',      _onStyleSet)
     window.addEventListener('dm-generate-bass',  _onGenerateBass)
     window.addEventListener('dm-part',           _onPart)
     window.addEventListener('dm-seq-switch',     _onMidiSeqSwitch)
@@ -1299,6 +1305,7 @@ function createDrumMachineEngine() {
   window.removeEventListener('dm-master-volume',  _onMasterVolume)
   window.removeEventListener('dm-trigger-fill',   _onMidiFill)
   window.removeEventListener('dm-generate',       _onMidiGenerate)
+  window.removeEventListener('dm-style-set',      _onStyleSet)
   window.removeEventListener('dm-generate-bass',  _onGenerateBass)
   window.removeEventListener('dm-part',           _onPart)
   window.removeEventListener('dm-seq-switch',     _onMidiSeqSwitch)

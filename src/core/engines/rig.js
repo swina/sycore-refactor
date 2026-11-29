@@ -50,6 +50,11 @@ import { rigLinkLaunchpad, parseRigLinkPress } from '@/lib/rig-link-launchpad'
 import { rigLaunchpad, isLaunchpadName, parseLaunchpadInput, ledDiff, colorVelocity, RIG_INIT_MESSAGES, muteOtherSenders, unmuteOtherSenders, rigSend } from '@/lib/rig-launchpad'
 import { useDrumMachineStore } from '@/stores/useDrumMachineStore'
 import { useDrumMachineEngine } from '@/core/engines/drum-machine'
+import { useSequencerEngine, STYLES as SEQ_STYLES } from '@/core/engines/sequencer'
+import { DRUM_STYLE_NAMES } from '@/stores/useDrumMachineStore'
+import { CHORD_GEN_STYLE_NAMES } from '@/lib/chord-gen-style'
+import { stepList } from '@/lib/midi-pick'
+import { studioPad, studioAction, isLpPage } from '@/lib/rig-lp-studio'
 import { useChordProgStore, DURATION_LABELS } from '@/stores/useChordProgStore'
 import { isChord } from '@/lib/chord-next'
 import { rigChord } from '@/lib/chord-next'
@@ -1143,6 +1148,14 @@ function createRigEngine() {
     const k = chordStore.detectedKey
     return k ? { detail: progressionKeyDetail(k), label: k.label } : null
   }
+  // The key a lane's GEN writes in, by its priorities (lib/seq-key-mode.ts laneScaleSource): the Chord
+  // Prog's (sent; taken only by a lane on CP with the Chord Prog ON), else the Sequencer Scale / its own.
+  function laneGenKeyText(lane, k) {
+    const e = useSequencerEngine(lane)
+    const src = e.scaleSource.value
+    if (src === 'cp') return k ? `in ${k.label} (Chord Prog)` : '(its own key)'
+    return `in ${e.selectedKey.value} ${e.selectedScale.value} (${src === 'seq' ? 'Sequencer Scale' : 'its own'})`
+  }
   function onGenerate(appId, mutate = false) {
     focusApp.value = appId
     if (!live.value) { genCount[appId] = (genCount[appId] ?? 0) + 1; return generate(s, appId, mutate || s.shift) }
@@ -1154,7 +1167,7 @@ function createRigEngine() {
       // Bass / Arp lanes: as the Seq row, in the Chord Prog's key (or its mode, detected)
       const k = cpGenKey()
       dispatchRig({ name: laneEvent(rowLane(appId), 'generate'), detail: { ...(k ? k.detail : {}), ...(mut ? { mutate: true } : {}) } })
-      s.display = `${SEQ_LANE_CFG[rowLane(appId)].label}: ${mut ? 'Mutate' : 'Generate'} ${k ? `in ${k.label}` : '(its own key)'}`
+      s.display = `${SEQ_LANE_CFG[rowLane(appId)].label}: ${mut ? 'Mutate' : 'Generate'} ${laneGenKeyText(rowLane(appId), k)}`
       return
     }
     if (appId === 'bass') {
@@ -1168,7 +1181,7 @@ function createRigEngine() {
       // A new sequence, in the Chord Prog's key (or its mode, detected), else in its own.
       const k = cpGenKey()
       dispatchRig({ name: 'seq-generate', detail: { ...(k ? k.detail : {}), ...(mut ? { mutate: true } : {}) } })
-      s.display = `Seq: ${mut ? 'Mutate' : 'Generate'} ${k ? `in ${k.label}` : '(its own key)'}`
+      s.display = `Seq: ${mut ? 'Mutate' : 'Generate'} ${laneGenKeyText('main', k)}`
       return
     }
     if (appId === 'chord') {
@@ -1178,7 +1191,7 @@ function createRigEngine() {
       return
     }
     dispatchRig({ name: 'dm-generate' })
-    s.display = 'Drum: Generate (current style)'
+    s.display = `Drum: Generate (${useDrumMachineEngine().selectedStyle.value}, ${drumStore.genComplexity === 'simple' ? 'Simple' : 'Complex'})`
   }
   /** A row's Fill button (rig layout; Mutate stays on Shift + Generate): the Drum Machine's Fill in LIVE. */
   function onRowFill(appId) {
@@ -2343,7 +2356,8 @@ function createRigEngine() {
     if (i === 1) color = s.clock.source === 'EXT' ? 'green' : 'red'
     if (i === 2) color = s.shift ? 'green' : 'amber'
     if (i === 3) color = s.generateMode === 'ai' ? 'green' : 'amber'
-    if (i === 5) color = 'amber'
+    // Page: Rig (amber) ⇄ Studio (green) — rows 1–5 show the lanes' settings (lib/rig-lp-studio.ts)
+    if (i === 5) return { label, color: lpPage.value === 'studio' ? 'green' : 'amber', id: `CC ${lpTopCc(i)}`, title: lpPage.value === 'studio' ? 'Studio page: rows 1–5 = Style ◀ ▶; Seq / Bass / Arp: Oct − +, Scale Own / Seq, Time − +, Direction; Chord: Transpose (press: the Rig page)' : 'Page (press: the Studio page — Style, Oct, Scale, Time, Direction per lane)' }
     if (i === 6) color = countIn.active ? 'amberFlash' : playOn.value ? 'green' : 'amber'
     if (i === 7) color = holding.panic ? 'amberFlash' : 'red'
     // Song: the bottom row shows the song's sections (Shift: the session's songs) instead of Latch 1–8
@@ -2352,6 +2366,7 @@ function createRigEngine() {
   }))
 
   function lpPad(row, col) {
+    if (row < 5 && lpPage.value === 'studio') return studioPad(studioRow(s.apps[row]), col)
     if (row < 5) {
       const a = s.apps[row]
       // The row's first pad names its app (Chord A, Drum A…); a slot with a name shows it (Verse-A)
@@ -2406,6 +2421,63 @@ function createRigEngine() {
     // Row 8: Latch 1–8 = the Chord Prog stays on chord 1–8 of the slot playing (no advance); off: the
     // progression goes on. (Muting an app: its slot pads stop it, the MIDImix's Mute, the panel's M.)
     return songPage.value ? songPad(col) : latchPad(col)
+  }
+
+  // ── The Launchpad's Studio page (top Page): rows 1–5 = Style ◀ ▶, and Oct / Scale / Time / Direction (lib/rig-lp-studio.ts) ──
+  const LS_LP_PAGE = 'S1_RIG_LP_PAGE'
+  const lpPage = ref((() => { try { const v = localStorage.getItem(LS_LP_PAGE); return isLpPage(v) ? v : 'rig' } catch { return 'rig' } })())
+  watch(lpPage, v => { try { localStorage.setItem(LS_LP_PAGE, v) } catch {} })
+  function toggleLpPage() {
+    lpPage.value = lpPage.value === 'studio' ? 'rig' : 'studio'
+    s.display = lpPage.value === 'studio' ? 'Launchpad Studio page: Style ◀ ▶ · Oct − + · Scale Own / Seq · Time − + · Direction' : 'Launchpad Rig page: the slots'
+  }
+  // a row's style: the Drum Machine's, the Chord Prog's Generate style, the Seq lane's (Bass / Arp only on their lane)
+  const STYLE_LISTS = { drum: DRUM_STYLE_NAMES, chord: CHORD_GEN_STYLE_NAMES, seq: Object.keys(SEQ_STYLES) }
+  function styleRef(id) {
+    if (id === 'drum') return useDrumMachineEngine().selectedStyle
+    if (id === 'chord') return { get value() { return chordStore.genStyle }, set value(v) { chordStore.genStyle = v } }
+    const lane = rowLane(id)
+    return lane ? useSequencerEngine(lane).selectedStyle : null
+  }
+  function studioRow(a) {
+    const st = styleRef(a.id)
+    const lane = SEQ_KEY_LANE[a.id] ? rowLane(a.id) : null
+    let seq = null
+    if (lane) {
+      const e = useSequencerEngine(lane)
+      seq = { octave: e.selectedOctave.value, scaleSeq: e.scaleFollows.value, key: e.selectedKey.value, scale: e.selectedScale.value, time: e.tempoMultiplier.value?.label ?? '1/16', direction: e.sequenceDirection.value }
+    }
+    return { id: a.id, label: a.label, style: st ? st.value : null, transpose: transposeOf(a.id), seq }
+  }
+  function onStudioPad(id, col) {
+    const st = styleRef(id)
+    const lane = SEQ_KEY_LANE[id] ? rowLane(id) : null
+    const act = studioAction(id, col, !!st && (!SEQ_KEY_LANE[id] || !!lane))
+    if (!act) return
+    const label = s.apps.find(x => x.id === id)?.label ?? id
+    const e = lane ? useSequencerEngine(lane) : null
+    switch (act.kind) {
+      case 'style':
+        st.value = stepList(STYLE_LISTS[id] ?? STYLE_LISTS.seq, st.value, act.dir)
+        s.display = `${label} Style: ${st.value}`
+        return
+      case 'octave':
+        s.display = e.shiftOctave(act.dir) ? `${label} Octave ${e.selectedOctave.value}` : `${label} Octave ${e.selectedOctave.value} (the limit)`
+        return
+      case 'scale':
+        e.setScaleFollow()
+        s.display = `${label} Scale: ${e.scaleFollows.value ? `Seq — the Sequencer Scale, ${uiStore.seqScale.key} ${uiStore.seqScale.scale}` : `Own — ${e.selectedKey.value} ${e.selectedScale.value}`}`
+        return
+      case 'time':
+        e.stepTime(act.dir)
+        s.display = `${label} Time ${e.tempoMultiplier.value?.label}`
+        return
+      case 'direction':
+        e.nextDirection()
+        s.display = `${label} Direction: ${e.sequenceDirection.value}`
+        return
+      default: transposeNext(id)
+    }
   }
 
   // The Launchpad's Song page (top Song): the bottom row = the song's sections 1–8 (green playing, blinking
@@ -2493,7 +2565,7 @@ function createRigEngine() {
     if (i === 2) toggleShift()
     if (i === 3) toggleGenMode()
     if (i === 4) toggleSongPage()
-    if (i === 5) view.value = 'rig'
+    if (i === 5) { view.value = 'rig'; toggleLpPage() }
     if (i === 6) togglePlay() // Play / Stop, as Rig Controls' Play
     if (i === 7) holdStart('panic', doPanic)
   }
@@ -2522,7 +2594,10 @@ function createRigEngine() {
     drumStore.fillWhen = drumStore.fillWhen === 'bar' ? 'now' : 'bar'
     s.display = `Fill: ${drumStore.fillWhen === 'bar' ? 'the whole next bar' : 'now, to the end of this bar'}`
   }
+  // (a slot pad held across a page switch: its release still goes to the slot)
+  const studioHeld = new Set()
   function lpPadDown(row, col) {
+    if (row < 5 && lpPage.value === 'studio') { studioHeld.add(row * 8 + col); return onStudioPad(s.apps[row].id, col) }
     if (row < 5) return onSlotDown(s.apps[row].id, col)
     if (row === 5) {
       if (col === 0) return onFill()
@@ -2538,6 +2613,7 @@ function createRigEngine() {
     toggleLatch(col)
   }
   function lpPadUp(row, col) {
+    if (studioHeld.delete(row * 8 + col)) return
     if (row < 5) return onSlotUp(s.apps[row].id, col)
     if (row === 5 && col === 3) repeaterOff()
   }
@@ -3089,6 +3165,8 @@ function createRigEngine() {
     pauseSong,
     songPage,
     toggleSongPage,
+    lpPage,
+    toggleLpPage,
     goToSong,
     notConnected,
     setTempo,

@@ -5,6 +5,7 @@ import ResizeHandles from '@/components/ui/ResizeHandles.vue'
 import PlayPanelHeader from '@/components/play/PlayPanelHeader.vue'
 import SeqPlayView from '@/components/play/SeqPlayView.vue'
 import SeqLanesStrip from '@/components/play/SeqLanesStrip.vue'
+import SeqScaleControls from '@/components/play/SeqScaleControls.vue'
 import { SEQ_LANE_CFG, learnName, learnLabel } from '@/lib/seq-lanes'
 import { usePlayView } from '@/composables/usePlayView'
 // Performance: a play view (banks, pattern) instead of the panel; EDIT: the panel.
@@ -94,6 +95,7 @@ const {
   swingAmount, basePatternLength, selectedOctave, octaveRange, numSteps, steps,
   param1CC, param2CC, clampParam1CC, clampParam2CC, param1Variation, param2Variation,
   dynamicMidiTranspose, gridCurrentStep, systemClock, tempoMultiplier, sequenceDirection,
+  scaleFollows, setScaleFollow,
   TEMPO_MULTIPLIERS, SEQ_DIRECTIONS,
   syncLocalToBank, loadBankIntoLocal, selectBank, generateSequence, regenerateParams, duplicateLength, reduceLength,
   updateStep, clearStep, isNoteBarActive, toggleNoteBar, setStepOctave, applyToAll, randomize,
@@ -665,6 +667,12 @@ let generateHidden = ref(false)
               <option v-for="scale in Object.keys(SCALES)" :key="scale" :value="scale" class="bg-neutral-900">{{ scale }}</option>
             </select>
           <!-- </div> -->
+            <!-- Own: this lane's key / scale · Seq: the Sequencer Scale, shared by the lanes on Seq (lib/seq-scale.ts) -->
+            <div class="flex rounded-lg bg-black/40 border border-neutral-800 p-0.5 text-[11px] font-bold"
+                 :title="`Own: this lane's key / scale · Seq: the Sequencer Scale (${uiStore.seqScale.key} ${uiStore.seqScale.scale}) — every lane on Seq shares it: the Key / Scale here change it for all · Key CP still follows the Chord Prog`">
+              <button :class="['px-2 rounded', !scaleFollows ? 'bg-amber-600 text-black' : 'text-neutral-500 hover:text-neutral-300']" @click="setScaleFollow(false)">Own</button>
+              <button :class="['px-2 rounded', scaleFollows ? 'bg-amber-600 text-black' : 'text-neutral-500 hover:text-neutral-300']" @click="setScaleFollow(true)">Seq</button>
+            </div>
         </div>
 
         <!-- How the pattern follows the chords / notes it receives (AUTO, MIDI Flow → Sequencer) -->
@@ -693,7 +701,8 @@ let generateHidden = ref(false)
 
         <div class="flex items-center gap-2">
           <span class="text-[12px] font-mono text-neutral-500 uppercase">Style</span>
-          <select v-model="selectedStyle" class="bg-black/40 border border-neutral-800 text-synth-amber rounded-lg px-2 py-1 text-[14px] font-bold uppercase outline-none cursor-pointer [color-scheme:dark]">
+          <select v-model="selectedStyle" title="Style · right-click: MIDI Learn (a knob sweeps the styles, a note / pad the next)"
+                  @contextmenu.prevent="openMenu($event, { name: L('style'), label: LL('Style') })" class="bg-black/40 border border-neutral-800 text-synth-amber rounded-lg px-2 py-1 text-[14px] font-bold uppercase outline-none cursor-pointer [color-scheme:dark]">
             <option v-for="style in Object.keys(STYLES)" :key="style" :value="style" class="bg-neutral-900">{{ style }}</option>
           </select>
         </div>
@@ -712,7 +721,8 @@ let generateHidden = ref(false)
           </div>
         </div>
 
-        <div v-if="!OWN_GEN_STYLES.includes(selectedStyle)" class="flex items-center gap-2">
+        <div v-if="!OWN_GEN_STYLES.includes(selectedStyle)" class="flex items-center gap-2" title="Density: the share of steps Generate fills · right-click: MIDI Learn"
+             @contextmenu.prevent="openMenu($event, { name: L('density'), label: LL('Density') })">
           <span class="text-[12px] font-mono text-neutral-500 uppercase">Density</span>
           <div class="flex items-center gap-3 bg-black/40 border border-neutral-800 rounded-lg px-2 h-7">
             <input v-model.number="genDensity" type="range" min="0" max="100" class="w-24 h-1 accent-synth-amber bg-neutral-800 rounded-lg appearance-none cursor-pointer" />
@@ -1214,7 +1224,10 @@ let generateHidden = ref(false)
     </template>
     <!-- Performance: the play view (display only; the Rig plays it) -->
     <template v-else>
-      <PlayPanelHeader :title="panelTitle" panel-id="sequencer2" @pointerdown.stop="onDragStart" @close="emit('close')" @minimize="toggleMinimize" @maximize="maximize" />
+      <PlayPanelHeader :title="panelTitle" panel-id="sequencer2" @pointerdown.stop="onDragStart" @close="emit('close')" @minimize="toggleMinimize" @maximize="maximize">
+        <!-- the Sequencer Scale (and the Chord Prog ON / OFF) for every lane -->
+        <SeqScaleControls />
+      </PlayPanelHeader>
       <SeqPlayView :lane="lane" class="flex-1 overflow-hidden">
         <template #slots-end>
           <button v-if="authStore.user" type="button" @click="openLoadLibraryModal"

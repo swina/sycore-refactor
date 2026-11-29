@@ -337,7 +337,21 @@ Turn on **Launchpad Rig** in the Rig Controller's mode bar. The Launchpad then b
 | **Row 7** | **Sections 1–8** — or **Captures 1–8** (side **S·SEC / S·CAP**, below) |
 | **Row 8** | **Latch 1–8**: the Chord Prog stays on chord 1–8 of the slot playing, without advancing (amber: a chord there · blinking: waits for the chord sounding to end · green: holding); press it again and the progression goes on from the chord after it. Another Latch pad moves the hold to that chord; Panic releases it. (To silence an app: its slot pads, the MIDImix's Mute, the panel's **M**.) |
 | **Side** | **GEN** Drum, Chord, Seq, Bass, Arp (**Shift: Mute** that lane, red while muted; Mutate: the panel's Shift + GEN) · **DJ** Filter (hold: the cutoff CC — default 21, set in the Launchpad panel's **DJ Filter CC** — closes on every real app, release: opens) · **Capt** · **S·SEC / S·CAP** (row 7: Sections / Captures) |
-| **Top** | Beat/Tap · EXT/INT (hold) · **Shift** · Gen AI · **Song** (the bottom row: the song's sections, Shift + bottom row: the session's songs — on the next bar line; off: Latch 1–8) · Rig · **Play / Stop** (as Rig Controls' Play) · Panic (hold: stops every lane and the song at once, all notes off) |
+| **Top** | Beat/Tap · EXT/INT (hold) · **Shift** · Gen AI · **Song** (the bottom row: the song's sections, Shift + bottom row: the session's songs — on the next bar line; off: Latch 1–8) · **Page** (Rig ⇄ **Studio** page, below; green on Studio) · **Play / Stop** (as Rig Controls' Play) · Panic (hold: stops every lane and the song at once, all notes off) |
+
+### The Studio page (top **Page**)
+
+**Page** (top button 6) switches rows 1–5 from the slots to **creative** settings — the **Studio page** (Page green; press again: the Rig page). Key, Mod and Transpose of the Seq lanes stay on Rig Controls › Performance. Rows 6–8, the side and the top buttons stay as they are, so Fill, the sections and GEN still work. The choice is remembered.
+
+| Pad | Drum | Chord | Seq · Bass · Arp (Bass / Arp on their Seq lane) |
+|---|---|---|---|
+| **1 · 2** | Style ◀ / ▶ | Style ◀ / ▶ (Generate's) | Style ◀ / ▶ (pad 1 shows it) |
+| **3 · 4** | — | — | **Oct − / +**: the pattern and its Octave an octave down / up (0–8; dark red at the limit) |
+| **5** | — | — | **Scale Own / Seq**: the lane's own key / scale (amber) or the **Sequencer Scale** (green) |
+| **6 · 7** | — | — | **Time − / +**: the step length, the previous / next of 1/128 … 1/16 · 1/16T · 1/16. · 1/8 … 4/1 (pad 6 shows it) |
+| **8** | — | **Transpose** (the next step) | **Direction**: Up → Down → Up/Down → Random |
+
+The display names each new value. A slot pad held while switching page still ends on release.
 
 ### Captures (row 7 in Captures mode)
 

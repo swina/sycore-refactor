@@ -195,6 +195,11 @@ export function applyParamValue(fieldName, val, fromNote = false, stores = {}) {
     if (fromNote || val > 0) window.dispatchEvent(new CustomEvent('dm-trigger-fill'))
     return
   }
+  // the Drum Machine's Style: a CC sweeps the styles, a note steps to the next (lib/midi-pick.ts)
+  if (fieldName === 'dm_style') {
+    window.dispatchEvent(new CustomEvent('dm-style-set', { detail: { value: val, fromNote } }))
+    return
+  }
   if (fieldName === 'dm_generate') {
     if (fromNote || val > 0) window.dispatchEvent(new CustomEvent('dm-generate'))
     return
@@ -266,10 +271,10 @@ export function applyParamValue(fieldName, val, fromNote = false, stores = {}) {
     if (rest === 'play') {
       const shouldPlay = fromNote ? !seqLanePlaying[lane] : on
       window.dispatchEvent(new CustomEvent(SEQ_LANE_CFG[lane].toggle, { detail: { play: shouldPlay, user: true } }))
-    } else if (rest === 'time' || rest === 'direction' || rest === 'steps') {
+    } else if (rest === 'time' || rest === 'direction' || rest === 'steps' || rest === 'style') {
       fire(`${rest}-set`, { value: val, fromNote })
-    } else if (rest === 'vary') {
-      fire('vary-set', { value: val })
+    } else if (rest === 'vary' || rest === 'density') {
+      fire(`${rest}-set`, { value: val })
     } else if (rest.startsWith('bank_')) {
       const idx = parseInt(rest.slice(5))
       if (!isNaN(idx) && (fromNote || val > 0)) fire('bank-select', { idx })
@@ -307,14 +312,19 @@ export function applyParamValue(fieldName, val, fromNote = false, stores = {}) {
     else vd.stepChannel(device, p.kind === 'ch_next' ? 1 : -1)
     return
   }
-  if (fieldName === 'seq_time' || fieldName === 'seq_direction' || fieldName === 'seq_steps') {
-    const event = fieldName === 'seq_time' ? 'seq-time-set' : fieldName === 'seq_direction' ? 'seq-direction-set' : 'seq-steps-set'
+  if (fieldName === 'seq_time' || fieldName === 'seq_direction' || fieldName === 'seq_steps' || fieldName === 'seq_style') {
+    const event = `seq-${fieldName.slice(4)}-set`
     window.dispatchEvent(new CustomEvent(event, { detail: { value: val, fromNote } }))
     return
   }
   // the Sequencer's Generate Lock / Vary (0–127 → 0–100 %)
   if (fieldName === 'seq_vary') {
     window.dispatchEvent(new CustomEvent('seq-vary-set', { detail: { value: val } }))
+    return
+  }
+  // the Sequencer's Generate Density (0–127 → 0–100 %)
+  if (fieldName === 'seq_density') {
+    window.dispatchEvent(new CustomEvent('seq-density-set', { detail: { value: val } }))
     return
   }
   if (fieldName.startsWith('seq_bank_')) {

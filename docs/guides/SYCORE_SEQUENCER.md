@@ -35,6 +35,7 @@ At the heart of the sequencer is its style- and scale-based generation engine, w
 - **Backing Track Sync**: Automatic synchronization with the Backing Track Player to start/stop sequences in sync with the backing tracks.
 - **MIDI Export**: Export your patterns as standard MIDI files (.mid) for use in your favorite DAW.
 - **Performance workspace**: a play view — banks A–H (library Load / Save on their right), the three lanes (Main · Bass · Arp), the pattern (Notes, or the lanes view at 4 / 8 / 16 steps), then the controls: Steps, Time, Direction; Style, Oct / Range, View, Key (CP / Own) and Generate's settings; on the right the **Vary**, **P1**, **P2** dials (↻ regenerates P1 or P2 only) and **GEN**. Its header has **EDIT** (the full panel; **Play view** goes back).
+  **View 4 / 8 / 16** is the window of steps shown (the lanes view), not the pattern's length: **Steps** goes up to **64** there too, and a longer pattern scrolls a page at a time — the playhead's page while it plays; stopped, click a page (1, 2, 3…) above the steps. **Density** (Generate's) can be MIDI-learned (right-click, here and in EDIT: `seq_density`, `seqbass_density`, `seqarp_density`; a knob 0–127 = 0–100 %).
 
 ## 4. Interface & UX
 - **Step Visualizer**: Immediate visual feedback of the current transport position.
@@ -71,7 +72,17 @@ Runs as an independent MIDI FLOW app (own IN/OUT, own local pattern storage).
 
 The fastest way to get a pattern is to use the algorithmic generator.
 
-1. Choose a **Style** from the dropdown — picking one sets its **Density** and **octaves** (Base Octave, Range) as a starting point, and gives Generate its velocity profile, gate character and **accent grid** (the steps it favours in *Weighted* rhythm); a bank loaded keeps its own Density and octaves:
+1. Choose a **Style** from the dropdown — picking one sets its **Density** and **octaves** (Base Octave, Range) as a starting point, and gives Generate its velocity profile, gate character and **accent grid** (the steps it favours in *Weighted* rhythm); a bank loaded keeps its own Density and octaves: **Right-click** the Style (play view or EDIT): MIDI Learn `seq_style` (Bass / Arp lanes: `seqbass_style` / `seqarp_style`) — a knob sweeps the styles, a note or pad steps to the next one, each lane its own; Generate and the Rig's GEN then write in it.
+
+**Scale: Own / Seq** (EDIT next to Scale; the play view next to Key; the Launchpad's Studio page, pad 5): each lane has its own key / scale (**Own**) or follows the **Sequencer Scale** (**Seq**), one key + scale shared by every lane on Seq — the Key / Scale of any lane on Seq change it for all of them, so the lanes move together without the Chord Prog. Back on **Own** the lane gets the key / scale it had before. A lane on **Key: CP** still follows the Chord Prog while it's ON.
+
+**Key / Scale — the priorities.** In the play view's header (EDIT: over the three lanes) sit **Chord Prog ON / OFF** and **Seq Scale** (the Sequencer Scale's key and scale); each lane shows where its key comes from now — **CP** (purple), **SEQ** (green), **OWN** — click it to switch its Scale Own ⇄ Seq. Top first:
+
+1. **Chord Prog ON** and the lane on **Key: CP** → the Chord Prog's key and chords (its GEN writes in the progression's key). **OFF** (= the Rig's *Seq Free*): no lane follows it, a lane on CP plays as on Own.
+2. The lane's **Scale on Seq** → the **Sequencer Scale** (set over the lanes, or from any lane on Seq).
+3. Otherwise → the lane's **own** key / scale (its bank's).
+
+**Key** and **Stay** say what moves the pattern (a note played into it / nothing), not its scale: on them it is the Sequencer Scale or the lane's own. The Rig's GEN on a lane writes in that key — the Chord Prog's only for a lane on CP with the Chord Prog ON (the display says which).
 
 | Style | Character | Steps | Notes |
 |-------|-----------|-------|-------|

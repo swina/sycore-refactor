@@ -170,9 +170,21 @@ describe('Sequencer engine — no panel mounted', () => {
     const seqStore = useStepSequencerStore()
     window.dispatchEvent(new CustomEvent('seq-bank-select', { detail: { idx: 2 } }))
     expect(seqStore.activeBankIndex).toBe(2)
+    const ui = useUiStore()
+    engine.selectedKey.value = 'C'
+    // Own: the Rig's key (the Chord Prog's) is not taken — it generates in its own
+    ui.seqKeyMode.main = 'own'
+    window.dispatchEvent(new CustomEvent('seq-generate', { detail: { root: 9, mode: 'minor' } }))
+    expect(engine.selectedKey.value).toBe('C')
+    expect(engine.steps.value.some((s: any) => s.active)).toBe(true)
+    // CP with the Chord Prog OFF (Seq Free): as on Own
+    ui.seqKeyMode.main = 'cp'; ui.seqDecoupled = true
+    window.dispatchEvent(new CustomEvent('seq-generate', { detail: { root: 9, mode: 'minor' } }))
+    expect(engine.selectedKey.value).toBe('C')
+    // CP, the Chord Prog ON: its key
+    ui.seqDecoupled = false
     window.dispatchEvent(new CustomEvent('seq-generate', { detail: { root: 9, mode: 'minor' } }))
     expect(engine.selectedKey.value).toBe('A')
-    expect(engine.steps.value.some((s: any) => s.active)).toBe(true)
   })
 
   it('a note from a routed input transposes the playing pattern with its panel closed (Follow: Chromatic)', async () => {
@@ -457,5 +469,74 @@ describe('Sequencer engine — no panel mounted', () => {
     now = 1100 // past the start (now + 20 ms)
     ticker!()
     expect(on.sort()).toEqual([60, 64])
+  })
+
+  it('Sequencer Scale: lanes on Seq share it (changed from any of them), Own gives the lane its own back', async () => {
+    const { engine } = setup()
+    const ui = useUiStore()
+    const bass = useSequencerEngine('bass')
+    engine.selectedKey.value = 'D'; engine.selectedScale.value = 'Dorian'
+    bass.selectedKey.value = 'A'; bass.selectedScale.value = 'Minor'
+    await flush()
+    Object.assign(ui.seqScale, { key: 'E', scale: 'Minor' })
+    engine.setScaleFollow(true); bass.setScaleFollow(true)
+    await flush()
+    expect([engine.selectedKey.value, engine.selectedScale.value]).toEqual(['E', 'Minor'])
+    expect([bass.selectedKey.value, bass.selectedScale.value]).toEqual(['E', 'Minor'])
+    // changed in the Main lane: the shared scale and the Bass lane follow
+    engine.selectedKey.value = 'G'
+    await flush()
+    expect(ui.seqScale.key).toBe('G')
+    expect(bass.selectedKey.value).toBe('G')
+    // Own: the Main's own key / scale back; the Bass stays on the shared one
+    engine.setScaleFollow(false)
+    await flush()
+    expect([engine.selectedKey.value, engine.selectedScale.value]).toEqual(['D', 'Dorian'])
+    expect(bass.selectedKey.value).toBe('G')
+  })
+
+  it("Studio page: Oct moves the pattern and its octave; Time / Direction step", async () => {
+    const { engine } = setup()
+    const oct = engine.selectedOctave.value
+    expect(engine.shiftOctave(1)).toBe(true)
+    expect(engine.selectedOctave.value).toBe(oct + 1)
+    expect(engine.steps.value[0].notes).toEqual([72, 76])
+    engine.selectedOctave.value = 8
+    expect(engine.shiftOctave(1)).toBe(false)
+    engine.tempoMultiplier.value = engine.TEMPO_MULTIPLIERS.find((t: any) => t.label === '1/16')
+    engine.stepTime(1)
+    expect(engine.tempoMultiplier.value.label).toBe('1/16T')
+    engine.stepTime(-1); engine.stepTime(-1)
+    expect(engine.tempoMultiplier.value.label).toBe('1/32.')
+    engine.sequenceDirection.value = 'random'
+    engine.nextDirection()
+    expect(engine.sequenceDirection.value).toBe('up')
+  })
+
+  it('MIDI Learn Density: 0–127 → Generate Density 0–100 %', () => {
+    const { engine } = setup()
+    window.dispatchEvent(new CustomEvent('seq-density-set', { detail: { value: 127 } }))
+    expect(engine.genDensity.value).toBe(100)
+    window.dispatchEvent(new CustomEvent('seq-density-set', { detail: { value: 64 } }))
+    expect(engine.genDensity.value).toBe(50)
+  })
+
+  it('priorities: the Seq flag counts only when the Chord Prog does not lead the lane', async () => {
+    const { engine } = setup()
+    const ui = useUiStore()
+    Object.assign(ui.seqScale, { key: 'E', scale: 'Minor' })
+    ui.seqKeyMode.main = 'cp'; ui.seqDecoupled = false
+    engine.selectedKey.value = 'D'
+    engine.setScaleFollow(true)
+    await flush()
+    expect(engine.scaleSource.value).toBe('cp')
+    expect(engine.selectedKey.value).toBe('D') // CP leads: the Sequencer Scale not applied
+    engine.selectedKey.value = 'F' // (a CP Generate) — not written into the Sequencer Scale
+    await flush()
+    expect(ui.seqScale.key).toBe('E')
+    ui.seqDecoupled = true // the Chord Prog OFF: the Sequencer Scale
+    await flush()
+    expect(engine.scaleSource.value).toBe('seq')
+    expect([engine.selectedKey.value, engine.selectedScale.value]).toEqual(['E', 'Minor'])
   })
 })

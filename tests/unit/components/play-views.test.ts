@@ -118,7 +118,7 @@ describe('play views', () => {
     expect(eng.steps.value[0].active).toBe(true)
   })
 
-  it('Sequencer lanes (View): 4 / 8 / 16 set Steps, other lengths by the slider (max 16); bars at their pitch, note under it, velocity meter, M mutes, a drag moves the note', async () => {
+  it('Sequencer lanes (View): 4 / 8 / 16 = the steps shown, a longer pattern (up to 64) scrolls a page at a time; bars at their pitch, note under it, velocity meter, M mutes, a drag moves the note', async () => {
     const w = mount(SeqPlayView)
     const sel = mount(SeqViewSelect)
     const eng = useSequencerEngine()
@@ -126,7 +126,8 @@ describe('play views', () => {
     await w.vm.$nextTick()
     const view = (label: string) => sel.findAll('[data-view-opt]').find(b => b.text() === label)!
     await view('8').trigger('click')
-    expect(eng.numSteps.value).toBe(8)
+    expect(eng.numSteps.value).toBe(32) // View doesn't cut the pattern
+    expect(w.findAll('[data-view-page]')).toHaveLength(4) // 32 steps, 8 at a time
     eng.updateStep(0, { active: true, notes: [60], velocity: 100 })
     eng.updateStep(1, { active: true, notes: [72], velocity: 100 })
     await w.vm.$nextTick()
@@ -153,14 +154,22 @@ describe('play views', () => {
     await mute()[0].trigger('click')
     expect(eng.steps.value[0].active).toBe(false)
     expect(eng.steps.value[0].notes).toEqual([64])
+    // stopped: a page clicked shows its steps
+    await w.findAll('[data-view-page]')[2].trigger('click')
+    expect(w.find('[data-lane-step]').attributes('title')).toMatch(/^Step 17/)
+    // playing: the page of the playhead
+    eng.isPlaying.value = true; eng.currentStep.value = 27
+    await w.vm.$nextTick()
+    expect(w.find('[data-lane-step]').attributes('title')).toMatch(/^Step 25/)
+    eng.isPlaying.value = false
     await view('16').trigger('click')
-    expect(eng.numSteps.value).toBe(16)
+    expect(eng.numSteps.value).toBe(32)
     expect(cells()).toHaveLength(16)
-    expect(w.find('input[type="range"][min="2"]').attributes('max')).toBe('16')
+    expect(w.find('input[type="range"][min="2"]').attributes('max')).toBe('64')
     eng.numSteps.value = 6
     await w.vm.$nextTick()
     expect(cells()).toHaveLength(6)
-    expect(sel.findAll('[data-view-opt]').some(b => b.classes().includes('bg-amber-600'))).toBe(false)
+    expect(w.findAll('[data-view-page]')).toHaveLength(0)
     expect(sel.findAll('[data-view-opt]').map(b => b.text())).toEqual(['Notes', '4', '8', '16'])
     await view('Notes').trigger('click')
     expect(cells()).toHaveLength(0)

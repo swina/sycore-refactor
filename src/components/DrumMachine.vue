@@ -785,6 +785,7 @@ const SEQUENCES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
         <div class="relative ml-2 flex items-center gap-1" title="Style generator">
           <button
             @click.stop="showStyleMenu = !showStyleMenu"
+            @contextmenu.prevent="openMenu($event, { name: 'dm_style', label: 'Drum Machine: Style' })"
             class="flex items-center gap-1 px-2 py-1.5 rounded-lg border border-neutral-700 bg-neutral-800 text-neutral-300 text-[10px] font-bold hover:border-neutral-500 transition-colors"
           >
             <Zap class="w-3.5 h-3.5 text-amber-400" />
@@ -821,6 +822,9 @@ const SEQUENCES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
             ]"
             title="When active, Generate writes to Fill pattern instead of sequence"
           >→Fill</button> -->
+          <button :class="['px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase shrink-0', drumStore.genComplexity === 'complex' ? 'border-amber-500/60 text-amber-300 bg-amber-500/10' : 'border-neutral-700 text-neutral-400 bg-neutral-900']"
+                  title="Generate: Simple = the style's basic groove (kick, snare, hats, clap, cymbal; no ghosts or ratchets) · Complex = the full style, enriched with toms, rim shot, cowbell, tambourine… — click to switch"
+                  @click.stop="drumStore.genComplexity = drumStore.genComplexity === 'simple' ? 'complex' : 'simple'">{{ drumStore.genComplexity === 'simple' ? 'Simple' : 'Complex' }}</button>
           <div class="relative -mt-0.5" :class="mappingStore.mappedParams.has('dm_generate') ? 'ring-1 ring-amber-500/60 rounded-lg' : ''">
             <button
               @click.stop="generatePatternWithModal"
@@ -2358,11 +2362,15 @@ const SEQUENCES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
       <template v-else>
         <PlayPanelHeader title="Drum Machine" panel-id="drum-machine" accent="text-purple-300" @pointerdown.stop="onDragStart" @close="uiStore.isDrumMachineOpen = false" @minimize="toggleMinimize" @maximize="maximize">
           <!-- the style Generate uses (also the Rig's GEN on the Drum row) -->
-          <select v-model="selectedStyle" title="Drum style: what Generate (and the Rig's GEN) writes"
+          <select v-model="selectedStyle" title="Drum style: what Generate (and the Rig's GEN) writes · right-click: MIDI Learn (a knob sweeps the styles, a note / pad the next)"
+                  @contextmenu.prevent="openMenu($event, { name: 'dm_style', label: 'Drum Machine: Style' })"
                   class="bg-neutral-900 border border-neutral-700 rounded px-1.5 py-0.5 text-[10px] font-bold text-amber-200 max-w-36 cursor-pointer"
                   @pointerdown.stop @mousedown.stop>
             <option v-for="style in DRUM_STYLE_NAMES" :key="style" :value="style">{{ style }}</option>
           </select>
+          <button :class="['px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase shrink-0', drumStore.genComplexity === 'complex' ? 'border-amber-500/60 text-amber-300 bg-amber-500/10' : 'border-neutral-700 text-neutral-400 bg-neutral-900']"
+                  title="Generate: Simple = the style's basic groove (kick, snare, hats, clap, cymbal; no ghosts or ratchets) · Complex = the full style, enriched with toms, rim shot, cowbell, tambourine… — click to switch"
+                  @pointerdown.stop @mousedown.stop @click.stop="drumStore.genComplexity = drumStore.genComplexity === 'simple' ? 'complex' : 'simple'">{{ drumStore.genComplexity === 'simple' ? 'Simple' : 'Complex' }}</button>
         </PlayPanelHeader>
         <DrumPlayView class="flex-1 overflow-hidden" :capture="basslineMidiCapture" :chain="chain.slice(0, chainLength)" :chain-pos="chainSlotRef"
           @preview="previewPad"

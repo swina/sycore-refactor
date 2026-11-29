@@ -5,7 +5,7 @@
 // settings (Arp notes, Density, Melody, Rhythm with Sync / Rot — the edit panel's, saved per bank) — and
 // on the right Vary, P1 / P2 RND% (dials; ↻ regenerates one) and GEN. Right-click: MIDI Learn (seq_steps,
 // seq_time, seq_direction, seq_vary). P1 / P2's CC is chosen in EDIT. Otherwise the Rig plays it.
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useSeqLaneStore } from '@/stores/useStepSequencerStore'
 import { SEQ_LANE_CFG, learnName, learnLabel } from '@/lib/seq-lanes'
 import { SEQ_KEY_MODES, SEQ_KEY_MODE_LABEL, SEQ_KEY_MODE_HINT } from '@/lib/seq-key-mode'
@@ -24,7 +24,7 @@ import KnobDial from '@/components/ui/KnobDial.vue'
 import SeqMapModal from '@/components/SeqMapModal.vue'
 import PlayChain from './PlayChain.vue'
 import { VEL_CLASS, velLevel } from '@/lib/play-colors'
-import { seqPlayView } from '@/lib/seq-play-view'
+import { seqPlayView, seqViewSize, seqViewPage } from '@/lib/seq-play-view'
 
 // the lane shown (lib/seq-lanes.ts; the panel mounts this per lane)
 const props = defineProps({ lane: { type: String, default: 'main' } })
@@ -42,6 +42,7 @@ const {
   selectedStyle, chordsEnabled, genDensity, rhythmMode, syncopation, euclidRotation, melodyMode, varyAmount, arpNotes, arpModeForGen,
   param1CC, param2CC, param1Variation, param2Variation,
   generateSequence, regenerateParams, updateStep, selectedKey, selectedScale, progKey, selectedOctave, octaveRange,
+  scaleFollows, setScaleFollow,
 } = useSequencerEngine(lane)
 const STYLE_NAMES = Object.keys(STYLES)
 const KNOB_AMBER = '#f59e0b'
@@ -72,14 +73,16 @@ const snap = computed(() => isMain
   : seqSnapshot(seqStore.banks, seqStore.activeBankIndex, isPlaying.value, null))
 const chainEntries = computed(() => seqStore.chain.map(i => (i !== null && i >= 0 ? 'ABCDEFGH'[i] : null)))
 // Step view (seq-play-view.ts; the selector, SeqViewSelect, sits in the panel's header) — 'notes': every
-// step with its note name · 'lanes': one row of up to 16 cells, each note a bar at its pitch, the note's
-// name and the step's velocity under it. In lanes the pattern is at most 16 steps (the STEPS slider stops
-// there; a longer one is cut to 16 on entering).
+// step with its note name · 'lanes': a row of View (4 / 8 / 16) cells, each note a bar at its pitch, the
+// note's name and the step's velocity under it. A longer pattern (Steps up to 64) shows a page at a time:
+// the playhead's while playing, else the one clicked (lib/seq-play-view.ts seqViewPage).
 const stepView = seqPlayView
 const lanes = computed(() => stepView.value === 'lanes')
-const stepsMax = computed(() => (lanes.value ? 16 : 64))
-watch([stepView, numSteps], () => { if (lanes.value && numSteps.value > 16) numSteps.value = 16 }, { immediate: true })
-const laneSteps = computed(() => steps.value.slice(0, 16).map((s, i) => ({ s, i })))
+const stepsMax = 64
+const manualPage = ref(0)
+const viewPage = computed(() => seqViewPage(Math.min(numSteps.value, steps.value.length), seqViewSize.value,
+  isPlaying.value ? gridCurrentStep.value : null, manualPage.value))
+const laneSteps = computed(() => steps.value.slice(viewPage.value.start, viewPage.value.end).map((s, k) => ({ s, i: viewPage.value.start + k })))
 // the pitch range of the whole pattern (not of the page: bars don't jump when paging)
 // (held while a bar is dragged, so the bars don't move under the pointer)
 const livePitchRange = computed(() => {
@@ -147,8 +150,17 @@ const label = (s) => {
       <PlayChain v-if="seqStore.chainEnabled" class="flex-1" :entries="chainEntries" :current="isPlaying ? (seqStore.playingChainIndex ?? -1) : -1" />
       <div class="ml-auto flex items-center gap-1.5 shrink-0"><slot name="slots-end" /></div>
     </div>
-    <SeqLanesStrip class="shrink-0" />
+    <SeqLanesStrip class="shrink-0" :scale-row="false" />
     <!-- lanes: one cell per step, each note a bar at its pitch; under it the note, the velocity meter, M (mute) -->
+    <!-- a pattern longer than the View: its pages (the playhead's lit while playing; stopped: click one) -->
+    <div v-if="lanes && viewPage.pages > 1" class="flex items-center gap-1 -mb-1.5 pl-5 text-[9px] font-mono" data-view-pages>
+      <span class="text-neutral-500 uppercase mr-1">{{ viewPage.start + 1 }}–{{ viewPage.end }} / {{ Math.min(numSteps, steps.length) }}</span>
+      <button v-for="p in viewPage.pages" :key="p" type="button" data-view-page
+              class="w-5 h-3.5 rounded border font-bold leading-none"
+              :class="viewPage.page === p - 1 ? 'bg-amber-600 border-amber-400 text-black' : 'border-neutral-800 text-neutral-500 hover:text-neutral-200'"
+              :title="isPlaying ? `Steps ${(p - 1) * seqViewSize + 1}–${Math.min(p * seqViewSize, numSteps)} (the view follows the playhead while playing)` : `Show steps ${(p - 1) * seqViewSize + 1}–${Math.min(p * seqViewSize, numSteps)}`"
+              @click="manualPage = p - 1">{{ p }}</button>
+    </div>
     <div v-if="lanes" class="flex items-start gap-1">
       <span class="w-4 shrink-0 h-14 flex items-center justify-center text-[11px] font-mono font-bold text-amber-500/80">{{ bankLetter }}</span>
       <div class="flex-1 grid gap-1" :style="{ gridTemplateColumns: `repeat(${laneSteps.length || 1}, minmax(0, 1fr))` }">
@@ -221,7 +233,8 @@ const label = (s) => {
         </div>
         <div class="flex flex-wrap items-center gap-3">
           <!-- the bank's style: what Generate (and the Rig's GEN on this lane's row) writes -->
-          <select v-model="selectedStyle" title="Style (this bank): what Generate (and the Rig's GEN) writes"
+          <select v-model="selectedStyle" title="Style (this bank): what Generate (and the Rig's GEN) writes · right-click: MIDI Learn (a knob sweeps the styles, a note / pad the next)"
+                  @contextmenu.prevent="openMenu($event, { name: L('style'), label: LL('Style') })"
                   class="bg-neutral-900 border border-neutral-700 rounded px-1.5 py-0.5 font-bold text-amber-200 max-w-36 cursor-pointer [color-scheme:dark]">
             <option v-for="st in STYLE_NAMES" :key="st" :value="st">{{ st }}</option>
           </select>
@@ -246,6 +259,15 @@ const label = (s) => {
             </div>
             <span class="font-bold text-amber-400">{{ uiStore.seqKeyMode[lane] === 'cp' ? (cpKey ? cpKey.label : '—') : uiStore.seqKeyMode[lane] === 'stay' ? 'as written' : `${selectedKey} ${selectedScale}` }}</span>
           </div>
+          <!-- Scale: the lane's own, or the Sequencer Scale shared by the lanes on Seq (lib/seq-scale.ts) -->
+          <div class="flex items-center gap-1.5"
+               :title="`Scale — Own: this lane's key / scale · Seq: the Sequencer Scale (${uiStore.seqScale.key} ${uiStore.seqScale.scale}), shared by every lane on Seq: changed in one, it changes in all (EDIT: Scale) · Key CP still follows the Chord Prog`">
+            <span class="text-neutral-500 uppercase">Scale</span>
+            <div class="flex rounded bg-black/40 border border-neutral-800 p-0.5">
+              <button :class="seg(!scaleFollows)" @click="setScaleFollow(false)">Own</button>
+              <button :class="seg(scaleFollows)" @click="setScaleFollow(true)">Seq</button>
+            </div>
+          </div>
           <template v-if="isArp">
             <div class="flex items-center gap-1.5" title="Arpeggio: its order, and its notes — 1-3-5 / +7: the key's chord (moved onto each chord when following the Chord Prog) · Scale: every note of the scale">
               <span class="text-neutral-500 uppercase">Arp</span>
@@ -258,7 +280,8 @@ const label = (s) => {
               </div>
             </div>
           </template>
-          <div v-else-if="!ownGen" class="flex items-center gap-1.5" title="Density: the share of steps Generate fills">
+          <div v-else-if="!ownGen" class="flex items-center gap-1.5" title="Density: the share of steps Generate fills · right-click: MIDI Learn"
+               @contextmenu.prevent="openMenu($event, { name: L('density'), label: LL('Density') })">
             <span class="text-neutral-500 uppercase">Dens</span>
             <input v-model.number="genDensity" type="range" min="0" max="100"
                    class="w-16 h-1 accent-amber-500 bg-neutral-800 rounded-lg appearance-none cursor-pointer" />

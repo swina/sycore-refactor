@@ -8,6 +8,7 @@ import { debounce } from '@/lib/debounce'
 import type { DrumStep, DrumTrack, SerializedDrumTrack, DrumPreset, DrumKit, DrumStyleName } from '@/types/drum-machine'
 import { DRUM_TRACK_LABELS } from '@/types/drum-machine'
 import { EXTRA_DRUM_STYLES, EXTRA_DRUM_STYLE_VARIATION } from '@/lib/drum-styles-extra'
+import { isDrumComplexity, simpleCell, complexAdds, SIMPLE_ROWS, type DrumComplexity } from '@/lib/drum-complexity'
 import { genStyleName } from '@/lib/gen-styles'
 import { parseAiDrumPattern } from '@/lib/drum-grid'
 import { clampDrumTranspose } from '@/lib/drum-export'
@@ -862,6 +863,12 @@ export const useDrumMachineStore = defineStore('drumMachine', () => {
     try { return clampDrumTranspose(localStorage.getItem(userKey(LS_MIDI_TRANSPOSE)) ?? 0) } catch { return 0 }
   })())
   watch(midiTranspose, v => { try { localStorage.setItem(userKey(LS_MIDI_TRANSPOSE), String(v)) } catch {} })
+  // Generate: Simple (the style's basic groove) or Complex (enriched with more drum elements) — lib/drum-complexity.ts
+  const LS_GEN_COMPLEXITY = 'SYCORE_DM_GEN_COMPLEXITY'
+  const genComplexity = ref<DrumComplexity>((() => {
+    try { const v = localStorage.getItem(userKey(LS_GEN_COMPLEXITY)); return isDrumComplexity(v) ? v : 'complex' } catch { return 'complex' }
+  })())
+  watch(genComplexity, v => { try { localStorage.setItem(userKey(LS_GEN_COMPLEXITY), v) } catch {} })
 
   // AutoFill/Chain — canonical state lives here (not in DrumMachine.vue) so
   // sibling components (e.g. DECK's per-app summary) can read it reactively.
@@ -1358,38 +1365,48 @@ return (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const).reduce((acc, key) => 
     _saveCurrentKitName(kit.name)
   }
 
-  function generateDrumPattern(styleIn: DrumStyleName) {
-    const style = drumStyleOf(styleIn)
-    const cfg = DRUM_STYLES[style]
-    if (!cfg) return
-    const variant = cfg.variants[Math.floor(rand() * cfg.variants.length)]
-    const pattern = sequences.value[activeSequence.value]
-    if (!pattern) return
-    autoName('drum', 'ABCDEFGH'.indexOf(activeSequence.value), String(style))
-    variant.forEach((rolePattern: any[], trackIdx: number) => {
-      if (trackIdx >= pattern.length) return
-      pattern[trackIdx].steps = rolePattern.map((v: any) =>
-        resolveStep(v, cfg.velMin, cfg.velMax, cfg.ghostVelMax)
-      )
-    })
-    // Add style-aware variation on top of the resolved variant
-    applyStyleVariation(pattern.map(t => t.steps), style)
-  }
-
-  /** Returns a raw 8×16 DrumStep array for a style (no sequence mutation). Used for fill patterns. */
-  function generateDrumPatternRaw(styleIn: DrumStyleName): DrumStep[][] | null {
+  /** A style's pattern, every track (TRACK_LABELS) written — Simple or Complex (lib/drum-complexity.ts). */
+  function styleRows(styleIn: DrumStyleName, complexity: DrumComplexity): { style: string; rows: DrumStep[][] } | null {
     const style = drumStyleOf(styleIn)
     const cfg = DRUM_STYLES[style]
     if (!cfg) return null
     const variant = cfg.variants[Math.floor(rand() * cfg.variants.length)]
-    const result = variant.map((rolePattern: any[]) =>
-      rolePattern.map((v: any) =>
-        resolveStep(v, cfg.velMin, cfg.velMax, cfg.ghostVelMax)
-      )
-    )
-    // Add style-aware variation before returning
-    applyStyleVariation(result, style)
-    return result
+    const empty = () => Array.from({ length: 16 }, () => DEFAULT_DRUM_STEP())
+    const rows: DrumStep[][] = TRACK_LABELS.map((_, ti) => {
+      const rp = variant[ti]
+      if (!rp || (complexity === 'simple' && !SIMPLE_ROWS.has(ti))) return empty()
+      return rp.map((v: any) => resolveStep(complexity === 'simple' ? simpleCell(v) : v, cfg.velMin, cfg.velMax, cfg.ghostVelMax))
+    })
+    if (complexity === 'complex') {
+      // the style's variation (ghosts, accents, ratchets) on its own tracks, then the extra elements on empty steps
+      applyStyleVariation(rows.slice(0, variant.length), style)
+      const pvMin = Math.round(cfg.velMin * 0.75), pvMax = Math.round(cfg.velMax * 0.85)
+      for (const [ti, vals] of complexAdds(style, rand)) {
+        const row = rows[ti]
+        if (!row) continue
+        vals.forEach((v, i) => {
+          if (row[i]?.active || v === 0) return
+          const st = resolveStep(v, pvMin, pvMax, cfg.ghostVelMax)
+          if (st.active) row[i] = st
+        })
+      }
+    }
+    return { style, rows }
+  }
+
+  /** Generate into the active sequence: every track rewritten (nothing of the pattern before stays). */
+  function generateDrumPattern(styleIn: DrumStyleName, complexity: DrumComplexity = genComplexity.value) {
+    const pattern = sequences.value[activeSequence.value]
+    if (!pattern) return
+    const out = styleRows(styleIn, complexity)
+    if (!out) return
+    autoName('drum', 'ABCDEFGH'.indexOf(activeSequence.value), String(out.style))
+    pattern.forEach((track, ti) => { track.steps = out.rows[ti] ?? Array.from({ length: 16 }, () => DEFAULT_DRUM_STEP()) })
+  }
+
+  /** Returns a raw DrumStep array (a row per track × 16) for a style (no sequence mutation). Used for fill patterns. */
+  function generateDrumPatternRaw(styleIn: DrumStyleName, complexity: DrumComplexity = genComplexity.value): DrumStep[][] | null {
+    return styleRows(styleIn, complexity)?.rows ?? null
   }
 
   // ── Euclidean algorithm ────────────────────────────────────────────────
@@ -1515,7 +1532,7 @@ return (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const).reduce((acc, key) => 
 
   return {
     presetsReady,
-    bpm, swing, isPlaying, currentStep, repeaterActive, repeaterDivision, fillWhen, midiOutOnly, systemClock, basslineMidiChannel, midiTranspose,
+    bpm, swing, isPlaying, currentStep, repeaterActive, repeaterDivision, fillWhen, midiOutOnly, systemClock, basslineMidiChannel, midiTranspose, genComplexity,
     autofillEnabled, chainEnabled,
     sequences, activeSequence, currentPattern,
     TRACK_LABELS, DRUM_STYLES, DRUM_STYLE_NAMES,

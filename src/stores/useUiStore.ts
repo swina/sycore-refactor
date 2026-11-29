@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { seqKeyModeOf, type SeqKeyMode } from '@/lib/seq-key-mode'
+import { seqScaleOf, DEFAULT_SEQ_SCALE, type SeqScale } from '@/lib/seq-scale'
 import { ref, reactive, computed, watch, type Ref, type ComputedRef } from 'vue'
 import { useAuthStore } from './useAuthStore'
 import { useConfigStore } from './useConfigStore'
@@ -257,6 +258,14 @@ export const useUiStore = defineStore('ui', () => {
   }
   const readSeqParamsOutAll = () => ({ main: readSeqParamsOut('main'), bass: readSeqParamsOut('bass'), arp: readSeqParamsOut('arp') })
   const seqParamsOut = reactive<Record<SeqKeyLane, boolean>>(readSeqParamsOutAll())
+  // The Sequencer Scale (lib/seq-scale.ts): one key + scale the lanes can share; per lane Own (false) or
+  // Seq (true); seqOwnScale: a lane's own key / scale while on Seq (given back on Own).
+  const readJson = (k: string): unknown => { try { const v = localStorage.getItem(userKey(k)); return v ? JSON.parse(v) : null } catch { return null } }
+  const seqScale = reactive<SeqScale>({ ...(seqScaleOf(readJson('SYCORE_SEQ_SCALE')) ?? DEFAULT_SEQ_SCALE) })
+  const readScaleFollowAll = () => ({ main: readJson('SYCORE_SEQ_SCALE_FOLLOW') === true, bass: readJson('SYCORE_SEQ_SCALE_FOLLOW_BASS') === true, arp: readJson('SYCORE_SEQ_SCALE_FOLLOW_ARP') === true })
+  const seqScaleFollow = reactive<Record<SeqKeyLane, boolean>>(readScaleFollowAll())
+  const readOwnScaleAll = () => ({ main: seqScaleOf(readJson('SYCORE_SEQ_OWN_SCALE')), bass: seqScaleOf(readJson('SYCORE_SEQ_OWN_SCALE_BASS')), arp: seqScaleOf(readJson('SYCORE_SEQ_OWN_SCALE_ARP')) })
+  const seqOwnScale = reactive<Record<SeqKeyLane, SeqScale | null>>(readOwnScaleAll())
   /** The main lane's Key: CP (as before the lanes had their own). */
   const seqGenKeyFromProg = computed<boolean>({ get: () => seqKeyMode.main === 'cp', set: v => { seqKeyMode.main = v ? 'cp' : 'own' } })
   // AUTO SEQ (the Chord Prog's header): the Sequencer's lanes generate again when the progression's key /
@@ -730,6 +739,13 @@ export const useUiStore = defineStore('ui', () => {
   watch(() => ({ ...seqParamsOut }), (v) => {
     try { for (const l of Object.keys(SEQ_KEY_LANES) as SeqKeyLane[]) localStorage.setItem(userKey('SYCORE_SEQ_PARAMS_OUT' + SEQ_KEY_LANES[l]), v[l] ? '1' : '0') } catch {}
   })
+  watch(() => ({ ...seqScale }), v => { try { localStorage.setItem(userKey('SYCORE_SEQ_SCALE'), JSON.stringify(v)) } catch {} })
+  watch(() => ({ ...seqScaleFollow }), v => {
+    try { for (const l of Object.keys(SEQ_KEY_LANES) as SeqKeyLane[]) localStorage.setItem(userKey('SYCORE_SEQ_SCALE_FOLLOW' + SEQ_KEY_LANES[l]), JSON.stringify(v[l])) } catch {}
+  })
+  watch(() => JSON.stringify(seqOwnScale), () => {
+    try { for (const l of Object.keys(SEQ_KEY_LANES) as SeqKeyLane[]) localStorage.setItem(userKey('SYCORE_SEQ_OWN_SCALE' + SEQ_KEY_LANES[l]), JSON.stringify(seqOwnScale[l])) } catch {}
+  })
   watch(seqAutoRegen, (v) => {
     try { localStorage.setItem(userKey('SYCORE_SEQ_AUTO_REGEN'), v ? '1' : '0') } catch {}
   })
@@ -744,6 +760,9 @@ export const useUiStore = defineStore('ui', () => {
       seqFollowMode.value = readSeqFollow()
       Object.assign(seqKeyMode, readSeqKeyModeAll())
       Object.assign(seqParamsOut, readSeqParamsOutAll())
+      Object.assign(seqScale, seqScaleOf(readJson('SYCORE_SEQ_SCALE')) ?? DEFAULT_SEQ_SCALE)
+      Object.assign(seqScaleFollow, readScaleFollowAll())
+      Object.assign(seqOwnScale, readOwnScaleAll())
       seqAutoRegen.value = readSeqAutoRegen()
     }
   })
@@ -785,7 +804,7 @@ export const useUiStore = defineStore('ui', () => {
     showUnifiedMidiManager, unifiedMidiManagerTab, isMidiWizardOpen, isMidiFlowOpen, midiFlowTab,
     midiActionsActiveTab, midiActionsSelectedDevice, enabledControllerDesignerPresetIds,
     isPanelCollapsed, showFavoritesOnly, toolbarIconSize, isFullscreen,
-    isPlayingPreview, isPlayingBacking, isSequencerPlaying, seqAutoStart, seqFollowMode, seqGenKeyFromProg, seqKeyMode, seqParamsOut, seqAutoRegen, seqDecoupled, isAudioPlaying, lastPlaylistName,
+    isPlayingPreview, isPlayingBacking, isSequencerPlaying, seqAutoStart, seqFollowMode, seqGenKeyFromProg, seqKeyMode, seqParamsOut, seqScale, seqScaleFollow, seqOwnScale, seqAutoRegen, seqDecoupled, isAudioPlaying, lastPlaylistName,
     activeVisualizerCategory, seqCurrentConfig, seqCurrentConfig2, seqGlobalTranspose, seqActiveSlot,
     globalModCC, globalTranspose,
     theme, toggleTheme,

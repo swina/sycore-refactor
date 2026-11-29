@@ -19,3 +19,19 @@ export const seqKeyModeOf = (v: unknown): SeqKeyMode | null =>
   (SEQ_KEY_MODES as readonly unknown[]).includes(v) ? (v as SeqKeyMode) : null
 /** The next mode (a learned button steps through them). */
 export const nextSeqKeyMode = (m: SeqKeyMode): SeqKeyMode => SEQ_KEY_MODES[(SEQ_KEY_MODES.indexOf(m) + 1) % SEQ_KEY_MODES.length]
+
+/**
+ * Where a lane's Key / Scale come from — the priorities, top first:
+ *   1. the Chord Prog ON (not Seq Free) and the lane on CP → the Chord Prog's key (and its chords)
+ *   2. the lane's Scale on Seq → the Sequencer Scale, shared by the lanes on Seq (lib/seq-scale.ts)
+ *   3. otherwise → the lane's own (its bank's) key / scale
+ * Key and Stay say what moves the pattern (a note played into it / nothing), not where its scale comes
+ * from: on them the scale is the Sequencer's or the lane's own. A lane on CP with the Chord Prog OFF
+ * is as on Own.
+ */
+export type LaneScaleSource = 'cp' | 'seq' | 'own'
+export function laneScaleSource(mode: SeqKeyMode, cpOn: boolean, scaleSeq: boolean): LaneScaleSource {
+  if (mode === 'cp' && cpOn) return 'cp'
+  return scaleSeq ? 'seq' : 'own'
+}
+export const LANE_SCALE_SOURCE_LABEL: Record<LaneScaleSource, string> = { cp: 'CP', seq: 'SEQ', own: 'OWN' }
