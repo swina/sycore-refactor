@@ -27,6 +27,13 @@ export const DEFAULT_STEP = {
   tieSteps: 0,
   param1Value: 64,
   param2Value: 64,
+  // P3–P8 (lib/seq-param-targets.ts)
+  param3Value: 64,
+  param4Value: 64,
+  param5Value: 64,
+  param6Value: 64,
+  param7Value: 64,
+  param8Value: 64,
   edited: false,
 }
 
@@ -38,6 +45,8 @@ export interface SeqBank {
   param2CC: number
   param1Variation: number
   param2Variation: number
+  /** P3–P8's RND% (index 0 = P3); missing in older banks = 25 each */
+  extraParamVariations?: number[]
   selectedOctave: number
   octaveRange: number
   selectedKey: string
@@ -60,6 +69,8 @@ export interface SeqBank {
   arpMode: string
   chordsEnabled: boolean
   maxPolyphony: number
+  /** Generate's Chords Alt: chords and single notes in turn (seq-gen/chords.ts) */
+  chordAlt?: boolean
   chordDensity: number
   /** the sound (presets on the lane's channel) sent when this bank starts (lib/lane-sound.ts); null: none */
   sound?: LaneSound | null
@@ -75,6 +86,7 @@ function makeBank(lane: SeqLane = 'main'): SeqBank {
     param2CC: 71,
     param1Variation: 25,
     param2Variation: 25,
+    extraParamVariations: [25, 25, 25, 25, 25, 25],
     selectedOctave: d.selectedOctave,
     octaveRange: d.octaveRange,
     selectedKey: 'C',
@@ -90,6 +102,7 @@ function makeBank(lane: SeqLane = 'main'): SeqBank {
     arpMode: 'up',
     chordsEnabled: false,
     maxPolyphony: 4,
+    chordAlt: false,
     chordDensity: 4,
     sound: null,
   }
@@ -179,6 +192,7 @@ function migrateFromOldState(): SeqBank[] | null {
         arpMode: old.arpMode ?? 'up',
         chordsEnabled: old.chordsEnabled ?? false,
         maxPolyphony: old.maxPolyphony ?? 4,
+        chordAlt: old.chordAlt ?? false,
         chordDensity: old.chordDensity ?? 4,
       }
       return banks
@@ -363,6 +377,7 @@ const laneSetup = (lane: SeqLane) => () => {
       param2CC: bank.param2CC,
       param1Variation: bank.param1Variation,
       param2Variation: bank.param2Variation,
+      extraParamVariations: [...(bank.extraParamVariations ?? [])],
       selectedOctave: bank.selectedOctave,
       octaveRange: bank.octaveRange,
       transpose: 0,
@@ -387,6 +402,7 @@ const laneSetup = (lane: SeqLane) => () => {
     if (cfg.param2CC !== undefined) bank.param2CC = cfg.param2CC
     if (cfg.param1Variation !== undefined) bank.param1Variation = cfg.param1Variation
     if (cfg.param2Variation !== undefined) bank.param2Variation = cfg.param2Variation
+    if (Array.isArray(cfg.extraParamVariations)) bank.extraParamVariations = [...cfg.extraParamVariations]
     if (cfg.selectedOctave !== undefined) bank.selectedOctave = cfg.selectedOctave
     if (cfg.octaveRange !== undefined) bank.octaveRange = cfg.octaveRange
     if (cfg.selectedKey !== undefined) bank.selectedKey = cfg.selectedKey
@@ -402,6 +418,7 @@ const laneSetup = (lane: SeqLane) => () => {
     if (cfg.arpMode !== undefined) bank.arpMode = cfg.arpMode
     if (cfg.chordsEnabled !== undefined) bank.chordsEnabled = cfg.chordsEnabled
     if (cfg.maxPolyphony !== undefined) bank.maxPolyphony = cfg.maxPolyphony
+    if (cfg.chordAlt !== undefined) bank.chordAlt = cfg.chordAlt
     if (cfg.chordDensity !== undefined) bank.chordDensity = cfg.chordDensity
     banks.value = [...banks.value]
   }

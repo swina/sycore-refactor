@@ -20,7 +20,9 @@ import { db, doc, collection, getDocs, setDoc, deleteDoc } from '@/lib/idb'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useUiStore } from '@/stores/useUiStore'
 import SeqMapModal from '@/components/SeqMapModal.vue'
-import { useSeqDeviceParamsStore } from '@/stores/useSeqDeviceParamsStore'
+import SeqParamTargetsModal from '@/components/SeqParamTargetsModal.vue'
+import { useSeqParamTargetsStore } from '@/stores/useSeqParamTargetsStore'
+import { EXTRA_PARAM_NUMBERS, PARAM_NUMBERS, paramKey } from '@/lib/seq-param-targets'
 import { useLiveMapStore } from '@/stores/useLiveMapStore'
 import { useLinkStore } from '@/stores/useLinkStore'
 import { useMidiContextMenu } from '@/composables/useMidiContextMenu'
@@ -90,10 +92,10 @@ const showAiPrompt = ref(false)
 // on with this panel closed or unmounted (Scenario Workspaces, Phase 1).
 const engine = useSequencerEngine(lane)
 const {
-  selectedStyle, selectedKey, selectedScale, chordsEnabled, maxPolyphony, chordDensity,
+  selectedStyle, selectedKey, selectedScale, chordsEnabled, maxPolyphony, chordMode, chordDensity,
   isPlaying, isRecording, currentStep, selectedStepIdx, syncTrack, genDensity, rhythmMode, syncopation, euclidRotation, melodyMode, varyAmount, arpNotes, arpModeForGen,
   swingAmount, basePatternLength, selectedOctave, octaveRange, numSteps, steps,
-  param1CC, param2CC, clampParam1CC, clampParam2CC, param1Variation, param2Variation,
+  param1CC, param2CC, clampParam1CC, clampParam2CC, param1Variation, param2Variation, extraParamVariations, paramTargetsActive,
   dynamicMidiTranspose, gridCurrentStep, systemClock, tempoMultiplier, sequenceDirection,
   scaleFollows, setScaleFollow,
   TEMPO_MULTIPLIERS, SEQ_DIRECTIONS,
@@ -164,6 +166,7 @@ async function savePatternToLibrary() {
     param2CC: param2CC.value,
     param1Variation: param1Variation.value,
     param2Variation: param2Variation.value,
+    extraParamVariations: [...extraParamVariations.value],
     transpose: props.globalTranspose || 0,
     selectedOctave: selectedOctave.value,
     octaveRange: octaveRange.value,
@@ -257,6 +260,7 @@ function loadPatternFromLibrary(pattern) {
     if (cfg.param2CC !== undefined) param2CC.value = cfg.param2CC
     if (cfg.param1Variation !== undefined) param1Variation.value = cfg.param1Variation
     if (cfg.param2Variation !== undefined) param2Variation.value = cfg.param2Variation
+    if (Array.isArray(cfg.extraParamVariations)) extraParamVariations.value = EXTRA_PARAM_NUMBERS.map((_, i) => Number(cfg.extraParamVariations[i] ?? 25))
     if (cfg.transpose !== undefined) {
       emit('transposeChange', cfg.transpose)
     }
@@ -411,8 +415,12 @@ const liveMap = useLiveMapStore()
 const linkStore = useLinkStore()
 const showSeqMap = computed(() => isMain && (linkStore.connected || liveMap.seqRoutes.length > 0)) // P1 / P2 → Map: the Main lane's
 const seqMapOpen = ref(false)
-const seqDevParams = useSeqDeviceParamsStore()
-const seqMapCount = computed(() => liveMap.seqRoutes.filter(r => r.p1 !== null || r.p2 !== null).length + seqDevParams.count)
+const seqMapCount = computed(() => liveMap.seqRoutes.filter(r => r.p1 !== null || r.p2 !== null).length)
+// P1–P8 → Targets (SeqParamTargetsModal): the lane's table — a device of MIDI Flow, its CH, a CC per parameter
+const paramTargets = useSeqParamTargetsStore()
+const paramTargetsOpen = ref(false)
+const paramTargetCount = computed(() => (paramTargets.tables[lane] ?? []).filter(r => r.device).length)
+const signed = v => `${v > 0 ? '+' : ''}${v}`
 
 const allS1Params = computed(() => {
   return Object.entries(S1_CC_MAP)
@@ -475,10 +483,8 @@ const handleKeyNudge = (stepField, e) => {
     step.gate = Math.max(0, Math.min(100, step.gate + delta * multiplier));
   } else if (stepField === 'tieSteps') {
     step.tieSteps = Math.max(0, Math.min(16, step.tieSteps + delta));
-  } else if (stepField === 'param1Value') {
-    step.param1Value = Math.max(0, Math.min(127, step.param1Value + delta * multiplier));
-  } else if (stepField === 'param2Value') {
-    step.param2Value = Math.max(0, Math.min(127, step.param2Value + delta * multiplier));
+  } else if (PARAM_NUMBERS.some(k => paramKey(k) === stepField)) {
+    step[stepField] = Math.max(0, Math.min(127, (step[stepField] ?? 64) + delta * multiplier));
   }
 };
 
@@ -721,6 +727,23 @@ let generateHidden = ref(false)
           </div>
         </div>
 
+        <!-- Chords: Generate writes chords built on the scale, from the style's progressions (seq-gen/chords.ts) -->
+        <div v-if="!OWN_GEN_STYLES.includes(selectedStyle)" class="flex items-center gap-2"
+             title="Chords — Off: single notes (Melody). Chords: chords built on the scale, from progressions typical of the style. Alt: chords and single notes (the chord's tones) in turn. Density = how many steps play, Rhythm which; Poly = notes per chord (1–4).">
+          <span class="text-[12px] font-mono text-neutral-500 uppercase">Chords</span>
+          <div class="flex rounded-lg border border-neutral-800 overflow-hidden">
+            <button v-for="m in [['off', 'Off'], ['chords', 'Chords'], ['alt', 'Alt']]" :key="m[0]"
+                    @click="chordMode = m[0]"
+                    :class="['px-2 py-1 text-[11px] font-bold uppercase transition-colors', chordMode === m[0] ? 'bg-synth-amber/20 text-synth-amber' : 'bg-black/40 text-neutral-500 hover:text-neutral-300']">{{ m[1] }}</button>
+          </div>
+          <template v-if="chordsEnabled">
+            <span class="text-[12px] font-mono text-neutral-500 uppercase">Poly</span>
+            <select v-model.number="maxPolyphony" class="bg-black/40 border border-neutral-800 text-synth-amber rounded-lg px-2 py-1 text-[14px] font-bold uppercase outline-none cursor-pointer [color-scheme:dark]">
+              <option v-for="p in [1,2,3,4]" :key="p" :value="p" class="bg-neutral-900">{{ p }}</option>
+            </select>
+          </template>
+        </div>
+
         <div v-if="!OWN_GEN_STYLES.includes(selectedStyle)" class="flex items-center gap-2" title="Density: the share of steps Generate fills · right-click: MIDI Learn"
              @contextmenu.prevent="openMenu($event, { name: L('density'), label: LL('Density') })">
           <span class="text-[12px] font-mono text-neutral-500 uppercase">Density</span>
@@ -741,8 +764,8 @@ let generateHidden = ref(false)
           </div>
         </div>
 
-        <!-- Generate's rhythm (melodic mode): which steps play -->
-        <div v-if="!OWN_GEN_STYLES.includes(selectedStyle) && !chordsEnabled" class="flex items-center gap-2"
+        <!-- Generate's rhythm (melodic and Chords mode): which steps play -->
+        <div v-if="!OWN_GEN_STYLES.includes(selectedStyle)" class="flex items-center gap-2"
              title="Rhythm — which steps Generate fills. Weighted: the strong steps first (the bar's 1, the beats), the style's accents, Sync moves them to the weak steps. Euclid: Density's onsets spread evenly, Rot turns them. Random: any step (as before).">
           <span class="text-[12px] font-mono text-neutral-500 uppercase">Rhythm</span>
           <div class="flex rounded-lg border border-neutral-800 overflow-hidden">
@@ -841,8 +864,9 @@ let generateHidden = ref(false)
       </div>
 
       <div class="flex w-full gap-3 px-4 py-2 border-b border-neutral-900 bg-black/20 flex-wrap">
-        <!-- Param Assign -->
-        <div class="flex items-center gap-3">
+        <!-- Param Assign (with a P1–P8 → Targets table on this lane, the table's CCs go out instead of these) -->
+        <div class="flex items-center gap-3" :class="paramTargetsActive ? '[&_select]:opacity-40 [&_input[type=number]]:opacity-40' : ''"
+             :title="paramTargetsActive ? 'P1–P8 → Targets decides the CCs of this lane: P1 / P2 CC here only for Generate\'s base value when the table has none' : ''">
           <div class="flex items-center gap-2">
             <span class="text-[12px] font-mono text-neutral-500 uppercase leading-none w-[40px]">P1</span>
             <select v-model="param1CC" class="bg-black/40 border border-neutral-800 text-synth-amber rounded px-1.5 py-0.5 text-[14px] font-mono outline-none w-30 cursor-pointer [color-scheme:dark]">
@@ -882,6 +906,25 @@ let generateHidden = ref(false)
           </div>
           <button type="button" @click="regenerateParams('both')" class="px-1.5 h-6 rounded border border-synth-amber/50 text-synth-amber text-[9px] font-mono font-bold hover:bg-synth-amber/10"
                   title="Regenerate P1 and P2 only: new values on every step — the notes and the rhythm stay">↻ P1+P2</button>
+        </div>
+        <div class="w-px h-5 bg-neutral-800 mx-1" />
+        <button type="button" class="px-1.5 h-6 rounded border text-[10px] font-mono uppercase"
+                :class="paramTargetCount ? 'border-emerald-500/50 text-emerald-300' : 'border-neutral-800 text-neutral-400 hover:text-white'"
+                title="P1–P8 → Targets: per lane, devices of MIDI Flow on their own CH, a CC per parameter (0 = not sent)"
+                @click="paramTargetsOpen = true">P1–P8 → Targets{{ paramTargetCount ? ` · ${paramTargetCount}` : '' }}</button>
+        <SeqParamTargetsModal v-if="paramTargetsOpen" :lane="lane" @close="paramTargetsOpen = false" />
+        <!-- P3–P8: RND% per bank (sent only to the Targets table's CCs; generated anyway) -->
+        <div class="flex items-center gap-2 w-full flex-wrap" :class="paramTargetsActive ? '' : 'opacity-50'"
+             :title="paramTargetsActive ? '' : 'P3–P8 go out only to the P1–P8 → Targets table (generated anyway)'">
+          <div v-for="(k, i) in EXTRA_PARAM_NUMBERS" :key="k" class="flex items-center gap-1 bg-black/40 border border-neutral-800 rounded px-1.5 h-6">
+            <span class="text-[10px] font-mono text-neutral-400 w-4">P{{ k }}</span>
+            <span class="text-[8px] font-mono text-neutral-500">RND%</span>
+            <input v-model.number="extraParamVariations[i]" type="range" min="-100" max="100" class="w-12 h-1 accent-synth-amber bg-neutral-800 rounded-lg appearance-none cursor-pointer" />
+            <span class="text-[9px] font-mono text-synth-amber w-7 text-right">{{ signed(extraParamVariations[i]) }}</span>
+            <button type="button" @click="regenerateParams(`p${k}`)" class="text-synth-amber text-[9px] font-mono font-bold hover:underline" :title="`Regenerate P${k} only`">↻</button>
+          </div>
+          <button type="button" @click="regenerateParams('all')" class="px-1.5 h-6 rounded border border-synth-amber/50 text-synth-amber text-[9px] font-mono font-bold hover:bg-synth-amber/10"
+                  title="Regenerate P1–P8: new values on every step — the notes and the rhythm stay">↻ P1–P8</button>
         </div>
         <!-- P1 / P2 → Map · Live Instruments (in Live the CCs of the track's MIDI can't be MIDI-mapped): the routes in a modal -->
         <template v-if="showSeqMap">
@@ -1109,6 +1152,29 @@ let generateHidden = ref(false)
                     class="h-1 accent-indigo-500 bg-neutral-900 rounded-full focus:ring-1 focus:ring-indigo-500 outline-none" 
                   />
                 </div>
+              </template>
+
+              <!-- P3–P8 (with a P1–P8 → Targets table on this lane) -->
+              <template v-if="paramTargetsActive">
+                <template v-for="k in EXTRA_PARAM_NUMBERS" :key="k">
+                  <div class="w-px h-4 bg-neutral-700 shrink-0" />
+                  <div class="flex flex-col min-w-[70px]">
+                    <div class="flex justify-between items-center mb-0.5">
+                      <span class="text-[8px] font-mono text-neutral-500 uppercase">P{{ k }} {{ steps[selectedStepIdx][paramKey(k)] ?? 64 }}</span>
+                      <div class="flex gap-1">
+                        <button @click="applyToAll(paramKey(k), steps[selectedStepIdx][paramKey(k)] ?? 64)" class="text-[7px] text-synth-amber hover:underline">ALL</button>
+                        <button @click="randomize(paramKey(k))" class="text-[7px] text-synth-amber hover:underline">RND</button>
+                      </div>
+                    </div>
+                    <input
+                      v-model.number="steps[selectedStepIdx][paramKey(k)]"
+                      type="range" min="0" max="127"
+                      tabindex="0"
+                      @keydown="handleKeyNudge(paramKey(k), $event)"
+                      class="h-1 accent-teal-500 bg-neutral-900 rounded-full focus:ring-1 focus:ring-teal-500 outline-none"
+                    />
+                  </div>
+                </template>
               </template>
             </div>
           </template>

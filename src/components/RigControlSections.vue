@@ -184,8 +184,8 @@ const takes = useSessionTakesStore()
       <div class="flex gap-1.5" :class="sMode === 'captures' ? 'pt-2' : ''">
         <button :class="[btn, 'flex-1', s.generateMode === 'ai' ? btnOn : btnIdle]" @click="toggleGenMode">Generate: {{ s.generateMode === 'ai' ? 'AI' : 'built-in' }}</button>
         <!-- the session takes: what each Generate wrote over and made (SessionTakesPanel) -->
-        <button :class="[btn, uiStore.isSessionTakesOpen ? btnOn : btnIdle]" title="Session: the slots each Generate wrote over and what it made — load them back"
-                @click="uiStore.togglePanel('session-takes')">Session <span class="font-mono opacity-60">{{ takes.takes.length }}</span></button>
+        <button :class="[btn, uiStore.isSessionTakesOpen ? btnOn : btnIdle]" title="History: the slots each Generate wrote over and what it made — load them back, export / import them as MIDI"
+                @click="uiStore.togglePanel('session-takes')">History <span class="font-mono opacity-60">{{ takes.takes.length }}</span></button>
       </div>
     </section>
   </template>

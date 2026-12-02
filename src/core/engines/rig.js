@@ -56,6 +56,7 @@ import { CHORD_GEN_STYLE_NAMES } from '@/lib/chord-gen-style'
 import { stepList } from '@/lib/midi-pick'
 import { studioPad, studioAction, isLpPage, nextLpPage } from '@/lib/rig-lp-studio'
 import { stepPad, stepAction, stepPageShown, stepPages, slotLetter, STEP_GATE_STEP, STEP_PAGE_STEPS } from '@/lib/rig-lp-step'
+import { isLpLayout, lpSwap, lpKeyId } from '@/lib/rig-lp-layout'
 import { seqStepRec, srecToggle, srecRest, srecTie, srecBack, srecClear, srecToggleHear, srecToggleSnap, srecSetGate } from '@/core/engines/seq-step-rec'
 import { useChordProgStore, DURATION_LABELS } from '@/stores/useChordProgStore'
 import { isChord } from '@/lib/chord-next'
@@ -1480,11 +1481,12 @@ function createRigEngine() {
       chordQueuedSlot(),
       DURATION_LABELS,
     ) : null,
-    // the Launchpad layout as on screen (top 8, pads 8×8 by rows, side 8): the device draws it as is
+    // the Launchpad layout as on screen (top 8, pads 8×8 by rows, side 8 — in the layout picked,
+    // Default or Live): the device draws it as is
     lp: rigLinkLaunchpad({
-      top: lpTop.value.map(t => ({ label: t.label, color: t.color })),
-      pads: Array.from({ length: 64 }, (_, i) => { const p = lpPad(Math.floor(i / 8), i % 8); return { label: p.short, color: p.color } }),
-      side: Array.from({ length: 8 }, (_, i) => { const p = lpSide(i); return { label: p.short, color: p.color } }),
+      top: lpView.value.top.map(t => ({ label: t.short, color: t.color })),
+      pads: lpView.value.pads.flat().map(p => ({ label: p.short, color: p.color })),
+      side: lpView.value.side.map(p => ({ label: p.short, color: p.color })),
     }),
   })
   // The Chord slot that takes over at the end of the one playing (Trigger sync / armed), if another.
@@ -2710,6 +2712,51 @@ function createRigEngine() {
     if (row === 5) djEnd()
   }
 
+  // ── The Launchpad's layout (lib/rig-lp-layout.ts): Default (lanes as rows) or Live (lanes as
+  // columns: the grid transposed, top ⇄ side) — every page (Rig, Studio, Step), the same functions. The screen,
+  // the physical Launchpad (presses and LEDs) and the SY.CORE Link device all follow it.
+  const LS_LP_LAYOUT = 'S1_RIG_LP_LAYOUT'
+  const lpLayout = ref((() => { try { const v = localStorage.getItem(LS_LP_LAYOUT); return isLpLayout(v) ? v : 'default' } catch { return 'default' } })())
+  watch(lpLayout, v => { try { localStorage.setItem(LS_LP_LAYOUT, v) } catch {} })
+  // the round buttons on every page (their functions the same across Rig / Studio / Step); the grid
+  // transposed on Rig and Studio — the Step page keeps its steps in rows
+  const lpVertical = computed(() => lpLayout.value === 'live')
+  const lpPadsVertical = computed(() => lpVertical.value && lpPage.value !== 'step')
+  /** What a logical key shows: label (the hint), short (on the pad), color. */
+  function lpCell(k) {
+    if (k.kind === 'pad') return lpPad(k.row, k.col)
+    if (k.kind === 'side') return lpSide(k.index)
+    const t = lpTop.value[k.index]
+    return { label: t.title ?? t.label, short: t.label, color: t.color }
+  }
+  /** The physical layout — top 8, pads 8 rows × 8, side 8 — each with the logical key it plays. */
+  const lpView = computed(() => {
+    const v = lpVertical.value
+    const p = lpPadsVertical.value
+    const at = phys => { const key = lpSwap(phys, v, p); return { key, ...lpCell(key) } }
+    return {
+      top: Array.from({ length: 8 }, (_, i) => at({ kind: 'top', index: i })),
+      pads: Array.from({ length: 8 }, (_, r) => Array.from({ length: 8 }, (_, c) => at({ kind: 'pad', row: r, col: c }))),
+      side: Array.from({ length: 8 }, (_, i) => at({ kind: 'side', index: i })),
+    }
+  })
+  // a physical key's release goes where its press went (the layout changes with the page: Page is a top button)
+  const lpHeldKeys = new Map()
+  /** A physical key pressed / released (screen, Launchpad, Link device): to the logical key it plays. */
+  function lpPress(phys, down) {
+    const id = lpKeyId(phys)
+    let k
+    if (down) { k = lpSwap(phys, lpVertical.value, lpPadsVertical.value); lpHeldKeys.set(id, k) } else { k = lpHeldKeys.get(id) ?? lpSwap(phys, lpVertical.value, lpPadsVertical.value); lpHeldKeys.delete(id) }
+    if (k.kind === 'pad') return down ? lpPadDown(k.row, k.col) : lpPadUp(k.row, k.col)
+    if (k.kind === 'side') return down ? lpSideDown(k.index) : lpSideUp(k.index)
+    return down ? lpTopDown(k.index) : lpTopUp(k.index)
+  }
+  function setLpLayout(v) {
+    if (!isLpLayout(v) || v === lpLayout.value) return
+    lpLayout.value = v
+    s.display = v === 'live' ? 'Launchpad layout Live: lanes as columns, side ⇄ top (every page)' : 'Launchpad layout Default: lanes as rows'
+  }
+
   // The device's state out / presses in — set up here, after the Launchpad view it sends (lpTop…).
   let rigLinkJson = ''
   watch(() => JSON.stringify(rigLinkState()), json => { rigLinkJson = json; linkClient.sendRig(JSON.parse(json)) }, { immediate: true })
@@ -2720,10 +2767,7 @@ function createRigEngine() {
       // the device's Launchpad layout: a pad / side / top button pressed or released, as on the Launchpad
       const lp = parseRigLinkPress(e.name)
       if (lp) {
-        if (lp.kind === 'pad') { if (lp.down) lpPadDown(lp.row, lp.col); else lpPadUp(lp.row, lp.col) }
-        else if (lp.kind === 'side') { if (lp.down) lpSideDown(lp.index); else lpSideUp(lp.index) }
-        else if (lp.down) lpTopDown(lp.index)
-        else lpTopUp(lp.index)
+        lpPress(lp.kind === 'pad' ? { kind: 'pad', row: lp.row, col: lp.col } : { kind: lp.kind, index: lp.index }, lp.down)
         return
       }
       const action = parseRigAction(e.name)
@@ -2786,9 +2830,10 @@ function createRigEngine() {
 
   const lpLeds = computed(() => {
     const out = []
-    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) out.push(colorVelocity(lpPad(r, c).color))
-    for (let r = 0; r < 8; r++) out.push(colorVelocity(lpSide(r).color))
-    for (const t of lpTop.value) out.push(colorVelocity(t.color))
+    const v = lpView.value // the physical positions (Default or Live layout)
+    for (const row of v.pads) for (const p of row) out.push(colorVelocity(p.color))
+    for (const p of v.side) out.push(colorVelocity(p.color))
+    for (const t of v.top) out.push(colorVelocity(t.color))
     return out
   })
 
@@ -2812,10 +2857,9 @@ function createRigEngine() {
   function onLaunchpadMidi(data) {
     const ev = parseLaunchpadInput(data)
     if (!ev) return
-    if (ev.kind === 'pad') { if (ev.down) lpPadDown(ev.row, ev.col); else lpPadUp(ev.row, ev.col) }
-    else if (ev.kind === 'side') { if (ev.down) lpSideDown(ev.row); else lpSideUp(ev.row) }
-    else if (ev.down) lpTopDown(ev.index)
-    else lpTopUp(ev.index)
+    if (ev.kind === 'pad') lpPress({ kind: 'pad', row: ev.row, col: ev.col }, ev.down)
+    else if (ev.kind === 'side') lpPress({ kind: 'side', index: ev.row }, ev.down)
+    else lpPress({ kind: 'top', index: ev.index }, ev.down)
   }
   // Rig mode takes the Launchpad's input over before anything else (rigIngress below: MIDI
   // Learn, MIDI Actions, the Loop Machine's and Chord Prog's own listeners, Thru): its mappings
@@ -3400,6 +3444,12 @@ function createRigEngine() {
     lpPadUp,
     lpSideDown,
     lpSideUp,
+    lpLayout,
+    lpVertical,
+    lpPadsVertical,
+    lpView,
+    lpPress,
+    setLpLayout,
     offRigLink,
     keyText,
     onKeyShift,

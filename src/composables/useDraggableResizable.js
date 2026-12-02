@@ -32,6 +32,9 @@ export function setPanelGeometry(panelId, storageKey, rect) {
   try { localStorage.setItem(userKey(storageKey), JSON.stringify({ minimized: false, ...rect })) } catch {}
 }
 const _liveGetters = new Map() // panelId → () => { x, y, w, h, minimized }
+const _storageKeys = new Map() // panelId → its storage key (a panel mounted once in this run)
+/** A panel's storage key, known once it has mounted (Desktops save it with the panel's place). */
+export function getPanelStorageKey(panelId) { return _storageKeys.get(panelId) }
 /** A panel's place: live if mounted, else as saved under its storage key (null: never placed). */
 export function getPanelGeometry(panelId, storageKey) {
   const live = _liveGetters.get(panelId)
@@ -192,6 +195,7 @@ export function useDraggableResizable({
     const getLive = () => ({ ...pos.value })
     _livePanels.set(panelId, setLive)
     _liveGetters.set(panelId, getLive)
+    if (storageKey) _storageKeys.set(panelId, storageKey)
     // Only its own entries: a panel remounted under the same id (the Sequencer, keyed per lane) runs
     // the new instance's setup before the old one's onUnmounted — which then removed the new entries
     // (the Sequencer's EDIT no longer went full screen once a lane had been switched).
@@ -304,7 +308,7 @@ export function useDraggableResizable({
     const { dir, ox, oy, sw, sh, sx, sy } = _res
     const dx = e.clientX - ox, dy = e.clientY - oy
     const next = { w: sw, h: sh, x: sx, y: sy }
-    const o = _minOverride?.()
+    const o = _minOverride?.(panelId)
     const minW = o ? Math.min(minWidth, o.w) : minWidth
     const minH = o ? Math.min(minHeight, o.h) : minHeight
     if (dir.includes('e')) next.w = Math.max(minW, sw + dx)

@@ -785,12 +785,13 @@ function createDrumMachineEngine() {
   function _onStyleSet(e)        { selectedStyle.value = pickFromMidi(DRUM_STYLE_NAMES, selectedStyle.value, e.detail ?? {}) }
   // Rig Controller Bass GEN: a new bassline in the active sequence, switched on; detail.root (0–11):
   // the Chord Prog's key, else the panel's root note.
+  const bassStyle = root => `Bassline · root ${['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][((root % 12) + 12) % 12]}`
   function _onGenerateBass(e) {
     const pc = e.detail?.root
     // into the sequence the bassline plays from (the Rig's Bass row may hold another one than the drums)
     const seq = drumStore.basslineSequence ?? drumStore.activeSequence
     // journaled (lib/session-takes.ts): the bassline it replaces is kept as a session take
-    journaled('bass', seq, () => drumStore.generateBassline(Number.isInteger(pc) ? 24 + pc : basslineRootNote.value, seq))
+    journaled('bass', seq, () => drumStore.generateBassline(Number.isInteger(pc) ? 24 + pc : basslineRootNote.value, seq), { style: bassStyle(Number.isInteger(pc) ? 24 + pc : basslineRootNote.value) })
     drumStore.basslineEnabled = true
     showBassline.value = true
   }
@@ -1125,7 +1126,7 @@ function createDrumMachineEngine() {
     // journaled (lib/session-takes.ts): the pattern it replaces is kept as a session take
     // →Fill on: into the fill only (the sequence untouched); off: the sequence, every track rewritten
     if (!generateAsFill.value) {
-      journaled('drum', drumStore.activeSequence, () => drumStore.generateDrumPattern(selectedStyle.value), { note: `${selectedStyle.value} ${drumStore.genComplexity === 'simple' ? 'Simple' : 'Complex'}` })
+      journaled('drum', drumStore.activeSequence, () => drumStore.generateDrumPattern(selectedStyle.value), { note: `${selectedStyle.value} ${drumStore.genComplexity === 'simple' ? 'Simple' : 'Complex'}`, style: `${selectedStyle.value} ${drumStore.genComplexity === 'simple' ? 'Simple' : 'Complex'}` })
     } else {
       const raw = drumStore.generateDrumPatternRaw(selectedStyle.value)
       if (raw) {

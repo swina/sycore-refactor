@@ -5,7 +5,7 @@
 // into the song; the clip selected sets its slot, Density, Chord steps below. The songs play in the
 // Rig (its player: lib/songs.ts songCommand); the bar, section and chords show here while they do.
 import { computed, ref, watch, nextTick } from 'vue'
-import { ChevronRight, ChevronLeft, Plus, Copy, Trash2, Play, Square, Pause, Lock, Link2, Sparkles, Save, Pencil, ArrowLeft, ArrowRight } from 'lucide-vue-next'
+import { ChevronRight, ChevronLeft, Plus, Copy, Trash2, Play, Square, Pause, Lock, Link2, Sparkles, Save, Pencil, ArrowLeft, ArrowRight, Download } from 'lucide-vue-next'
 import { useDraggableResizable } from '@/composables/useDraggableResizable'
 import PlayPanelHeader from '@/components/play/PlayPanelHeader.vue'
 import { usePlayView } from '@/composables/usePlayView'
@@ -35,6 +35,7 @@ import { useRigCaptures } from '@/core/engines/rig-captures'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useArpStore as useTempoStore } from '@/stores/useArpStore'
 import { collection, query, orderBy, getDocs, db } from '@/lib/idb'
+import { sessionMidiFiles, fileSafe } from '@/lib/session-midi-export'
 
 const emit = defineEmits(['close'])
 const { panelStyle, onDragStart, onResizeStart, isMinimized, toggleMinimize, bringToFront, maximize } = useDraggableResizable({
@@ -104,6 +105,44 @@ async function removeSession(s) {
   if (!(await deleteSession(s.id))) say('The current session (or the last one) can\'t be deleted')
 }
 async function save() { await saveCurrentSession(); say(`Saved: ${currentSession.value?.name ?? ''}`) }
+
+// Export MIDI: the current session's slots as MIDI files, one zip, a folder per kind (lib/session-midi-export.ts)
+const exporting = ref(false)
+async function exportMidiZip() {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    const laneCh = s => (s.midiChannel >= 1 ? s.midiChannel : midiStore.midiChannel || 1)
+    const bpm = Math.round(arp.arpBpm || 120)
+    const files = sessionMidiFiles({
+      bpm,
+      chord: { slots: cp.slots, channel: cp.midiChannel || 1 },
+      drum: { sequences: dm.sequences, basslineSequences: dm.basslineSequences, basslineSourceSlots: dm.basslineSourceSlots, swing: dm.swing, transpose: dm.midiTranspose, bassChannel: dm.basslineMidiChannel || 2 },
+      seq: { banks: lanes.main.banks, channel: laneCh(lanes.main) },
+      bass: { banks: lanes.bass.banks, channel: laneCh(lanes.bass) },
+      arp: { banks: lanes.arp.banks, channel: laneCh(lanes.arp) },
+      captures: captures.state.clips,
+      nameOf: (k, i) => slotName(k, i),
+    })
+    const paths = Object.keys(files)
+    if (!paths.length) { say('Export MIDI: nothing to export (all slots empty)'); return }
+    const { default: JSZip } = await import('jszip')
+    const zip = new JSZip()
+    for (const p of paths) zip.file(p, files[p])
+    const blob = await zip.generateAsync({ type: 'blob' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `${fileSafe(currentSession.value?.name || 'Session') || 'Session'}_${bpm}bpm_MIDI.zip`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    say(`Exported ${paths.length} MIDI file${paths.length === 1 ? '' : 's'}`)
+  } catch (e) {
+    console.error('[Session] MIDI export failed', e)
+    say(`Export MIDI failed: ${e?.message ?? e}`)
+  } finally {
+    exporting.value = false
+  }
+}
 
 // songs: new ▾, rename, duplicate, delete, order (drag), copy to another session (drag onto it)
 const newMenu = ref(false)
@@ -728,7 +767,10 @@ const slotClass = (l, v, on) => on
               <input v-model="newSessionName" placeholder="New session…" class="flex-1 min-w-0 bg-black/40 border border-white/10 rounded px-1.5 py-1 text-[10px]" @keydown.enter="addSession" />
               <button :class="[btn, 'border-sky-400/40 text-sky-300 hover:bg-sky-500/20']" title="A new, empty session: no chords, Drum steps, Sequencer banks, songs or capture pads (the kit's sounds, the tempo, the key and the Rig's settings stay). The session before is saved. A copy of a session: Duplicate. Only with everything stopped" @click="addSession"><Plus class="w-3 h-3" /></button>
             </div>
-            <button :class="[btn, 'border-white/15 hover:bg-white/10']" title="Save the current session now (it is also saved when you leave it)" @click="save"><Save class="w-3 h-3 inline" /> Save</button>
+            <div class="flex gap-1">
+              <button :class="[btn, 'flex-1 border-white/15 hover:bg-white/10']" title="Save the current session now (it is also saved when you leave it)" @click="save"><Save class="w-3 h-3 inline" /> Save</button>
+              <button :class="[btn, 'flex-1 border-amber-400/40 text-amber-300 hover:bg-amber-500/20']" :disabled="exporting" title="Export MIDI: the current session's slots as MIDI files in one zip, a folder per kind — Drum, DM_Bass, Chord, Seq, Bass, Arp, Capt (empty slots left out; at the session's BPM)" @click="exportMidiZip"><Download class="w-3 h-3 inline" /> MIDI</button>
+            </div>
           </div>
         </div>
         <!-- songs of the session browsed -->

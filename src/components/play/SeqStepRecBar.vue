@@ -32,7 +32,7 @@ const OFF = 'bg-black text-neutral-400 border-neutral-700 hover:text-white'
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-1.5 px-2 py-1.5 rounded-lg border border-neutral-800 bg-neutral-950/60 text-[9px] font-mono" data-step-rec>
+  <div class="flex flex-wrap items-center gap-1.5 px-2 py-1 rounded-lg border border-neutral-800 bg-neutral-950/60 text-[9px] font-mono" data-step-rec>
     <span class="text-neutral-500 uppercase tracking-widest mr-1">Step REC</span>
     <button :class="[BTN, rec ? 'bg-red-500 text-black border-red-500' : 'bg-black text-red-500 border-red-900/60 hover:border-red-500']"
       @click="srecToggle()" @contextmenu.prevent="learn($event, 'srec_rec', 'REC')"

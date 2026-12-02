@@ -1,13 +1,15 @@
 // Session takes (stores/useSessionTakesStore.ts): each app's slot as a snapshot, its restore, a
 // one-line summary, and journaled() — the wrapper every Generate goes through (panel, Rig, MIDI).
 //   drum  — target 'A'–'H': the 8 tracks' steps of that Drum sequence (sounds and mutes stay)
-//   bass  — target 'A'–'H': the bassline voices' steps of that sequence
+//   bass  — target 'A'–'H': the Drum Machine's bassline voices' steps of that sequence (DM Bass)
 //   chord — target 0–7: the Chord Prog slot (steps, length, play mode, arp rate)
 //   seq   — target 0–7: the Sequencer bank (steps, length, key, scale, style, generator settings)
+//   seqbass / arp — target 0–7: the same, of the Sequencer's Bass / Arp lane (each journaled on its own)
 //   capt  — target 0–7: the Rig's capture pad S1–S8 (a clip recorded with Capt; journaled by the engine)
 import { useDrumMachineStore } from '@/stores/useDrumMachineStore'
 import { useChordProgStore, DEFAULT_CHORD_STEP } from '@/stores/useChordProgStore'
-import { useStepSequencerStore } from '@/stores/useStepSequencerStore'
+import { useSeqLaneStore } from '@/stores/useStepSequencerStore'
+import { laneEvent, type SeqLane } from '@/lib/seq-lanes'
 import { useRigCaptures } from '@/core/engines/rig-captures'
 import { clipSummary, CLIP_SLOTS } from '@/lib/rig-captures'
 import { shallowRef } from 'vue'
@@ -15,21 +17,27 @@ import { useSessionTakesStore, type SessionTake, type TakeApp, type TakeTarget }
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v))
 
-export const TAKE_APP_LABELS: Record<TakeApp, string> = { drum: 'Drum', bass: 'Bass', chord: 'Chord', seq: 'Seq', capt: 'Capt' }
+export const TAKE_APP_LABELS: Record<TakeApp, string> = { drum: 'Drum', bass: 'DM Bass', chord: 'Chord', seq: 'Seq', seqbass: 'Bass', arp: 'Arp', capt: 'Capt' }
+/** The Sequencer lane of a take's app (null: not a Sequencer one). */
+export const takeLane = (app: TakeApp): SeqLane | null => (app === 'seq' ? 'main' : app === 'seqbass' ? 'bass' : app === 'arp' ? 'arp' : null)
+/** The take app of a Sequencer lane. */
+export const laneTakeApp = (lane: SeqLane): TakeApp => (lane === 'bass' ? 'seqbass' : lane === 'arp' ? 'arp' : 'seq')
+/** A Sequencer lane's banks label: Bank (Main), Bass, Arp. */
+const bankWord = (app: TakeApp) => (app === 'seqbass' ? 'Bass' : app === 'arp' ? 'Arp' : 'Bank')
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
 
 /** The slots a take of the app can be loaded into. */
 export function takeTargets(app: TakeApp): { value: TakeTarget; label: string }[] {
   if (app === 'drum' || app === 'bass') return LETTERS.map(l => ({ value: l, label: `${TAKE_APP_LABELS[app]} ${l}` }))
   if (app === 'capt') return Array.from({ length: CLIP_SLOTS }, (_, i) => ({ value: i, label: `Pad S${i + 1}` }))
-  const n = app === 'chord' ? useChordProgStore().slots.length : useStepSequencerStore().banks.length
-  return Array.from({ length: n }, (_, i) => ({ value: i, label: `${app === 'chord' ? 'Slot' : 'Bank'} ${i + 1}` }))
+  const n = app === 'chord' ? useChordProgStore().slots.length : useSeqLaneStore(takeLane(app) ?? 'main').banks.length
+  return Array.from({ length: n }, (_, i) => ({ value: i, label: `${app === 'chord' ? 'Slot' : bankWord(app)} ${i + 1}` }))
 }
 
 export function targetLabel(app: TakeApp, target: TakeTarget): string {
   if (app === 'drum' || app === 'bass') return `${TAKE_APP_LABELS[app]} ${target}`
   if (app === 'capt') return `Pad S${Number(target) + 1}`
-  return `${app === 'chord' ? 'Slot' : 'Bank'} ${Number(target) + 1}`
+  return `${app === 'chord' ? 'Slot' : bankWord(app)} ${Number(target) + 1}`
 }
 
 /** The slot's content now. */
@@ -46,7 +54,7 @@ export function snapshot(app: TakeApp, target: TakeTarget): unknown {
       : cp.slots[i]
     return clone(src ?? null)
   }
-  const bank = useStepSequencerStore().banks[Number(target)]
+  const bank = useSeqLaneStore(takeLane(app) ?? 'main').banks[Number(target)]
   return bank ? clone(bank) : null
 }
 
@@ -95,13 +103,14 @@ export function applyTake(take: Pick<SessionTake, 'app' | 'data'>, target: TakeT
     }
     return true
   }
-  const seq = useStepSequencerStore()
+  const lane = takeLane(app) ?? 'main'
+  const seq = useSeqLaneStore(lane)
   const i = Number(target)
   if (!seq.banks[i]) return false
   seq.banks[i] = { ...seq.banks[i], ...data }
   seq.banks = [...seq.banks]
   // the Sequencer plays its working copy of the active bank: reload it
-  if (i === seq.activeBankIndex) window.dispatchEvent(new CustomEvent('seq-banks-reloaded'))
+  if (i === seq.activeBankIndex) window.dispatchEvent(new CustomEvent(laneEvent(lane, 'banks-reloaded')))
   return true
 }
 
@@ -162,6 +171,19 @@ export function takeSummary(take: Pick<SessionTake, 'app' | 'data' | 'note'>): s
   return `${d.selectedKey ?? ''} ${d.selectedScale ?? ''} · ${d.selectedStyle ?? ''} · ${active}/${d.numSteps ?? d.steps?.length ?? 0} steps`
 }
 
+/** The style a take was made with, when its caller doesn't say: AI; the Sequencer bank's (style · key
+ *  scale, in the bank itself); the Chord Prog's Generate style. Drum / Bass: set by their callers. */
+export function takeStyleOf(app: TakeApp, data: unknown, source?: 'builtin' | 'ai'): string | undefined {
+  if (source === 'ai') return 'AI'
+  const d = data as any
+  if (takeLane(app)) {
+    const key = [d?.selectedKey, d?.selectedScale].filter(Boolean).join(' ')
+    return [d?.selectedStyle, key].filter(Boolean).join(' · ') || undefined
+  }
+  if (app === 'chord') return useChordProgStore().genStyle || undefined
+  return undefined
+}
+
 /**
  * Run a Generate journaled: the slot's content before it, then what it made. `fn` may be async (AI);
  * it returning false (failed) records nothing after. `snap` reads the slot when the app's own
@@ -169,14 +191,18 @@ export function takeSummary(take: Pick<SessionTake, 'app' | 'data' | 'note'>): s
  */
 export function journaled<R>(
   app: TakeApp, target: TakeTarget, fn: () => R,
-  opts: { source?: 'builtin' | 'ai'; note?: string; snap?: () => unknown } = {},
+  opts: { source?: 'builtin' | 'ai'; note?: string; snap?: () => unknown; style?: string | (() => string | undefined) } = {},
 ): R {
   const read = opts.snap ?? (() => snapshot(app, target))
   const takes = useSessionTakesStore()
   try { takes.before(app, target, read()) } catch {}
   const done = (ok: unknown) => {
     if (ok === false) return
-    try { takes.after(app, target, read(), opts.source ?? 'builtin', opts.note) } catch {}
+    try {
+      const data = read()
+      const style = typeof opts.style === 'function' ? opts.style() : opts.style ?? takeStyleOf(app, data, opts.source)
+      takes.after(app, target, data, opts.source ?? 'builtin', opts.note, style || undefined)
+    } catch {}
   }
   const r = fn()
   if (r && typeof (r as any).then === 'function') (r as any).then(done, () => {})

@@ -29,7 +29,7 @@ import { useUiStore } from '@/stores/useUiStore'
 import { useSeqLaneStore, BANK_COUNT } from '@/stores/useStepSequencerStore'
 import { SEQ_LANE_CFG, SEQ_LANES, SEQ_LANE_SOURCES, laneEvent, seqLanePlaying, seqLaneQueued } from '@/lib/seq-lanes'
 import { useLiveMapStore } from '@/stores/useLiveMapStore'
-import { journaled } from '@/lib/session-takes'
+import { journaled, laneTakeApp } from '@/lib/session-takes'
 import { useLocalStorage } from '@/composables/useLocalStorage'
 import { S1_CC_MAP } from '@/constants/s1-config'
 import { useSyncStore } from '@/stores/useSyncStore'
@@ -47,14 +47,15 @@ import { degreeShift, transposeDiatonic, fitToChord, seqFitOf, alignShift, chord
 import { pickOnsets, euclidOnsets, randomOnsets } from '@/lib/seq-gen/rhythm'
 import { melodyLine, motifLength, repeatOnsets, arpDegrees } from '@/lib/seq-gen/melody'
 import { berlinLine, sweepShape } from '@/lib/seq-gen/berlin'
+import { chordSteps } from '@/lib/seq-gen/chords'
 import { bassLine, BASS_STYLES } from '@/lib/seq-gen/bass'
 import { mixSteps, mutateAmount, varyFromMidi } from '@/lib/seq-gen/mutate'
 import { paramValue } from '@/lib/seq-gen/params'
 import { progressionKey, progressionKeyDetail } from '@/lib/chord-key'
-import { paramTargets, hasDeviceRoutes } from '@/lib/seq-device-params'
+import { stepSends, firstCcOf, paramKey, PARAM_NUMBERS, EXTRA_PARAM_NUMBERS, DEFAULT_PARAM_VARIATION } from '@/lib/seq-param-targets'
 import { captureLaneSound, laneSoundMessages, laneSoundLabel } from '@/lib/lane-sound'
 import { markPresetSent } from '@/lib/songs'
-import { useSeqDeviceParamsStore } from '@/stores/useSeqDeviceParamsStore'
+import { useSeqParamTargetsStore } from '@/stores/useSeqParamTargetsStore'
 import { useChordProgStore } from '@/stores/useChordProgStore'
 import { onCaptureHarmony } from '@/lib/capture-harmony'
 import { pickFromMidi, stepList } from '@/lib/midi-pick'
@@ -70,6 +71,13 @@ export const DEFAULT_STEP = {
   tieSteps: 0,
   param1Value: 64,
   param2Value: 64,
+  // P3–P8 (lib/seq-param-targets.ts: sent only to the lane's targets table)
+  param3Value: 64,
+  param4Value: 64,
+  param5Value: 64,
+  param6Value: 64,
+  param7Value: 64,
+  param8Value: 64,
   edited: false,
   octave: 4,
   accent: false,
@@ -269,6 +277,12 @@ function createSequencerEngine(lane = 'main') {
   const selectedScale = ref(seqStore.activeBank.selectedScale)
   const chordsEnabled = ref(seqStore.activeBank.chordsEnabled)
   const maxPolyphony = ref(seqStore.activeBank.maxPolyphony)
+  // Alt: chords and single notes in turn (seq-gen/chords.ts); with chordsEnabled → the Chord mode Off / Chords / Alt
+  const chordAlt = ref(seqStore.activeBank.chordAlt ?? false)
+  const chordMode = computed({
+    get: () => (!chordsEnabled.value ? 'off' : chordAlt.value ? 'alt' : 'chords'),
+    set: v => { chordsEnabled.value = v !== 'off'; chordAlt.value = v === 'alt' },
+  })
   const chordDensity = ref(seqStore.activeBank.chordDensity)
   const isPlaying = ref(false)
   watch(isPlaying, v => { seqLanePlaying[lane] = v; if (isMain) rigReports.seqPlaying = v })
@@ -331,6 +345,11 @@ function createSequencerEngine(lane = 'main') {
 
   const param1Variation = ref(seqStore.activeBank.param1Variation)
   const param2Variation = ref(seqStore.activeBank.param2Variation)
+  // P3–P8's RND% (index 0 = P3), per bank
+  const extraVarsOf = (bank) => EXTRA_PARAM_NUMBERS.map((_, i) => { const v = Number(bank?.extraParamVariations?.[i]); return Number.isFinite(v) ? v : DEFAULT_PARAM_VARIATION })
+  const extraParamVariations = ref(extraVarsOf(seqStore.activeBank))
+  /** RND% of P`k` (1–8). */
+  const variationOf = (k) => (k === 1 ? param1Variation.value : k === 2 ? param2Variation.value : extraParamVariations.value[k - 3] ?? DEFAULT_PARAM_VARIATION)
 
   // Refs for playback state
   const playStateRef = { current: {} }
@@ -388,19 +407,52 @@ function createSequencerEngine(lane = 'main') {
   // (only while the lane follows the Chord Prog: switching CHD on doesn't pin it to the chord of the moment)
   watch(fitMode, v => { dynamicChordPcs.value = v === 'chord' && uiStore.seqFollowMode !== 'chromatic' && _followsCp.value && _cpRootPc !== null ? _cpChordPcs : null })
   window.addEventListener('cp-chord-on', _onChordOn)
-  // P1 / P2 out: the Sequencer's CC to every cable, or — a MIDI Flow device with a route of its own
-  // (useSeqDeviceParamsStore, set in the → Map modal) — that device's CC to it, the CC to the rest.
-  const deviceParams = useSeqDeviceParamsStore()
-  function sendParam(which, cc, value, ch) {
-    const cabled = midiService.getCableTargets(SRC)
-    if (!hasDeviceRoutes(cabled, deviceParams.routes)) {
-      midiStore.sendCC(cc, value, ch, SRC, null, chOpts())
+  // P1–P8 out (lib/seq-param-targets.ts): the lane's targets table (useSeqParamTargetsStore — a device of
+  // MIDI Flow, its channel, a CC per parameter) when it has rows; else P1 / P2 as before: the bank's CC on
+  // the lane's channel to every cable.
+  const paramTargetStore = useSeqParamTargetsStore()
+  const targetRows = () => paramTargetStore.tables[lane] ?? []
+  /** the lane's targets table decides where P1–P8 go (else P1 / P2 as before) */
+  const paramTargetsActive = computed(() => targetRows().some(r => r.device))
+  const _missingTarget = new Set()
+  function sendStepParams(step, state) {
+    const rows = targetRows()
+    if (rows.some(r => r.device)) {
+      for (const s of stepSends(rows, step)) {
+        if (!midiService.sendCCTo(s.device, s.cc, s.value, s.ch - 1) && !_missingTarget.has(s.device)) {
+          _missingTarget.add(s.device)
+          console.warn(`[Seq ${lane}] P1–P8 → Targets: no output named "${s.device}" — its CCs aren't sent`)
+        }
+      }
       return
     }
-    const ch0 = (ch ?? midiStore.midiChannel) - 1
-    const { plain, own } = paramTargets(cabled, deviceParams.routes, which)
-    if (plain.length) midiService.sendCC(cc, value, ch0, SRC, null, chOpts({ onlyTargets: plain }))
-    for (const o of own) midiService.sendCC(o.cc, value, ch0, SRC, null, chOpts({ onlyTargets: [o.device] }))
+    if (state.param1CC !== null) midiStore.sendCC(state.param1CC, step.param1Value, state.channel, SRC, null, chOpts())
+    if (state.param2CC !== null) midiStore.sendCC(state.param2CC, step.param2Value, state.channel, SRC, null, chOpts())
+  }
+  // the old P1 / P2 → MIDI Flow device routes → the Main lane's table (once)
+  if (isMain) {
+    paramTargetStore.migrateLegacy({
+      cabled: midiService.getCableTargets(SRC), p1: seqStore.activeBank.param1CC, p2: seqStore.activeBank.param2CC,
+      chOf: (device) => {
+        if (seqStore.midiChannel >= 1) return seqStore.midiChannel
+        const reg = midiStore.routingConfig?.registrations?.[device]
+        return reg && !reg.isMulti && reg.outChannel >= 0 ? reg.outChannel + 1 : midiStore.midiChannel
+      },
+    })
+  }
+  /** Generate's base value of P`k`: the preset's value for its CC (P1 / P2: the bank's, unless the table
+   *  decides; P3–P8: the table's first), 64 without one. */
+  const paramBase = (k) => {
+    const rows = targetRows()
+    const tableCc = rows.some(r => r.device) ? firstCcOf(rows, k) : null
+    const cc = tableCc ?? (k === 1 ? param1CC.value : k === 2 ? param2CC.value : null)
+    return cc === null || cc === undefined ? 64 : getPresetValueForCC(cc)
+  }
+  /** P1–P8 of a generated step: each parameter's base, moved by its RND% (seq-gen/params.ts). */
+  const genAllParams = () => {
+    const out = {}
+    for (const k of PARAM_NUMBERS) out[paramKey(k)] = paramValue(paramBase(k), variationOf(k))
+    return out
   }
   const keyPc = () => Math.max(0, NOTE_NAMES.indexOf(selectedKey.value))
   // What this lane follows (uiStore.seqKeyMode, lib/seq-key-mode.ts): cp · own · key (a note / chord played
@@ -534,6 +586,7 @@ function createSequencerEngine(lane = 'main') {
     bank.param2CC = param2CC.value
     bank.param1Variation = param1Variation.value
     bank.param2Variation = param2Variation.value
+    bank.extraParamVariations = [...extraParamVariations.value]
     bank.selectedOctave = selectedOctave.value
     bank.octaveRange = octaveRange.value
     bank.selectedKey = selectedKey.value
@@ -549,6 +602,7 @@ function createSequencerEngine(lane = 'main') {
     bank.arpMode = arpModeForGen.value
     bank.chordsEnabled = chordsEnabled.value
     bank.maxPolyphony = maxPolyphony.value
+    bank.chordAlt = chordAlt.value
     bank.chordDensity = chordDensity.value
   }
 
@@ -589,6 +643,7 @@ function createSequencerEngine(lane = 'main') {
     param2CC.value = bank.param2CC
     param1Variation.value = bank.param1Variation
     param2Variation.value = bank.param2Variation
+    extraParamVariations.value = extraVarsOf(bank)
     selectedOctave.value = bank.selectedOctave
     octaveRange.value = bank.octaveRange
     selectedKey.value = bank.selectedKey
@@ -604,6 +659,7 @@ function createSequencerEngine(lane = 'main') {
     arpModeForGen.value = bank.arpMode ?? 'up'
     chordsEnabled.value = bank.chordsEnabled
     maxPolyphony.value = bank.maxPolyphony
+    chordAlt.value = bank.chordAlt ?? false
     chordDensity.value = bank.chordDensity
   }
 
@@ -741,10 +797,10 @@ function createSequencerEngine(lane = 'main') {
   })
 
   watch([
-    numSteps, steps, param1CC, param2CC, param1Variation, param2Variation,
+    numSteps, steps, param1CC, param2CC, param1Variation, param2Variation, () => extraParamVariations.value.join(','),
     selectedOctave, octaveRange, () => uiStore.seqGlobalTranspose, () => midiStore.currentBpm,
     dynamicMidiTranspose, dynamicDegreeShift, dynamicChordPcs, fitMode, alignOffset, () => alignKey.value?.label, () => uiStore.seqFollowMode, selectedKey, selectedScale, selectedStyle,
-    genDensity, rhythmMode, syncopation, euclidRotation, melodyMode, varyAmount, arpNotes, arpModeForGen, chordsEnabled, maxPolyphony, chordDensity
+    genDensity, rhythmMode, syncopation, euclidRotation, melodyMode, varyAmount, arpNotes, arpModeForGen, chordsEnabled, maxPolyphony, chordAlt, chordDensity
   ], () => {
     const config = { 
       numSteps: numSteps.value, 
@@ -769,6 +825,7 @@ function createSequencerEngine(lane = 'main') {
       arpNotes: arpNotes.value,
       chordsEnabled: chordsEnabled.value,
       maxPolyphony: maxPolyphony.value,
+      chordAlt: chordAlt.value,
       chordDensity: chordDensity.value
     }
     seqStateStorage.value = config
@@ -1046,27 +1103,26 @@ function createSequencerEngine(lane = 'main') {
   }
   /** Journaled (lib/session-takes.ts): `fn` runs between a take of the bank before and one after. */
   function journaledGenerate(fn) {
-    if (!isMain) return fn() // session takes: the Main lane's for now
-    return journaled('seq', seqStore.activeBankIndex, fn, { snap: bankSnapshot })
+    // History: each lane on its own (Main: Seq, Bass lane: Bass, Arp lane: Arp)
+    return journaled(laneTakeApp(lane), seqStore.activeBankIndex, fn, { snap: bankSnapshot })
   }
   function generateSequence() { journaledGenerate(() => { applyProgKey(); _generateSequence() }) }
 
   /**
-   * P1 / P2 only: new values on every step as Generate makes them (the preset's value for the CC, moved by
-   * RND%, seq-gen/params.ts), notes, rhythm and the rest of the pattern untouched. `which`: 'p1' | 'p2' | 'both'.
+   * Parameters only: new values on every step as Generate makes them (the base for the CC, moved by
+   * RND%, seq-gen/params.ts), notes, rhythm and the rest of the pattern untouched.
+   * `which`: 'p1' … 'p8' | 'both' (P1 + P2) | 'all' (P1–P8).
    */
   function regenerateParams(which = 'both') {
-    const p1 = which === 'p1' || which === 'both'
-    const p2 = which === 'p2' || which === 'both'
-    if (!p1 && !p2) return
+    const ks = which === 'all' ? PARAM_NUMBERS : which === 'both' ? [1, 2] : [Number(String(which).replace(/^p/, ''))].filter(k => PARAM_NUMBERS.includes(k))
+    if (!ks.length) return
     journaledGenerate(() => {
-      const p1Base = getPresetValueForCC(param1CC.value)
-      const p2Base = getPresetValueForCC(param2CC.value)
-      steps.value = steps.value.map(s => ({
-        ...s,
-        ...(p1 ? { param1Value: paramValue(p1Base, param1Variation.value) } : {}),
-        ...(p2 ? { param2Value: paramValue(p2Base, param2Variation.value) } : {}),
-      }))
+      const bases = Object.fromEntries(ks.map(k => [k, paramBase(k)]))
+      steps.value = steps.value.map(s => {
+        const u = { ...s }
+        for (const k of ks) u[paramKey(k)] = paramValue(bases[k], variationOf(k))
+        return u
+      })
     })
   }
 
@@ -1094,10 +1150,9 @@ function createSequencerEngine(lane = 'main') {
     const octMax = octaveRange.value >= 0 ? selectedOctave.value + octaveRange.value : selectedOctave.value
     const finalOctMin = Math.max(0, Math.min(8, octMin))
     const finalOctMax = Math.max(0, Math.min(8, octMax))
-    // P1 / P2 of a generated step, in every mode: the preset's value for the CC, moved by RND% (seq-gen/params.ts)
-    const p1Base = getPresetValueForCC(param1CC.value)
-    const p2Base = getPresetValueForCC(param2CC.value)
-    const genParams = () => ({ param1Value: paramValue(p1Base, param1Variation.value), param2Value: paramValue(p2Base, param2Variation.value) })
+    // P1–P8 of a generated step, in every mode: the base for the CC, moved by RND% (seq-gen/params.ts)
+    const p1Base = paramBase(1)
+    const genParams = genAllParams
 
     if (selectedStyle.value === 'Arpeggio') {
       const arpMode = arpModeForGen.value
@@ -1162,45 +1217,36 @@ function createSequencerEngine(lane = 'main') {
       return
     }
 
+    // which steps play (seq-gen/rhythm.ts): Weighted — strong steps first, the style's accents, Sync —,
+    // Euclid (Density = its pulses, turned by Rot), or Random (as before)
+    const onsetsFor = (n, count) => rhythmMode.value === 'euclid'
+      ? euclidOnsets(n, count, euclidRotation.value)
+      : rhythmMode.value === 'random'
+        ? randomOnsets(n, count)
+        : pickOnsets(n, count, { styleGrid: styleCfg.accentGrid, sync: syncopation.value })
+
     if (chordsEnabled.value) {
+      // Chords / Alt (seq-gen/chords.ts): the style's progression over the pattern, Density = how many
+      // steps play (picked by Rhythm, like the melodic mode), each the chord of its region; Alt: chord and
+      // note in turn. No ties: a step lasts its gate, so Density is what you hear.
       const progressions = STYLE_PROGRESSIONS[selectedStyle.value] ?? [[0, 3, 4, 0]]
-      const baseProgression = progressions[Math.floor(Math.random() * progressions.length)]
-      const effectiveDensity = genDensity.value === 100 ? numSteps.value : Math.max(1, Math.round(numSteps.value * (genDensity.value / 100)))
-      const segSize = numSteps.value / effectiveDensity
-      const avgGateFactor = (styleCfg.gateMin + styleCfg.gateMax) / 200
-
-      const onsetPositions = Array.from({ length: effectiveDensity }, (_, c) =>
-        Math.min(Math.round(c * segSize), numSteps.value - 1)
-      )
-      const onsetSet = new Set(onsetPositions)
-
+      const progression = progressions[Math.floor(Math.random() * progressions.length)]
+      const onsets = onsetsFor(numSteps.value, Math.round(numSteps.value * (genDensity.value / 100)))
+      const gen = chordSteps({
+        steps: numSteps.value, onsets, progression, keyPc: Math.max(0, keyIdx), scale: scaleIntervals,
+        octave: finalOctMin, noteOctave: Math.min(finalOctMax, finalOctMin + 1),
+        voices: maxPolyphony.value, alt: chordAlt.value,
+      })
       steps.value = Array(numSteps.value).fill(null).map((_, i) => {
-        if (!onsetSet.has(i)) return { ...DEFAULT_STEP, active: false, octave: selectedOctave.value }
-
-        const chordIdx = onsetPositions.indexOf(i)
-        const octave = finalOctMin + Math.floor(Math.random() * (finalOctMax - finalOctMin + 1))
-        const scaleDegree = baseProgression[chordIdx % baseProgression.length] % scaleIntervals.length
-        const notes = buildChordNotes(scaleDegree, scaleIntervals, keyIdx, octave, maxPolyphony.value)
-
-        const velRange = styleCfg.velMax - styleCfg.velMin
-        const velocity = styleCfg.velMin + Math.floor(Math.random() * (velRange + 1))
-
-        const nextOnset = chordIdx < effectiveDensity - 1 ? onsetPositions[chordIdx + 1] : numSteps.value
-        const thisSpan = nextOnset - i
-        const sustainSteps = Math.round(thisSpan * avgGateFactor)
-        const tieSteps = Math.max(0, sustainSteps + (Math.floor(Math.random() * 3) - 1) - 1)
-
-        return { ...DEFAULT_STEP, active: true, notes, octave, velocity, gate: 90, tieSteps, ...genParams(), edited: true }
+        const g = gen.get(i)
+        if (!g) return { ...DEFAULT_STEP, active: false, octave: selectedOctave.value }
+        let velocity = styleCfg.velMin + Math.floor(Math.random() * (styleCfg.velMax - styleCfg.velMin + 1))
+        if (g.change) velocity = Math.min(127, Math.floor(velocity * 1.1))
+        const gate = styleCfg.gateMin + Math.floor(Math.random() * (styleCfg.gateMax - styleCfg.gateMin + 1))
+        return { ...DEFAULT_STEP, active: true, notes: g.notes, octave: Math.floor(g.notes[0] / 12) - 1, velocity, gate, tieSteps: 0, ...genParams(), edited: true }
       })
     } else {
       const numActive = Math.round(numSteps.value * (genDensity.value / 100))
-      // which steps play (seq-gen/rhythm.ts): Weighted — strong steps first, the style's accents, Sync —,
-      // Euclid (Density = its pulses, turned by Rot), or Random (as before)
-      const onsetsFor = (n, count) => rhythmMode.value === 'euclid'
-        ? euclidOnsets(n, count, euclidRotation.value)
-        : rhythmMode.value === 'random'
-          ? randomOnsets(n, count)
-          : pickOnsets(n, count, { styleGrid: styleCfg.accentGrid, sync: syncopation.value })
       // Line (default): a motif — its block's rhythm repeated — and a melodic walk (seq-gen/melody.ts);
       // Classic: every step its own (the generator before)
       const line = melodyMode.value !== 'classic'
@@ -1335,17 +1381,14 @@ function createSequencerEngine(lane = 'main') {
       let newVal = s[field]
       if (field === 'velocity') newVal = Math.floor(Math.random() * 127) + 1
       else if (field === 'gate') newVal = Math.floor(Math.random() * 101)
-      else if (field === 'param1Value') {
-        const varFactor = param1Variation.value / 100
-        const variation = Math.random() * varFactor
-        const baseVal = getPresetValueForCC(param1CC.value)
-        newVal = Math.max(0, Math.min(127, Math.round(baseVal + (baseVal * variation))))
-      }
-      else if (field === 'param2Value') {
-        const varFactor = param2Variation.value / 100
-        const variation = Math.random() * varFactor
-        const baseVal = getPresetValueForCC(param2CC.value)
-        newVal = Math.max(0, Math.min(127, Math.round(baseVal + (baseVal * variation))))
+      else {
+        const k = PARAM_NUMBERS.find(n => paramKey(n) === field)
+        if (k) {
+          const varFactor = variationOf(k) / 100
+          const variation = Math.random() * varFactor
+          const baseVal = paramBase(k)
+          newVal = Math.max(0, Math.min(127, Math.round(baseVal + (baseVal * variation))))
+        }
       }
       return { ...s, [field]: newVal }
     })
@@ -1831,9 +1874,13 @@ function createSequencerEngine(lane = 'main') {
     // MIDI Performance routing matrix checks
     if (!isMidiDeviceAllowed(chan, inputId)) return
 
-    const isP1 = (param1CC.value !== null && Number(cc) === Number(param1CC.value))
-    const isP2 = (param2CC.value !== null && Number(cc) === Number(param2CC.value))
-    if (!isP1 && !isP2) return
+    // the parameter this CC records: with a targets table, the first of its CCs that is this one; else P1 / P2's
+    const rows = targetRows()
+    const recK = rows.some(r => r.device)
+      ? PARAM_NUMBERS.find(k => rows.some(r => r.device && r.ccs[k - 1] >= 1 && r.ccs[k - 1] === Number(cc)))
+      : (param1CC.value !== null && Number(cc) === Number(param1CC.value)) ? 1
+      : (param2CC.value !== null && Number(cc) === Number(param2CC.value)) ? 2 : undefined
+    if (!recK) return
 
     let stepIdx = null
     let targetSteps = null
@@ -1865,11 +1912,7 @@ function createSequencerEngine(lane = 'main') {
     const currentStepObj = targetSteps[targetStepIdx]
 
     const updates = {}
-    if (isP1) {
-      updates.param1Value = val
-    } else if (isP2) {
-      updates.param2Value = val
-    }
+    updates[paramKey(recK)] = val
     updates.edited = true
     updates.active = true // Auto-activate step when parameter lock is recorded to ensure playback
 
@@ -1885,14 +1928,14 @@ function createSequencerEngine(lane = 'main') {
         targetSteps[targetStepIdx] = { ...targetSteps[targetStepIdx], ...updates }
         seqStore.banks = [...seqStore.banks]
         if (window.SY_LOG) {
-          window.SY_LOG(`[Seq CC Record] Step ${targetStepIdx + 1} locked ${isP1 ? 'P1' : 'P2'} (CC#${cc}) = ${val}`)
+          window.SY_LOG(`[Seq CC Record] Step ${targetStepIdx + 1} locked P${recK} (CC#${cc}) = ${val}`)
         }
         return
       }
     }
     updateStep(targetStepIdx, updates)
     if (window.SY_LOG) {
-      window.SY_LOG(`[Seq CC Record] Step ${targetStepIdx + 1} locked ${isP1 ? 'P1' : 'P2'} (CC#${cc}) = ${val}`)
+      window.SY_LOG(`[Seq CC Record] Step ${targetStepIdx + 1} locked P${recK} (CC#${cc}) = ${val}`)
     }
   }
 
@@ -2138,8 +2181,7 @@ function createSequencerEngine(lane = 'main') {
             // Mod (the Rig's Performance, one per lane — uiStore.seqParamsOut): off = P1 / P2 don't go
             // out, an external controller drives those CCs
             const modOn = uiStore.seqParamsOut?.[lane] !== false
-            if (modOn && state.param1CC !== null) sendParam(1, state.param1CC, step.param1Value, state.channel)
-            if (modOn && state.param2CC !== null) sendParam(2, state.param2CC, step.param2Value, state.channel)
+            if (modOn) sendStepParams(step, state)
             // …and to Map · Live Instruments slots (Live can't MIDI-map a track's own CCs), a route per
             // track (useLiveMapStore.seqRoutes)
             if (modOn && isMain && state.param1CC !== null) liveMap.seqParam(1, step.param1Value)
@@ -2294,10 +2336,10 @@ function createSequencerEngine(lane = 'main') {
     lane, laneChannel, laneMuted, laneSync, startPending,
     bankSound, bankSoundLabel, currentSoundLabel, assignBankSound, clearBankSound, laneSoundOn,
     // pattern (working copy of the active bank) and settings the panel shows / edits
-    selectedStyle, selectedKey, selectedScale, progKey, chordsEnabled, maxPolyphony, chordDensity,
+    selectedStyle, selectedKey, selectedScale, progKey, chordsEnabled, maxPolyphony, chordAlt, chordMode, chordDensity,
     fitMode, alignOffset, isPlaying, isRecording, currentStep, selectedStepIdx, syncTrack, genDensity, rhythmMode, syncopation, euclidRotation, melodyMode, varyAmount, arpNotes, arpModeForGen,
     swingAmount, basePatternLength, selectedOctave, octaveRange, numSteps, steps,
-    param1CC, param2CC, clampParam1CC, clampParam2CC, param1Variation, param2Variation,
+    param1CC, param2CC, clampParam1CC, clampParam2CC, param1Variation, param2Variation, extraParamVariations, paramTargetsActive,
     dynamicMidiTranspose, dynamicDegreeShift, dynamicChordPcs, gridCurrentStep, systemClock, tempoMultiplier, sequenceDirection,
     TEMPO_MULTIPLIERS, SEQ_DIRECTIONS,
     scaleFollows, scaleSource, setScaleFollow, shiftOctave, stepTime, nextDirection,

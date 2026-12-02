@@ -102,6 +102,6 @@ function onDbl(t, i) {
       </div>
     </div>
     <!-- performance controls (MIDI OUT first): Drum CC 1–4, Dyn, Density, Humanize, Swing -->
-    <DrumPerformRow class="pt-1 border-t border-neutral-900" />
+    <!-- <DrumPerformRow class="pt-1 border-t border-neutral-900" /> -->
   </div>
 </template>

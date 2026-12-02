@@ -432,7 +432,7 @@ onUnmounted(() => {
         <div v-if="authStore.user" class="relative">
           <button
             @click="uiStore.togglePanel('session-takes')"
-            title="Session: the slots each Generate wrote over and what it made — load them back"
+            title="History: the slots each Generate wrote over and what it made — load them back, export / import them as MIDI"
             class="w-8 h-8 flex items-center justify-center hover:bg-synth-neon/40 rounded-full transition-all active:scale-90"
           >
             <History class="w-5 h-5 text-synth-neon" />

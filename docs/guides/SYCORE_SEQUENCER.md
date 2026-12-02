@@ -122,7 +122,7 @@ The fastest way to get a pattern is to use the algorithmic generator.
 
 7. Click **Generate**. A new pattern fills the grid immediately and playback starts if the transport is already running.
 
-> Enable **Chords** mode and set **Max Polyphony** (1–4) before generating to get multi-note steps. The generator builds chord voicings from the selected scale.
+> Set **Chords** in the generation row (after Style) to **Chords** or **Alt** and set **Poly** (Max Polyphony, 1–4) before generating to get multi-note steps. The generator builds chord voicings from the selected scale, following progressions typical of the Style; **Density** sets how many steps play and **Rhythm** which. **Alt** alternates chords and single notes (tones of the same chord). Not available with Arpeggio, Berlin School and the bass styles.
 
 ---
 

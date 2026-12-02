@@ -1165,18 +1165,18 @@ function createChordProgEngine() {
     journaled('chord', store.activeSlotIndex, () => {
       // the style decides the chords' durations (chord-gen-style.ts); Fill › Dur sets them all after
       store.generateAlgorithmic(progressionData.value, typeof name === 'string' ? name : undefined)
-    })
+    }, { style: typeof name === 'string' ? `${store.genStyle} · ${name}` : store.genStyle })
   }
   /** Vary: a variation of the active slot into the next empty one (journaled there: undo in the
    *  session takes). The slot written (A–H index), or -1 when there is nothing to vary or no room. */
   function handleVary() {
     const target = store.varyTarget()
     if (target < 0) return -1
-    return journaled('chord', target, () => store.varyToSlot(target)) ? target : -1
+    return journaled('chord', target, () => store.varyToSlot(target), { style: `Vary of slot ${store.activeSlotIndex + 1}` }) ? target : -1
   }
   /** A progression of the Source into the slot as written (the Progressions browser's AS IS). */
   function loadProgressionAsIs(name) {
-    journaled('chord', store.activeSlotIndex, () => store.loadProgressionByName(progressionData.value, name))
+    journaled('chord', store.activeSlotIndex, () => store.loadProgressionByName(progressionData.value, name), { style: `Progression · ${name}` })
   }
   // A Rig pad adds { sync } (its Trigger sync, sixteenths): the start waits for that sync point of
   // Live's song grid (0 = at once), the stop lets the chords play up to it.

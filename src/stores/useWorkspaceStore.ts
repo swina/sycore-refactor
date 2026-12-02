@@ -2,12 +2,15 @@
  * The active workspace (core/workspaces/registry.ts): which panels are shown, tiled, and the
  * visual effects level. Switching never stops an engine — the players play on (core/engines/*).
  * Remembered per user: the active workspace and, per workspace, the panels' places moved by hand.
+ * Desktop: the user's desktops (lib/desktops.ts) — saved arrangements of apps; the last one used comes back.
  */
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { userKey } from '@/lib/userKey'
 import { useUiStore } from '@/stores/useUiStore'
-import { setPanelGeometry, getPanelGeometry, onPanelGeometryChange, setResizeMinimum } from '@/composables/useDraggableResizable'
+import { setPanelGeometry, getPanelGeometry, getPanelStorageKey, onPanelGeometryChange, setResizeMinimum } from '@/composables/useDraggableResizable'
+import { standalonePlay, setStandalonePlay, STANDALONE_PLAY_PANELS } from '@/composables/usePlayView'
+import { captureDesktop, parseDesktops, toPx, uniqueName, cleanName, MAX_DESKTOPS, type Desktop } from '@/lib/desktops'
 import { WORKSPACES, workspaceById, layoutOf, PANEL_STORAGE_KEYS, tileToPx, type TileRect } from '@/core/workspaces/registry'
 import { useMidiStore } from '@/stores/useMidiStore'
 import { LINK_OUTPUT_NAME, useLinkStore } from '@/stores/useLinkStore'
@@ -16,6 +19,8 @@ const LS_ACTIVE = 'SYCORE_WORKSPACE'
 const LS_LAYOUTS = 'SYCORE_WORKSPACE_LAYOUTS'
 const LS_CLASSIC = 'SYCORE_WORKSPACE_CLASSIC'
 const LS_SLOTS = 'SYCORE_WORKSPACE_SLOTS'
+const LS_DESKTOPS = 'SYCORE_DESKTOPS'
+const LS_DESKTOP_CURRENT = 'SYCORE_DESKTOP_CURRENT'
 const FOOTER_H = 40 // AppFooter h-10
 /** Open in every workspace when opened (the footer's Mixer button): never closed by a switch. */
 const GLOBAL_FLOATING = ['audio-mixer']
@@ -70,9 +75,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     classic = { open: [...uiStore.openPanelIds], rects }
     save(LS_CLASSIC, classic)
   }
-  /** Desktop (was Classic): empty — every panel closed (the Audio Mixer stays, as in every workspace); the
-   *  panels managed by the workspaces back to their free places, for when they are opened from the launcher. */
+  /** Desktop (was Classic): the last desktop used (its apps in their places); none: empty — every panel closed
+   *  (the Audio Mixer stays, as in every workspace); the panels managed by the workspaces back to their free
+   *  places, for when they are opened from the launcher. */
   function restoreClassic() {
+    const d = currentDesktop.value
+    if (d) { openDesktop(d); return }
     for (const id of [...uiStore.openPanelIds]) if (!GLOBAL_FLOATING.includes(id) && !uiStore.silentPanels[id]) uiStore.closePanel(id)
     if (!classic) return
     for (const [id, r] of Object.entries(classic.rects)) {
@@ -82,6 +90,74 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
+  // ── Desktops: saved arrangements of apps (lib/desktops.ts) ──
+  const desktops = ref<Desktop[]>(parseDesktops(load(LS_DESKTOPS, [])))
+  const currentDesktopId = ref<string | null>(load(LS_DESKTOP_CURRENT, null))
+  const currentDesktop = computed(() => desktops.value.find(d => d.id === currentDesktopId.value) ?? null)
+  const persistDesktops = () => { save(LS_DESKTOPS, desktops.value); save(LS_DESKTOP_CURRENT, currentDesktopId.value) }
+  const shownPanels = () => uiStore.openPanelIds.filter(id => !uiStore.silentPanels[id])
+  function captureNow(): Pick<Desktop, 'panels' | 'play'> {
+    const panels = captureDesktop(shownPanels(), id => getPanelGeometry(id, getPanelStorageKey(id) ?? PANEL_STORAGE_KEYS[id]), area(),
+      id => getPanelStorageKey(id) ?? PANEL_STORAGE_KEYS[id])
+    const play: Record<string, boolean> = {}
+    for (const p of panels) if (STANDALONE_PLAY_PANELS.includes(p.id) && standalonePlay[p.id]) play[p.id] = true
+    return { panels, play }
+  }
+  /** The desktop's apps opened in their places; every other panel closed (the Audio Mixer and the panels
+   *  open hidden for MIDI stay). */
+  function openDesktop(d: Desktop) {
+    const keep = new Set(d.panels.map(p => p.id))
+    for (const id of [...uiStore.openPanelIds]) if (!keep.has(id) && !GLOBAL_FLOATING.includes(id) && !uiStore.silentPanels[id]) uiStore.closePanel(id)
+    const a = area()
+    const place = () => { for (const p of d.panels) setPanelGeometry(p.id, p.storageKey ?? PANEL_STORAGE_KEYS[p.id], toPx(p.rect, a)) }
+    for (const p of d.panels) if (STANDALONE_PLAY_PANELS.includes(p.id)) setStandalonePlay(p.id, !!d.play?.[p.id])
+    place() // mounted: at once; not mounted: written to its storage key for its mount
+    for (const p of d.panels) uiStore.openPanel(p.id)
+    // a panel whose storage key isn't known yet (never mounted in this run): placed once it has mounted
+    requestAnimationFrame(() => requestAnimationFrame(place))
+  }
+  /** Save the apps open now: into the current desktop (`asNew` or none yet: a new one, `name`). */
+  function saveDesktop(opts: { name?: string; asNew?: boolean } = {}): Desktop | null {
+    const snap = captureNow()
+    const cur = currentDesktop.value
+    if (cur && !opts.asNew) {
+      const d = { ...cur, ...snap, name: opts.name ? cleanName(opts.name) : cur.name, savedAt: Date.now() }
+      desktops.value = desktops.value.map(x => (x.id === cur.id ? d : x))
+      persistDesktops()
+      return d
+    }
+    if (desktops.value.length >= MAX_DESKTOPS) return null
+    const d: Desktop = { id: Math.random().toString(36).slice(2, 10), name: uniqueName(opts.name || 'Desktop', desktops.value.map(x => x.name)), ...snap, savedAt: Date.now() }
+    desktops.value = [...desktops.value, d]
+    currentDesktopId.value = d.id
+    persistDesktops()
+    return d
+  }
+  /** Load a desktop (into Desktop: switched to it first). */
+  function loadDesktop(id: string) {
+    const d = desktops.value.find(x => x.id === id)
+    if (!d) return
+    currentDesktopId.value = d.id
+    persistDesktops()
+    if (active.value !== 'classic') { active.value = 'classic'; save(LS_ACTIVE, active.value); applyEffects() }
+    openDesktop(d)
+  }
+  function renameDesktop(id: string, name: string) {
+    const taken = desktops.value.filter(x => x.id !== id).map(x => x.name)
+    desktops.value = desktops.value.map(x => (x.id === id ? { ...x, name: uniqueName(name, taken) } : x))
+    persistDesktops()
+  }
+  function deleteDesktop(id: string) {
+    desktops.value = desktops.value.filter(x => x.id !== id)
+    if (currentDesktopId.value === id) currentDesktopId.value = null
+    persistDesktops()
+  }
+  /** A new, empty desktop: every app closed, nothing current (Save then asks a name). */
+  function clearDesktop() {
+    currentDesktopId.value = null
+    persistDesktops()
+    for (const id of [...uiStore.openPanelIds]) if (!GLOBAL_FLOATING.includes(id) && !uiStore.silentPanels[id]) uiStore.closePanel(id)
+  }
   function area() {
     return { w: window.innerWidth, h: Math.max(200, window.innerHeight - FOOTER_H) }
   }
@@ -163,7 +239,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   // Resized by hand in a workspace with play views: small minimums (the play views fit; the
   // Classic minimums are for the full settings).
-  setResizeMinimum(() => workspaceById(active.value).playViews ? { w: 160, h: 36 } : null)
+  // Elsewhere, a panel in its own play view (the Rig Controller's Launchpad, usePlayView): the same.
+  setResizeMinimum((panelId?: string) => workspaceById(active.value).playViews || (panelId && standalonePlay[panelId]) ? { w: 160, h: 36 } : null)
 
   // A managed panel moved / resized by hand: remembered for the active workspace.
   onPanelGeometryChange((panelId: string, rect: TileRect) => {
@@ -178,5 +255,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   // SY.CORE Link connecting / dropping in a workspace whose Map needs it: the Map comes / goes
   watch(() => layout(active.value)?.key, (k, old) => { if (k && old && k !== old) apply(true) })
 
-  return { active, layouts, workspaces: WORKSPACES, switchTo, apply, enter, resetLayout, rectOf, floatingPanels, showInSlot, slotPanelOf }
+  return { active, layouts, workspaces: WORKSPACES, switchTo, apply, enter, resetLayout, rectOf, floatingPanels, showInSlot, slotPanelOf,
+    desktops, currentDesktopId, currentDesktop, saveDesktop, loadDesktop, renameDesktop, deleteDesktop, clearDesktop }
 })

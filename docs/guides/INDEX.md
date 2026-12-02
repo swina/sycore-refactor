@@ -1,44 +1,45 @@
-# SY.CORE — Guides Index
+# SY.CORE 
 
 > Performance Tools & Sound Design Ecosystem for Electronic Musicians
 
+![landing](images/landing.png)
 ---
+
+SY.CORE acts as an intelligent conductor that unifies and enhances your existing setup, transforming the hardware and software instruments you already own into a cohesive, expressive ecosystem.
+
+> Rather than imposing a new sound engine or yet another closed environment, this interface (as shown in the SY.CORE REFACTOR screen) sits at the center of your workflow to solve three classic bottlenecks in music production and live performance:
+
+## Unified Control of Hardware and Plugins
+
+Sound-source independence: The bottom-right panel shows direct control over an external module (E-MU X3 MULTI, channel 10, preset bts:Trancer) alongside its MIDI CC parameters (Cutoff, Resonance, Rev, Delay). SY.CORE doesn’t necessarily generate the sound—it precisely drives the gear you already love to use.
+
+Instant mapping: The central KNOBS section and lower controls translate simple gestures into complex modulations across your synths or VSTs, eliminating the need for tedious MIDI configurations for every single track.
+
+## From Creative Block to Fluid Arrangement
+Dynamic structure: The SESSION BROWSER displays a clear grid divided into sections (1 INTRO, 2 BUILD, 3 OUTRO) and functional tracks (DRUM, CHORD, SEQ, BASS, ARP). This approach lets you organize ideas from external instruments without having to commit them to static audio tracks right away.
+
+Non-invasive assisted generation: Features like the GEN buttons on the RIG CONTROLLER or GENERATE: BUILT-IN, along with the Density, Swing, Gate, and Intensity controls, create instant variations on existing patterns—sparking new rhythmic and melodic ideas starting directly from your current setup.
+
+## Turning the Studio into a Stage Instrument
+
+Real-time performance: The RIG CONTROLLER matrix on the right and the PERFORMANCE controls (FILL, REPEAT, DRUM/CHORD/SEQ CHAIN, Key A modal) transform a static studio session into a playable live instrument.
+
+Creative continuity: You can switch from composition (STUDIO DEV) to execution (PERFORMANCE) within the exact same environment, avoiding the hassle of rebuilding your tracks from scratch in another software just to play them live.
+
+> In short, SY.CORE doesn’t replace your instruments: it breaks down the technical barriers between them, letting you focus purely on musical interaction and composition.
 
 ## Overview & Presentation
 
 | Guide | Description |
 |-------|-------------|
-| [Manifesto](../MANIFESTO.md) | Why SY.CORE exists — the personal story, principles, and the role of AI as a tool |
-| [SY.CORE Commercial Presentation](./SYCORE_COMMERCIAL_PRESENTATION.md) | Full product overview — the problem, the solution, and the ecosystem |
-| [SY.CORE with Ableton Live — Link & Rig Controller](./SYCORE_ABLETON_LIVE_GUIDE.md) | The complete guide: SY.CORE Link devices, track layout and recording, Rig Controller (Trigger sync, arming, Density, Fill, GEN, key, Launchpad) |
-| [Generative Engines](./SYCORE_GENERATIVE_ENGINES.md) | Drums, sequences, basslines, chord progressions and songs written for you: shared styles, one key, GEN on stage |
+| [SY.CORE Overview](./SYCORE_COMMERCIAL_PRESENTATION.md) | Full product overview — the problem, the solution, and the ecosystem |
 | [Workspaces](./SYCORE_WORKSPACES.md) | Home and the six workspaces (Desktop, Studio, Arranger, Performance, Sound Design, MIDI Flow): what each opens, the Rig's row knobs, capture clips in the Piano Roll, play views |
+| [Generative Engines](./SYCORE_GENERATIVE_ENGINES.md) | Drums, sequences, basslines, chord progressions and songs written for you: shared styles, one key, GEN on stage |
+| [SY.CORE with Ableton Live — Link & Rig Controller](./SYCORE_ABLETON_LIVE_GUIDE.md) | The complete guide: SY.CORE Link devices, track layout and recording, Rig Controller (Trigger sync, arming, Density, Fill, GEN, key, Launchpad) |
 | [SY.CORE for Ableton Live](./SYCORE_FOR_ABLETON_LIVE.md) | For musicians: generate and play inside Live with SY.CORE Link and the Rig Controller ([italiano](./SYCORE_FOR_ABLETON_LIVE_IT.md)) |
 | [SY.CORE Advantages](./SYCORE_ADVANTEGES.md) | Why a browser-based app beats traditional desktop software |
+| [Manifesto](./MANIFESTO.md) | Why SY.CORE exists — the personal story, principles, and the role of AI as a tool |
 | [Note for Entrepreneurs](./SYCORE_FOR_ENTERPRENEURS.md) | Licensing notice regarding preset distribution |
-
----
-
-## Sound Engine
-
-| Guide | Description |
-|-------|-------------|
-| [Sound Engine — Roland S-1 Adaptive Generator](./SYCORE_SOUND_ENGINE_S1.md) | Preset identity, real-time parameter control, modulation, and performance integration |
-
----
-
-## Audio
-
-| Guide | Description |
-|-------|-------------|
-| [Audio Capture](./SYCORE_AUDIO_CAPTURE.md) | Record audio directly within SY.CORE via the mic toolbar panel |
-| [Audio Looper](./SYCORE_LOOPER.md) | Sample-accurate looper for live instrumental and digital performance *(Beta)* |
-| [Samples Machine](./SYCORE_LOOP_MACHINE.md) | 24-pad simultaneous loop player with sync-quantized starts, mixer, Performance Sets, and Capture integration |
-| [Sampler](./SYCORE_SAMPLER.md) | 7-pad multi-bank sampler with MIDI velocity, chromatic pitch-shifting, ADSR envelopes, lo-fi modes, and granular synthesis |
-| [Backing Track Player](./SYCORE_BACKING_TRACK_PLAYER.md) | Dual-slot playback engine with crossfade, playlist, and MIDI sync |
-| [Freesound Browser](./SYCORE_FREESOUND_BROWSER.md) | Search, preview, and inject sounds from freesound.org into playlists, loop pads, or Audio Capture |
-
----
 
 ## MIDI
 
@@ -58,7 +59,32 @@
 | [Actions](./SYCORE_MIDI_ACTIONS.md) | Per-device app action binding — maps MIDI CC/Note inputs to high-level SY.CORE actions (e.g. start sequencer, toggle looper, change preset). |
 | [Sync](./SYCORE_MIDI_SYNC.md) | Cross-subsystem transport synchronization matrix | -->
 
+
 ---
+
+## Sound Engine
+
+| Guide | Description |
+|-------|-------------|
+| [Roland S-1 Adaptive Generator](./SYCORE_SOUND_ENGINE_S1.md) | Preset identity, real-time parameter control, modulation, and performance integration |
+| Arturia Microfreak Adaptive Generator BETA | Preset identity, Sysex Sync, parameter control, modulation, and performance integration |
+
+
+---
+
+## Audio
+
+| Guide | Description |
+|-------|-------------|
+| [Audio Capture](./SYCORE_AUDIO_CAPTURE.md) | Record audio directly within SY.CORE via the mic toolbar panel |
+| [Audio Looper](./SYCORE_LOOPER.md) | Sample-accurate looper for live instrumental and digital performance *(Beta)* |
+| [Samples Machine](./SYCORE_LOOP_MACHINE.md) | 24-pad simultaneous loop player with sync-quantized starts, mixer, Performance Sets, and Capture integration |
+| [Sampler](./SYCORE_SAMPLER.md) | 7-pad multi-bank sampler with MIDI velocity, chromatic pitch-shifting, ADSR envelopes, lo-fi modes, and granular synthesis |
+| [Backing Track Player](./SYCORE_BACKING_TRACK_PLAYER.md) | Dual-slot playback engine with crossfade, playlist, and MIDI sync |
+| [Freesound Browser](./SYCORE_FREESOUND_BROWSER.md) | Search, preview, and inject sounds from freesound.org into playlists, loop pads, or Audio Capture |
+
+---
+
 
 ## Live Performance
 

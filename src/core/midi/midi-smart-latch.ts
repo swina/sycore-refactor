@@ -3,6 +3,11 @@
  *
  * Manages which notes are latched per output device and handles
  * fade-out and cleanup when the latch is deactivated.
+ *
+ * Each entry keeps the channel the note went OUT on (after the cable / device
+ * OUT channel remap). A device with several OUT channels gets the note once per
+ * channel: the latch holds it on every one of them, and Max notes counts the
+ * note once (not once per channel) — a FIFO replace releases it on all of them.
  */
 
 import type { LatchedNote } from '@/types/midi';
@@ -14,6 +19,8 @@ export interface LatchContext {
   getRoutingConfig: () => any | null;
   /** Current global channel */
   getGlobalChannel: () => number;
+  /** Sends to a virtual instrument (outputs that are not Web MIDI ports) */
+  sendToVirtualOutput?: (name: string, data: number[]) => void;
 }
 
 export class SmartLatch {
@@ -54,17 +61,25 @@ export class SmartLatch {
       this.latchedNotesByOutput.set(outDevice.id, latched);
     }
 
+    // The note (all its channels) moves to the newest end; this channel's copy is added once.
     const existingIdx = latched.findIndex(n => n.note === note && n.channel === channel);
     if (existingIdx !== -1) latched.splice(existingIdx, 1);
-    latched.push({ inputId, channel, note, velocity });
+    const sameNote = latched.filter(n => n.note === note);
+    const others = latched.filter(n => n.note !== note);
+    latched.length = 0;
+    latched.push(...others, ...sameNote, { inputId, channel, note, velocity });
 
-    if (latched.length > maxNotes) {
+    // Max notes counts distinct notes: another OUT channel of a note held is not a new one.
+    const distinct = new Set(latched.map(n => n.note)).size;
+    if (distinct > maxNotes) {
       if (replace) {
-        const oldest = latched.shift();
-        if (oldest) {
-          if ((window as any).SY_LOG) (window as any).SY_LOG(`[MIDI] Latch FIFO: Replacing note ${oldest.note} with ${note}`);
-          this.sendDirectNoteOff(outDevice, oldest, outConfig);
-        }
+        const oldestNote = latched[0].note;
+        if ((window as any).SY_LOG) (window as any).SY_LOG(`[MIDI] Latch FIFO: Replacing note ${oldestNote} with ${note}`);
+        const evicted = latched.filter(n => n.note === oldestNote);
+        const kept = latched.filter(n => n.note !== oldestNote);
+        latched.length = 0;
+        latched.push(...kept);
+        evicted.forEach(n => this.sendDirectNoteOff(outDevice, n));
       } else {
         latched.pop();
         if ((window as any).SY_LOG) (window as any).SY_LOG(`[MIDI] Latch BLOCKED: Limit reached (${maxNotes}) and Replace is OFF`);
@@ -110,30 +125,18 @@ export class SmartLatch {
 
   /** Send note-off for all latched notes on all outputs */
   clearLatchedNotes(outputUpToDate?: string): void {
-    const now = Date.now();
     this.latchedNotesByOutput.forEach((notes, outId) => {
       if (outputUpToDate && outId !== outputUpToDate) return;
-      const outDevice = this.ctx.getMidiAccess()?.outputs.get(outId);
+      const outDevice = this.outputOf(outId);
       if (!outDevice) return;
-      const outConfig = this.ctx.getRoutingConfig()?.registrations[outDevice.name];
-      if (!outConfig) return;
 
-      notes.forEach(n => this.sendDirectNoteOff(outDevice, n, outConfig));
+      notes.forEach(n => this.sendDirectNoteOff(outDevice, n));
 
-      // Send All Notes Off + Sustain Off for each channel
-      const channels = new Set<number>();
-      notes.forEach(n => {
-        let targetCh = -1;
-        if (outConfig.isMulti) targetCh = this.ctx.getGlobalChannel();
-        else if (outConfig.outChannel !== -1) targetCh = outConfig.outChannel;
-        channels.add(targetCh !== -1 ? targetCh : n.channel);
-      });
-
+      // Send All Notes Off + Sustain Off on each channel a note went out on
+      const channels = new Set<number>(notes.map(n => n.channel));
       channels.forEach(ch => {
         const statusCh = ch % 16;
-        [[0xb0 + statusCh, 123, 0], [0xb0 + statusCh, 64, 0]].forEach(msg => {
-          try { outDevice.send(msg); } catch {}
-        });
+        [[0xb0 + statusCh, 123, 0], [0xb0 + statusCh, 64, 0]].forEach(msg => this.send(outDevice, msg));
       });
     });
 
@@ -143,13 +146,23 @@ export class SmartLatch {
 
   // ── Internal ──────────────────────────────────────────────────────────────
 
-  private sendDirectNoteOff(outDevice: any, n: LatchedNote, outConfig: any): void {
-    let targetCh = -1;
-    if (outConfig.isMulti) targetCh = this.ctx.getGlobalChannel();
-    else if (outConfig.outChannel !== -1) targetCh = outConfig.outChannel;
+  /** A Web MIDI output by id, else a virtual instrument (its key is its name). */
+  private outputOf(outId: string): any | null {
+    const real = this.ctx.getMidiAccess()?.outputs.get(outId);
+    if (real) return real;
+    return this.ctx.sendToVirtualOutput ? { id: outId, name: outId } : null;
+  }
 
-    const finalCh = targetCh !== -1 ? targetCh : n.channel;
-    try { outDevice.send(new Uint8Array([0x80 | (finalCh & 0x0f), n.note, 0])); } catch {}
+  private send(outDevice: any, msg: number[]): void {
+    try {
+      if (typeof outDevice?.send === 'function') outDevice.send(msg);
+      else this.ctx.sendToVirtualOutput?.(outDevice.name, msg);
+    } catch {}
+  }
+
+  /** The note off on the channel the note went out on (kept as sent: already remapped). */
+  private sendDirectNoteOff(outDevice: any, n: LatchedNote): void {
+    this.send(outDevice, [0x80 | (n.channel & 0x0f), n.note, 0]);
   }
 
   private async startFadeOut(): Promise<void> {
@@ -159,19 +172,7 @@ export class SmartLatch {
 
     const outputChannels = new Map<string, Set<number>>();
     this.latchedNotesByOutput.forEach((notes, outId) => {
-      const channels = new Set<number>();
-      const outDevice = this.ctx.getMidiAccess()?.outputs.get(outId);
-      const outConfig = outDevice ? this.ctx.getRoutingConfig()?.registrations[outDevice.name] : null;
-
-      notes.forEach(n => {
-        let targetCh = -1;
-        if (outConfig) {
-          if (outConfig.isMulti) targetCh = this.ctx.getGlobalChannel();
-          else if (outConfig.outChannel !== -1) targetCh = outConfig.outChannel;
-        }
-        channels.add(targetCh !== -1 ? targetCh : n.channel);
-      });
-      outputChannels.set(outId, channels);
+      outputChannels.set(outId, new Set(notes.map(n => n.channel)));
     });
 
     if (outputChannels.size === 0) return;

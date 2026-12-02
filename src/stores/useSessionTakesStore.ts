@@ -7,8 +7,10 @@ import { defineStore } from 'pinia'
 import { shallowRef, watch } from 'vue'
 import { userKey } from '@/lib/userKey'
 
-export type TakeApp = 'drum' | 'bass' | 'chord' | 'seq' | 'capt'
-export type TakeKind = 'start' | 'before' | 'gen'
+/** bass: the Drum Machine's bassline (DM Bass); seq / seqbass / arp: the Sequencer's Main / Bass / Arp lanes */
+export type TakeApp = 'drum' | 'bass' | 'chord' | 'seq' | 'seqbass' | 'arp' | 'capt'
+/** import: a MIDI file imported in History (lib/midi-import-takes.ts) */
+export type TakeKind = 'start' | 'before' | 'gen' | 'import'
 export type TakeTarget = string | number
 
 export interface SessionTake {
@@ -21,6 +23,9 @@ export interface SessionTake {
   data: unknown
   /** a short text set when recorded (e.g. the Drum style) */
   note?: string
+  /** the style it was made with (Drum: Techno Complex, Seq: Berlin School · A Minor, Chord: House, AI…);
+   *  a 'before' take: the style of the slot's last take (what it was made with, maybe edited since) */
+  style?: string
 }
 
 const LS_KEY = 'SYCORE_SESSION_TAKES'
@@ -79,14 +84,23 @@ export const useSessionTakesStore = defineStore('sessionTakes', () => {
   function before(app: TakeApp, target: TakeTarget, data: unknown): SessionTake | null {
     const last = lastFor(app, target)
     if (last && same(last.data, data)) return null
-    return push({ app, target, kind: last ? 'before' : 'start', data })
+    return push({ app, target, kind: last ? 'before' : 'start', data, ...(last?.style ? { style: last.style } : {}) })
   }
 
   /** What a Generate made (skipped when it changed nothing). */
-  function after(app: TakeApp, target: TakeTarget, data: unknown, source: 'builtin' | 'ai' = 'builtin', note?: string): SessionTake | null {
+  function after(app: TakeApp, target: TakeTarget, data: unknown, source: 'builtin' | 'ai' = 'builtin', note?: string, style?: string): SessionTake | null {
     const last = lastFor(app, target)
     if (last && same(last.data, data)) return null
-    return push({ app, target, kind: 'gen', source, data, note })
+    return push({ app, target, kind: 'gen', source, data, note, ...(style ? { style } : {}) })
+  }
+
+  /** Takes from outside (History › Import): kept as they are, in order (`note`: the file's name). */
+  function imported(list: { app: TakeApp; target: TakeTarget; data: unknown; note?: string; style?: string }[]): number {
+    let next = [...takes.value]
+    for (const t of list) next.push({ ...t, kind: 'import', id: newId(), at: Date.now(), data: clone(t.data) })
+    for (const app of new Set(list.map(t => t.app))) next = trim(next, app)
+    takes.value = next
+    return list.length
   }
 
   function remove(id: string) { takes.value = takes.value.filter(t => t.id !== id) }
@@ -94,5 +108,5 @@ export const useSessionTakesStore = defineStore('sessionTakes', () => {
   /** A new session: the journal emptied. */
   function clear() { takes.value = []; startedAt.value = Date.now() }
 
-  return { takes, startedAt, before, after, remove, clear, lastFor }
+  return { takes, startedAt, before, after, imported, remove, clear, lastFor }
 })

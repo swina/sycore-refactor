@@ -22,7 +22,7 @@ export function applyThemeChords(chords: ThemeChord[]): { steps: number; dropped
       }
     })
     cp.numSteps = use.length
-  }, { note: 'from the theme' })
+  }, { note: 'from the theme', style: 'Theme' })
   return { steps: use.length, dropped: chords.length - use.length }
 }
 
@@ -36,7 +36,7 @@ export function applyThemeMelody(banks: SeqStepOut[][]): { banks: number[]; drop
     journaled('seq', i, () => {
       seq.banks[i] = { ...seq.banks[i], steps: steps.map(s => ({ ...s })), numSteps: 16, basePatternLength: 16 }
       seq.banks = [...seq.banks]
-    }, { note: 'melody from the theme' })
+    }, { note: 'melody from the theme', style: 'Theme melody' })
     written.push(i)
   })
   if (written.length > 1) seq.chain = Array.from({ length: CHAIN_COUNT }, (_, k) => written[k] ?? null)

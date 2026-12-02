@@ -1735,7 +1735,7 @@ const SEQUENCES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
               </select>
             </div>
             <button
-              @click.stop="journaled('bass', drumStore.activeSequence, () => drumStore.generateBassline(basslineRootNote))"
+              @click.stop="journaled('bass', drumStore.activeSequence, () => drumStore.generateBassline(basslineRootNote), { style: `Bassline · root ${['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][basslineRootNote % 12]}` })"
               class="flex items-center gap-1 px-2 py-0.5 rounded-lg border border-violet-600 bg-violet-600/20 text-violet-300 text-[9px] font-bold hover:bg-violet-600/40 transition-colors"
             >
               <Zap class="w-2.5 h-2.5 text-violet-300" />

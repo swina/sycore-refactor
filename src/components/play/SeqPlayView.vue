@@ -11,7 +11,6 @@ import { SEQ_LANE_CFG, learnName, learnLabel } from '@/lib/seq-lanes'
 import { SEQ_KEY_MODES, SEQ_KEY_MODE_LABEL, SEQ_KEY_MODE_HINT } from '@/lib/seq-key-mode'
 import { useLiveMapStore } from '@/stores/useLiveMapStore'
 import { useUiStore } from '@/stores/useUiStore'
-import { useSeqDeviceParamsStore } from '@/stores/useSeqDeviceParamsStore'
 import { seqSnapshot, rigReports, rigArmed } from '@/lib/rig-live'
 import { useSequencerEngine, NOTE_NAMES, SCALES, STYLES, OWN_GEN_STYLES } from '@/core/engines/sequencer'
 import { transposeDiatonic } from '@/lib/seq-gen/harmony'
@@ -37,10 +36,9 @@ const seqStore = useSeqLaneStore(lane)
 // P1 / P2 → Map · Live Instruments: sending (green) or why not (amber); a click opens the routes
 const liveMap = useLiveMapStore()
 const seqMapOpen = ref(false)
-const devParams = useSeqDeviceParamsStore()
 const {
   steps, gridCurrentStep, isPlaying, numSteps, tempoMultiplier, sequenceDirection, TEMPO_MULTIPLIERS, SEQ_DIRECTIONS,
-  selectedStyle, chordsEnabled, genDensity, rhythmMode, syncopation, euclidRotation, melodyMode, varyAmount, arpNotes, arpModeForGen,
+  selectedStyle, chordsEnabled, chordMode, maxPolyphony, genDensity, rhythmMode, syncopation, euclidRotation, melodyMode, varyAmount, arpNotes, arpModeForGen,
   param1CC, param2CC, param1Variation, param2Variation,
   generateSequence, regenerateParams, updateStep, selectedKey, selectedScale, progKey, selectedOctave, octaveRange,
   scaleFollows, setScaleFollow, isRecording, selectedStepIdx,
@@ -157,7 +155,7 @@ const label = (s) => {
     <SeqStepRecBar class="shrink-0" />
     <!-- lanes: one cell per step, each note a bar at its pitch; under it the note, the velocity meter, M (mute) -->
     <!-- a pattern longer than the View: its pages (the playhead's lit while playing; stopped: click one) -->
-    <div v-if="lanes && viewPage.pages > 1" class="flex items-center gap-1 -mb-1.5 pl-5 text-[9px] font-mono" data-view-pages>
+    <div v-if="lanes && viewPage.pages > 1" class="flex items-center gap-1 -mb-1 pl-5 text-[9px] font-mono" data-view-pages>
       <span class="text-neutral-500 uppercase mr-1">{{ viewPage.start + 1 }}–{{ viewPage.end }} / {{ Math.min(numSteps, steps.length) }}</span>
       <button v-for="p in viewPage.pages" :key="p" type="button" data-view-page
               class="w-5 h-3.5 rounded border font-bold leading-none"
@@ -207,7 +205,7 @@ const label = (s) => {
 
     <!-- the controls: the pattern and Generate's settings (the edit panel's, saved per bank) on the left;
          Vary, P1, P2 and GEN on the right -->
-    <div class="mt-auto flex flex-wrap items-end gap-x-4 gap-y-2 text-[10px] font-mono">
+    <div class="mt-2 flex flex-wrap items-end gap-x-4 gap-y-1 text-[10px] font-mono">
       <div class="flex-1 min-w-0 flex flex-col gap-2">
         <div class="flex flex-wrap items-center gap-3">
           <div class="flex items-center gap-1.5" title="Steps (right-click: MIDI Learn)"
@@ -297,7 +295,18 @@ const label = (s) => {
               <button v-for="m in [['line', 'Line'], ['classic', 'Cls']]" :key="m[0]" :class="seg(melodyMode === m[0])" @click="melodyMode = m[0]">{{ m[1] }}</button>
             </div>
           </div>
-          <div v-if="melodic" class="flex items-center gap-1.5" title="Rhythm — Weighted: the strong steps first, Sync moves them to the weak steps · Euclid: Density's onsets spread evenly, Rot turns them · Random: any step">
+          <div v-if="!ownGen" class="flex items-center gap-1.5"
+               title="Chords — Off: single notes (Melody) · Chd: chords on the scale, from the style's progressions · Alt: chords and single notes (the chord's tones) in turn · Poly: notes per chord (1–4)">
+            <span class="text-neutral-500 uppercase">Chd</span>
+            <div class="flex rounded bg-black/40 border border-neutral-800 p-0.5">
+              <button v-for="m in [['off', 'Off'], ['chords', 'Chd'], ['alt', 'Alt']]" :key="m[0]" :class="seg(chordMode === m[0])" @click="chordMode = m[0]">{{ m[1] }}</button>
+            </div>
+            <select v-if="chordsEnabled" v-model.number="maxPolyphony" title="Poly: notes per chord"
+                    class="bg-neutral-900 border border-neutral-700 rounded px-1 py-0.5 font-bold text-amber-400 outline-none cursor-pointer [color-scheme:dark]">
+              <option v-for="n in [1, 2, 3, 4]" :key="n" :value="n">{{ n }}</option>
+            </select>
+          </div>
+          <div v-if="!ownGen" class="flex items-center gap-1.5" title="Rhythm — Weighted: the strong steps first, Sync moves them to the weak steps · Euclid: Density's onsets spread evenly, Rot turns them · Random: any step">
             <span class="text-neutral-500 uppercase">Rhy</span>
             <div class="flex rounded bg-black/40 border border-neutral-800 p-0.5">
               <button v-for="m in [['weighted', 'Wgt'], ['euclid', 'Eucl'], ['random', 'Rnd']]" :key="m[0]" :class="seg(rhythmMode === m[0])" @click="rhythmMode = m[0]">{{ m[1] }}</button>
@@ -341,9 +350,9 @@ const label = (s) => {
         </div>
         <div class="flex flex-col items-end gap-1">
           <button v-if="isMain" type="button" class="px-1.5 rounded border font-bold" @click="seqMapOpen = true"
-                  :class="liveMap.seqParamsBlock && liveMap.seqParamsBlock !== 'off' ? 'border-amber-500/60 text-amber-400' : liveMap.seqParamsBlock !== 'off' || devParams.count ? 'border-emerald-500/50 text-emerald-300' : 'border-neutral-800 text-neutral-400 hover:text-white'"
-                  :title="liveMap.seqParamsHint || `P1 / P2 → Map slots: ${liveMap.seqRoutes.length} track(s) · MIDI Flow devices with their own CC: ${devParams.count} — click to edit`">
-            → MAP{{ devParams.count ? ` · ${devParams.count} dev` : '' }}{{ liveMap.seqParamsBlock && liveMap.seqParamsBlock !== 'off' ? ' ⚠' : '' }}
+                  :class="liveMap.seqParamsBlock && liveMap.seqParamsBlock !== 'off' ? 'border-amber-500/60 text-amber-400' : liveMap.seqParamsBlock !== 'off' ? 'border-emerald-500/50 text-emerald-300' : 'border-neutral-800 text-neutral-400 hover:text-white'"
+                  :title="liveMap.seqParamsHint || `P1 / P2 → Map slots: ${liveMap.seqRoutes.length} track(s) — click to edit`">
+            → MAP{{ liveMap.seqParamsBlock && liveMap.seqParamsBlock !== 'off' ? ' ⚠' : '' }}
           </button>
           <button data-seq-gen title="Generate: a new pattern by these settings (Vary: the share replaced) — the bank before is kept as a session take"
                   class="px-3 py-2 rounded border border-amber-300 bg-amber-500 text-black text-[13px] font-black uppercase hover:bg-amber-300"

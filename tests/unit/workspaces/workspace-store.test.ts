@@ -172,7 +172,7 @@ describe('Performance (four contexts C1): the song on stage', () => {
   })
 })
 
-import { usePlayView } from '@/composables/usePlayView'
+import { usePlayView, setStandalonePlay } from '@/composables/usePlayView'
 describe('play views', () => {
   beforeEach(() => { localStorage.clear(); setActivePinia(createPinia()) })
   it('Performance shows what plays (settings folded); EDIT unfolds them; Classic: always the full panel', () => {
@@ -185,5 +185,86 @@ describe('play views', () => {
     expect(v.play.value).toBe(false)
     v.toggleEdit()
     expect(v.play.value).toBe(true)
+  })
+})
+
+describe('Desktop: the user\'s desktops', () => {
+  // (no panel mounts here: each one a place saved under its storage key, as a mounted one has live)
+  const placed = (id: string, r = { x: 0, y: 0, w: 960, h: 520 }) => localStorage.setItem(userKey(PANEL_STORAGE_KEYS[id]), JSON.stringify(r))
+  beforeEach(() => {
+    setStandalonePlay('rig-controller', false)
+    localStorage.clear()
+    setActivePinia(createPinia())
+    Object.defineProperty(window, 'innerWidth', { value: 1920, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: 1080, configurable: true })
+  })
+
+  it('save the apps open with their places; loading it opens them there and closes the others; it comes back at start', () => {
+    const ui = useUiStore()
+    const ws = useWorkspaceStore()
+    expect(ws.active).toBe('classic')
+    localStorage.setItem(userKey(PANEL_STORAGE_KEYS['rig-controller']), JSON.stringify({ x: 960, y: 0, w: 960, h: 520 }))
+    ui.openPanel('rig-controller')
+    const d = ws.saveDesktop({ name: 'Live set' })!
+    expect(d.name).toBe('Live set')
+    expect(d.panels).toEqual([{ id: 'rig-controller', rect: { x: 0.5, y: 0, w: 0.5, h: 0.5 }, storageKey: PANEL_STORAGE_KEYS['rig-controller'] }])
+    // another arrangement, then the desktop again
+    ui.closePanel('rig-controller'); ui.openPanel('drum-machine')
+    localStorage.setItem(userKey(PANEL_STORAGE_KEYS['rig-controller']), JSON.stringify({ x: 0, y: 0, w: 300, h: 300 }))
+    ws.loadDesktop(d.id)
+    expect(ui.isPanelOpen('rig-controller')).toBe(true)
+    expect(ui.isPanelOpen('drum-machine')).toBe(false)
+    expect(JSON.parse(localStorage.getItem(userKey(PANEL_STORAGE_KEYS['rig-controller']))!)).toMatchObject({ x: 960, y: 0, w: 960, h: 520 })
+    // a restart: the last desktop used is loaded
+    ui.closePanel('rig-controller')
+    setActivePinia(createPinia())
+    const ws2 = useWorkspaceStore()
+    expect(ws2.currentDesktop?.name).toBe('Live set')
+    ws2.enter()
+    expect(useUiStore().isPanelOpen('rig-controller')).toBe(true)
+  })
+
+  it('Save as: a new one, current; New: empty, nothing current; from another workspace a desktop switches to Desktop', () => {
+    const ui = useUiStore()
+    const ws = useWorkspaceStore()
+    placed('chord-prog')
+    ui.openPanel('chord-prog')
+    const a = ws.saveDesktop({ name: 'A' })!
+    const b = ws.saveDesktop({ name: 'A', asNew: true })!
+    expect(b.name).toBe('A 2')
+    expect(ws.currentDesktopId).toBe(b.id)
+    ws.clearDesktop()
+    expect(ws.currentDesktopId).toBe(null)
+    expect(ui.isPanelOpen('chord-prog')).toBe(false)
+    ws.switchTo('arrange')
+    ws.loadDesktop(a.id)
+    expect(ws.active).toBe('classic')
+    expect(ui.isPanelOpen('chord-prog')).toBe(true)
+    expect(ui.isPanelOpen('session-browser')).toBe(false)
+    ws.deleteDesktop(a.id)
+    expect(ws.desktops.map(d => d.name)).toEqual(['A 2'])
+  })
+
+  it('the Rig Controller: Play view / Edit outside the play-view workspaces too, saved in the desktop', () => {
+    const ws = useWorkspaceStore()
+    const v = usePlayView('rig-controller')
+    expect(v.playViews.value).toBe(true)
+    expect(v.play.value).toBe(false)
+    v.toggleEdit()
+    expect(v.play.value).toBe(true)
+    placed('rig-controller')
+    useUiStore().openPanel('rig-controller')
+    const d = ws.saveDesktop({ name: 'P' })!
+    expect(d.play).toEqual({ 'rig-controller': true })
+    v.toggleEdit()
+    expect(v.play.value).toBe(false)
+    ws.loadDesktop(d.id)
+    expect(v.play.value).toBe(true)
+    // the players too (each its own); not the Map (its header follows the workspace)
+    for (const id of ['drum-machine', 'chord-prog', 'sequencer2', 'session-browser', 'audio-mixer']) {
+      expect(usePlayView(id).playViews.value).toBe(true)
+      expect(usePlayView(id).play.value).toBe(false)
+    }
+    expect(usePlayView('live-map').playViews.value).toBe(false)
   })
 })

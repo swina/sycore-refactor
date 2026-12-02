@@ -32,7 +32,7 @@ The options are listed in the order Generate uses them: Style sets the character
 | **Rhythm: Rnd** | — | every step equally likely |
 | **Melody: Line** (default) | — | a motif (half a bar at 16 steps, one bar at 32) repeated and varied at the end (A A′, A A′ A A″); stepwise motion, a leap followed by a step the other way, tonic-chord notes on the strong positions, ending on the tonic |
 | **Melody: Classic** | — | a random scale note per step, in a random octave of the range |
-| **Chords** | Max Polyphony 1–4 | steps with chords built on the scale, from progressions typical of the style |
+| **Chords** (after Style; Play View: **Chd**) | **Off** / **Chords** / **Alt**; **Poly** (Max Polyphony) 1–4 | **Chords**: steps with chords built on the scale, from progressions typical of the style — the progression's chords split the pattern evenly (at least a beat each), every step that plays takes the chord of its part. **Alt**: chords and single notes in turn within each chord's part (its first step a chord, then a note — one of the chord's tones, an octave up when the Range allows —, a chord…). **Density** = how many steps play, **Rhythm** which (Melody hidden); no ties, each step lasts its gate. Not with Arpeggio, Berlin School, bass styles |
 | **Arpeggio** (Style) | Arp mode (Up, Down…); notes **1-3-5**, **+7**, **Scale** | every step on, in the mode's order; 1-3-5 = the key's chord |
 | **Vary** | 0–100 (default 100) | the share of the pattern replaced (see below) |
 | **P1 / P2 RND%** | −100…+100 | each step's P1 / P2 = the preset's value for that CC, moved at random: + towards 127, − towards 0, 0 = the preset's value |
@@ -70,6 +70,7 @@ Values: **100** = a whole new pattern (default), **25** = a quarter, **0** = not
 | Rhythm (Wgt / Eucl / Rnd) | `src/lib/seq-gen/rhythm.ts` |
 | Melody (Line / Classic) | `src/lib/seq-gen/melody.ts` |
 | Harmony and Arpeggio | `src/lib/seq-gen/harmony.ts` |
+| Chords / Alt | `src/lib/seq-gen/chords.ts` |
 | P1 / P2 RND% | `src/lib/seq-gen/params.ts` |
 | Vary / Mutate | `src/lib/seq-gen/mutate.ts` |
 | Phase plan | `docs/plans/sequencer-generation.md` |

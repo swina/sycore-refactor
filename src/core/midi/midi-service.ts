@@ -679,7 +679,7 @@ export class MidiService {
     this.monitor = new MidiMonitor();
     const isSyncOutputBlocked = (name: string) => !!this.syncOutputBlock?.(name);
     this.transport = new MidiTransport({ getMidiAccess, getRoutingConfig, getVirtualClockTargets, getVirtualTransportTargets, sendToVirtualOutput, isSyncOutputBlocked });
-    this.latch = new SmartLatch({ getMidiAccess, getRoutingConfig, getGlobalChannel });
+    this.latch = new SmartLatch({ getMidiAccess, getRoutingConfig, getGlobalChannel, sendToVirtualOutput });
     this.router = new MidiRouter({
       getMidiAccess,
       getRoutingConfig,
@@ -849,11 +849,9 @@ export class MidiService {
     if (this.virtualOutputs.has(deviceName)) {
       const notes = this.latch.getLatchedNotes(deviceName);
       if (!notes.length) { this.latch.clearNotesByKey(deviceName); return; }
-      const outConfig = this.routingConfig?.registrations[deviceName];
       const channels = new Set<number>();
       notes.forEach(n => {
-        const ch = (outConfig?.outChannel !== undefined && outConfig.outChannel !== -1)
-          ? outConfig.outChannel : n.channel;
+        const ch = n.channel; // the channel it went out on (the latch keeps the output channel)
         channels.add(ch);
         this.sendToVirtualOutput(deviceName, [0x80 | (ch & 0x0f), n.note, 0]);
       });
@@ -1313,6 +1311,38 @@ export class MidiService {
       else if (scheduled && opts?.workerTimed) this.scheduleOnWorker(at!, deliver, opts.workerTag, virt);
       else if (scheduled) setTimeout(deliver, deferMs);
       else deliver();
+    }
+    return true;
+  }
+
+  /**
+   * A CC straight to one device by name (the Sequencer's P1–P8 → Targets), on `channel` (0–15) as is: its
+   * output port(s) of that name (via SY.CORE Link when MIDI Flow says so), else the virtual output / instrument
+   * of that name — as sendNoteTo resolves it. Not sendRawToDeviceByName: that one first follows the routing
+   * matrix of the name as a *source* (the device's own Thru cables), so the CC went to the Thru targets.
+   * false: no output of that name.
+   */
+  sendCCTo(deviceName: string, cc: number, value: number, channel: number): boolean {
+    if (!deviceName) return false;
+    const msg = [0xB0 | (channel & 0x0f), cc & 0x7f, value & 0x7f];
+    const want = deviceName.toLowerCase().trim();
+    const outs = this.midiAccess
+      ? Array.from(this.midiAccess.outputs.values()).filter(o => (o.name ?? '').toLowerCase().trim() === want)
+      : [];
+    const virt = this.virtualOutputs.has(deviceName) ? deviceName
+      : Array.from(this.virtualOutputs.keys()).find(n => n.toLowerCase().trim() === want) ?? null;
+    if (!outs.length && !virt) return false;
+    for (const out of outs) {
+      const name = out.name ?? deviceName;
+      this.logOutbound(name, msg);
+      if (this.viaLink(this.routingConfig?.registrations[name])) { this.linkPort!.send(name, msg); continue; }
+      this.globalSentHashes.set(msg.join(','), Date.now());
+      try { out.send(msg); } catch {}
+    }
+    if (virt) {
+      const linkPortName = this.linkPortOfVirtual(virt);
+      if (linkPortName) { this.logOutbound(virt, msg); this.linkPort!.send(linkPortName, msg); }
+      else this.sendToVirtualOutput(virt, msg);
     }
     return true;
   }

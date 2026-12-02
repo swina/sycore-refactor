@@ -12,7 +12,8 @@ import { rigSlotParam } from '@/lib/rig-actions'
 import { Grid3X3, Play, Square } from 'lucide-vue-next'
 import { useDraggableResizable } from '@/composables/useDraggableResizable'
 import MacOsButtons from '@/components/ui/MacOsButtons.vue'
-import { SLOT_LABELS, SECTION_COUNT, SPLIT_COUNT, TRIGGER_SYNC_OPTIONS, slotState, slotProgress, setTrackOption, toggleSolo, toggleLaneMute, selectSplit, lpGridNote, lpSideNote } from '@/lib/rig-controller'
+import { SLOT_LABELS, SECTION_COUNT, SPLIT_COUNT, TRIGGER_SYNC_OPTIONS, slotState, slotProgress, setTrackOption, toggleSolo, toggleLaneMute, selectSplit, lpGridNote, lpSideNote, lpTopCc } from '@/lib/rig-controller'
+import { LP_LAYOUTS, LP_LAYOUT_LABEL } from '@/lib/rig-lp-layout'
 import { isLiveRow, RIG_ARP_MODES, intensityMode, rigFollowPlay, rigLaneRows, rowLane, liveAppSource, arpeggiatorRow } from '@/lib/rig-live'
 import { midiService } from '@/core/midi/midi-service'
 import { roleId } from '@/lib/rig-midimix'
@@ -132,19 +133,16 @@ const {
   btnIdle,
   btnOn,
   fillClass,
-  lpTop,
-  lpPad,
-  lpSide,
-  lpTopDown,
-  lpTopUp,
+  lpView,
+  lpPress,
+  lpLayout,
+  lpVertical,
+  lpPadsVertical,
+  setLpLayout,
   toggleFollowPlay,
   toggleAutoFill,
   autoFillEvery,
   cycleAutoFillEvery,
-  lpPadDown,
-  lpPadUp,
-  lpSideDown,
-  lpSideUp,
   keyText,
   onKeyShift,
   onKeyMode,
@@ -502,30 +500,43 @@ const arcPath = v => {
         <div :class="play ? 'h-full aspect-square max-w-full select-none [container-type:size]' : 'p-4 rounded-2xl bg-neutral-900 border border-white/10 shadow-inner select-none'">
           <div class="grid gap-1.5" :class="play ? 'h-full' : ''"
                :style="play ? 'grid-template-columns: repeat(9, minmax(0, 1fr)); grid-template-rows: repeat(9, minmax(0, 1fr))' : 'grid-template-columns: repeat(9, 2.6rem)'">
+            <!-- the physical layout (lpView: Default, or Live = lanes as columns, top ⇄ side): each key plays its logical one -->
             <!-- top round buttons -->
-            <button v-for="(t, i) in lpTop" :key="'t' + i"
-                    :class="['mx-auto rounded-full border font-sans font-semibold tracking-tight leading-tight', play ? 'w-4/5 h-4/5 my-auto text-[clamp(9px,2.1cqmin,15px)]' : 'w-9 h-9 text-[9px]', ledClass(t.color)]" :title="t.title ? `${t.id} · ${t.title}` : `${t.id} · ${t.label}`"
-                    @pointerdown="lpTopDown(i)" @pointerup="lpTopUp(i)" @pointerleave="lpTopUp(i)">{{ showLabels || play ? t.label : '' }}</button>
+            <button v-for="(t, i) in lpView.top" :key="'t' + i"
+                    :class="['mx-auto rounded-full border font-sans font-semibold tracking-tight leading-tight', play ? 'w-4/5 h-4/5 my-auto text-[clamp(9px,2.1cqmin,15px)]' : 'w-9 h-9 text-[9px]', ledClass(t.color)]" :title="`CC ${lpTopCc(i)} · ${t.label}`"
+                    @pointerdown="lpPress({ kind: 'top', index: i }, true)" @pointerup="lpPress({ kind: 'top', index: i }, false)" @pointerleave="lpPress({ kind: 'top', index: i }, false)">{{ showLabels || play ? t.short : '' }}</button>
             <span />
             <!-- 8 rows: 8 pads + 1 side button -->
-            <template v-for="row in 8" :key="'r' + row">
-              <button v-for="col in 8" :key="'p' + row + col"
-                      :class="['relative rounded-md border font-sans font-semibold tracking-tight leading-tight', play ? 'w-full h-full text-[clamp(9px,2.6cqmin,14px)]' : 'w-10 h-10 text-[10px]', ledClass(lpPad(row - 1, col - 1).color), col === 1 && row < 6 ? 'uppercase text-amber-300' : '']"
-                      :title="`Note ${lpGridNote(row - 1, col - 1)} · ${lpPad(row - 1, col - 1).label}${row - 1 === 6 && sMode === 'captures' ? ' · right-click: edit in the Piano Roll' : ''}`"
-                      @pointerdown="$event.button !== 2 && lpPadDown(row - 1, col - 1)" @pointerup="$event.button !== 2 && lpPadUp(row - 1, col - 1)" @pointerleave="lpPadUp(row - 1, col - 1)"
-                      @contextmenu.prevent="row - 1 === 6 && sMode === 'captures' && onEditCapture(col - 1)">{{ showLabels || play ? lpPad(row - 1, col - 1).short : '' }} <span class="absolute bottom-1 right-1 opacity-50 text-[9px]">{{ row < 6  ? SLOT_LABELS[col-1] : '' }}</span></button>
-              <button :class="['m-auto rounded-full border font-sans font-normal tracking-tight leading-tight', play ? 'w-4/5 h-4/5 text-[clamp(9px,2.1cqmin,15px)]' : 'w-9 h-9 text-[9px]', ledClass(lpSide(row - 1).color)]"
-                      :title="`Note ${lpSideNote(row - 1)} · ${lpSide(row - 1).label}`"
-                      @pointerdown="lpSideDown(row - 1)" @pointerup="lpSideUp(row - 1)" @pointerleave="lpSideUp(row - 1)">{{ showLabels || play ? lpSide(row - 1).short : '' }}</button>
+            <template v-for="(padRow, r) in lpView.pads" :key="'r' + r">
+              <button v-for="(p, c) in padRow" :key="'p' + r + c"
+                      :class="['relative rounded-md border font-sans font-semibold tracking-tight leading-tight', play ? 'w-full h-full text-[clamp(9px,2.6cqmin,14px)]' : 'w-10 h-10 text-[10px]', ledClass(p.color), p.key.col === 0 && p.key.row < 5 ? 'uppercase text-amber-300' : '']"
+                      :title="`Note ${lpGridNote(r, c)} · ${p.label}${p.key.row === 6 && sMode === 'captures' ? ' · right-click: edit in the Piano Roll' : ''}`"
+                      @pointerdown="$event.button !== 2 && lpPress({ kind: 'pad', row: r, col: c }, true)" @pointerup="$event.button !== 2 && lpPress({ kind: 'pad', row: r, col: c }, false)" @pointerleave="lpPress({ kind: 'pad', row: r, col: c }, false)"
+                      @contextmenu.prevent="p.key.row === 6 && sMode === 'captures' && onEditCapture(p.key.col)">{{ showLabels || play ? p.short : '' }} <span class="absolute bottom-1 right-1 opacity-50 text-[9px]">{{ p.key.row < 5 ? SLOT_LABELS[p.key.col] : '' }}</span></button>
+              <button :class="['m-auto rounded-full border font-sans font-normal tracking-tight leading-tight', play ? 'w-4/5 h-4/5 text-[clamp(9px,2.1cqmin,15px)]' : 'w-9 h-9 text-[9px]', ledClass(lpView.side[r].color)]"
+                      :title="`Note ${lpSideNote(r)} · ${lpView.side[r].label}`"
+                      @pointerdown="lpPress({ kind: 'side', index: r }, true)" @pointerup="lpPress({ kind: 'side', index: r }, false)" @pointerleave="lpPress({ kind: 'side', index: r }, false)">{{ showLabels || play ? lpView.side[r].short : '' }}</button>
             </template>
           </div>
         </div>
         <div v-if="!play" class="space-y-3 max-w-xs">
           <label class="flex items-center gap-2 text-neutral-300"><input v-model="showLabels" type="checkbox" class="accent-amber-400" /> Show labels (the real pads have none)</label>
+          <!-- the Rig page's layout: Default (lanes as rows) or Live (lanes as columns, top ⇄ side) — screen, Launchpad and Live device -->
+          <div class="flex items-center gap-2 text-neutral-300" data-lp-layout
+               title="Default: lanes as rows · Live: lanes as columns, as Live's Session view — the round buttons on top go to the side and the side ones on top. Same functions, the round buttons on every page (their functions the same on Rig, Studio, Step); the grid on Rig and Studio — the Step page keeps its steps in rows. The Launchpad and the Live device follow it">
+            <span>Layout</span>
+            <div class="flex rounded border border-white/10 overflow-hidden">
+              <button v-for="l in LP_LAYOUTS" :key="l" class="px-2 py-0.5 text-[10px] font-bold"
+                      :class="lpLayout === l ? 'bg-amber-500/30 text-amber-200' : 'text-neutral-400 hover:text-white'"
+                      @click="setLpLayout(l)">{{ LP_LAYOUT_LABEL[l] }}</button>
+            </div>
+          </div>
           <label class="flex items-center gap-2 text-neutral-300" title="The CC the DJ Filter (side, row 6) sends while held: your device's cutoff">DJ Filter CC
             <input :value="djFilter.cc" type="number" min="0" max="127" class="w-16 bg-black border border-white/10 rounded px-1.5 py-0.5 text-neutral-200" @change="djFilter.cc = djFilterCc($event.target.value); $event.target.value = djFilter.cc" /></label>
           <section class="p-3 rounded-lg bg-white/[0.03] border border-white/10 space-y-1 text-neutral-300">
             <h3 class="text-[10px] font-bold uppercase tracking-widest text-neutral-500 mb-1">Map</h3>
+            <div v-if="lpPadsVertical" class="text-amber-300">Live layout: rows ↔ columns, top ⇄ side — below, read "row" as column and "Side" as Top</div>
+            <div v-else-if="lpVertical" class="text-amber-300">Live layout, Step page: the steps in rows, top ⇄ side — below, read "Side" as Top</div>
             <div>Rows 1–5 · Drum, Chord, Seq, Bass, Arp × slots A–H (Arp: modes)</div>
             <div>Row 6 · Fill · Auto Fill · Now/Bar · Repeat (hold) · Latch · Drum Chain · Chord Chain · Seq Chain (dark red off · red blinking on)</div>
             <div>Row 7 · Sections 1–8 — or Captures 1–8 (side S·SEC / S·CAP)</div>

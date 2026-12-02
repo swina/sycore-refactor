@@ -255,30 +255,19 @@ export class MidiRouter {
       }
 
       let bytes = data;
-      let shouldForward = true;
 
-      // Smart Latch — triggers for global latch (when device opts in) OR per-device latch
+      // Smart Latch — triggers for global latch (when device opts in) OR per-device latch.
+      // Decided per output channel (after the remap below): with several OUT channels the note is
+      // latched on each of them, and Max notes counts the note once (midi-smart-latch.ts).
       const latch = this.ctx.getSmartLatch();
       const applyLatch = (latch.isActive && outConfig.smartLatch) || !!outConfig.latchEnabled;
-      if (applyLatch && (isNoteOn || isNoteOff)) {
-        const channel = status & 0x0f;
-        const note = data[1];
-        const velocity = data[2];
-
-        if (isNoteOn) {
-          shouldForward = latch.handleNoteOn(outDevice, outConfig, note, velocity, channel, inputId, now);
-        } else if (isNoteOff) {
-          shouldForward = latch.handleNoteOff(outDevice, note, channel);
-        }
-      } else if (latch.isActive && (isNoteOn || isNoteOff) && !outConfig.smartLatch && !outConfig.latchEnabled) {
+      if (!applyLatch && latch.isActive && (isNoteOn || isNoteOff) && !outConfig.smartLatch && !outConfig.latchEnabled) {
         // Once per device (it was logged on every note-on: a CustomEvent per note while playing).
         if (isNoteOn && (window as any).SY_LOG && !latchSkipLogged.has(outDevice.name)) {
           latchSkipLogged.add(outDevice.name);
           (window as any).SY_LOG(`[MIDI] Latch active but skipped for ${outDevice.name} (Device Lock is OFF)`);
         }
       }
-
-      if (!shouldForward) return;
 
       // Channel remapping — the cable's own OUT channels win (several: the
       // message goes out once per channel); else Multi-timbral's part, else
@@ -292,6 +281,14 @@ export class MidiRouter {
           else if (outConfig.outChannel !== -1) targetChs = [outConfig.outChannel];
         }
         for (const targetCh of targetChs) {
+          if (applyLatch && (isNoteOn || isNoteOff)) {
+            const ch = targetCh !== -1 ? targetCh & 0x0f : status & 0x0f;
+            const forward = isNoteOn
+              ? latch.handleNoteOn(outDevice, outConfig, data[1], data[2], ch, inputId, now)
+              : latch.handleNoteOff(outDevice, data[1], ch);
+            if (!forward) continue;
+          }
+          bytes = data;
           if (targetCh !== -1) {
             const newStatus = (status & 0xf0) | (targetCh & 0x0f);
             if (data.length === 2) {

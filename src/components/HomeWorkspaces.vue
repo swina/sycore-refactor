@@ -17,7 +17,7 @@ const ws = useWorkspaceStore()
 
 /** Per workspace: one line, and its object on the picture (% of the image). */
 const INFO = {
-  classic:             { line: 'Empty desktop: open any app from the launcher, placed freely', spot: null },
+  classic:             { line: 'Your desktops: the apps you open, placed and sized freely, saved and loaded back', spot: null },
   studio:              { line: 'Compose and try parts: the players, Rig Controls, the Rig', spot: { x: 71, y: 37, w: 26, h: 34 } },
   arrange:             { line: 'Build the song: the Session Browser, full screen', spot: { x: 32, y: 10, w: 31, h: 54 } },
   performance:         { line: 'The stage: the song, the Rig, the Virtual Device', spot: { x: 50, y: 61, w: 22, h: 30 } },
