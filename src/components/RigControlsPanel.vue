@@ -4,8 +4,10 @@ import RigControlSections from '@/components/RigControlSections.vue'
 import ChordNowDisplay from '@/components/ChordNowDisplay.vue'
 // Rig Controls (Performance): the Rig Controller's controls in their own column — Transport / Clock,
 // Performance, Now / Next and Play. Their state and actions are the Rig engine's (core/engines/rig.js):
-// they work with the Rig panel closed.
-import { Play, Square, Pause } from 'lucide-vue-next'
+// they work with the Rig panel closed. Opened by Studio / Performance, or on its own from APPS (Performance
+// Tools › Rig Controls) — then it has a ✕ and goes into a desktop like any app.
+import { computed } from 'vue'
+import { Play, Square, Pause, X } from 'lucide-vue-next'
 import { songRun, songPaused } from '@/lib/songs'
 import { useDraggableResizable } from '@/composables/useDraggableResizable'
 import { useRigEngine } from '@/core/engines/rig'
@@ -13,7 +15,7 @@ import { countIn } from '@/lib/count-in'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { useUiStore } from '@/stores/useUiStore'
 
-defineEmits(['close'])
+const emit = defineEmits(['close'])
 const { panelStyle, onDragStart, onResizeStart, isMinimized, bringToFront } = useDraggableResizable({
   storageKey: 'SYCORE_POS_RIG_CONTROLS',
   minimizeLabel: 'Rig Controls',
@@ -27,11 +29,21 @@ const { panelStyle, onDragStart, onResizeStart, isMinimized, bringToFront } = us
 const { s, live, playOn, togglePlay, toggleMixer, pauseSong, learnedRing, learnMenu } = useRigEngine()
 const ws = useWorkspaceStore()
 const ui = useUiStore()
+// a workspace that lays it out (Studio, Performance) closes it itself; elsewhere a ✕
+const managed = computed(() => {
+  const w = ws.workspaces.find(x => x.id === ws.active)
+  return [w?.panels, w?.withLive?.panels, w?.withLive?.unlinked?.panels, w?.slot?.panels].some(p => p?.includes('rig-controls'))
+})
 </script>
 
 <template>
   <div class="bg-neutral-950 border border-white/10 rounded-xl shadow-2xl flex flex-col overflow-hidden relative" :style="panelStyle" v-show="!isMinimized" @mousedown.capture="bringToFront">
-    <div class="shrink-0 h-3 touch-none cursor-grab active:cursor-grabbing bg-white/[0.03] hover:bg-white/[0.07]" title="Rig Controls — drag to move" @pointerdown="onDragStart" />
+    <div v-if="managed" class="shrink-0 h-3 touch-none cursor-grab active:cursor-grabbing bg-white/[0.03] hover:bg-white/[0.07]" title="Rig Controls — drag to move" @pointerdown="onDragStart" />
+    <div v-else class="shrink-0 h-6 flex items-center pl-2 pr-1 touch-none cursor-grab active:cursor-grabbing bg-white/[0.03] hover:bg-white/[0.07]" title="Rig Controls — drag to move" @pointerdown="onDragStart">
+      <span class="text-[9px] font-mono font-bold uppercase tracking-widest text-neutral-500">Rig Controls</span>
+      <button type="button" class="ml-auto p-0.5 rounded text-neutral-500 hover:text-white hover:bg-white/10" title="Close"
+              @pointerdown.stop @click="emit('close')"><X class="w-3 h-3" /></button>
+    </div>
     <div class="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-2 pb-2 pt-0.5">
       <div class="flex flex-col gap-2 text-xs min-h-0 h-full">
         <RigControlSections only="transport" />

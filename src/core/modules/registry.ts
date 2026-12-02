@@ -61,6 +61,8 @@ export const moduleRegistry: ModuleManifest[] = [
   { id: 'tracks-player', label: 'Tracks Player', icon: Music, category: 'performance', bg: '/backing-tracks.jpg' },
   { id: 'instrument-cockpit', label: 'DECK', icon: Sparkles, category: 'performance', bg: '/bg-performance.png' },
   { id: 'rig-controller', label: 'Rig Controller', icon: Grid3X3, category: 'performance', bg: '/live-performance-2.png', badge: 'Prototype' },
+  // the central column of Studio / Performance (Transport / Clock, Performance, Now / Next, Play), also on its own (a desktop)
+  { id: 'rig-controls', label: 'Rig Controls', icon: Play, category: 'performance', bg: '/live-performance-2.png' },
   { id: 'live-map', label: 'Live Map', icon: SlidersHorizontal, category: 'performance', bg: '/live-performance-2.png', badge: 'Ableton Live' },
 
   // ── Toolbar/footer-only utilities (no launcher tile) ────────────────────

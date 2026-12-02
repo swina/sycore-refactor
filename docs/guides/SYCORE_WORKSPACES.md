@@ -28,6 +28,7 @@ In **Desktop**, the footer shows the desktop's menu next to the workspaces (**�
 - The **last desktop used** comes back at start and when you switch back to Desktop — as it was **saved** (changes not saved are not kept).
 - Places are kept as parts of the screen: a desktop fits a window of another size. The Audio Mixer and the apps open in the background for MIDI stay open.
 - **Play view / Edit** here too (as in Studio) on the Rig Controller, Drum Machine, Chord Prog, Sequencer, Session Browser and Audio Mixer: Play view folds the settings away (the Rig Controller: the Launchpad filling the panel) and lets the panel be made as small as in Studio; each one's choice is saved with the desktop.
+- **Rig Controls** — the central column of Studio and Performance (Transport / Clock, Performance, Now / Next, Play) — is an app of its own too: APPS › Performance Tools › **Rig Controls**. Open it, place it, save it with the desktop; outside Studio / Performance it has a title bar with **✕**.
 
 Switching never stops the music: the Drum Machine, Chord Prog and Sequencer play on whether their panels are open or not.
 
@@ -62,7 +63,7 @@ The focused row's **Density**, **Swing**, **Gate** and **Intensity** act on the 
 | **Gate** | 127 notes as long as written; lower shortens them, down to 10% | Drum, Seq, Bass, Seq Arp lane, Chord Prog — not the Arpeggiator |
 | **Intensity** | 127 as played; lower scales the velocity / CC 7 | every row (on the Arpeggiator: its rate) |
 
-Under Intensity, with **SEQ**, **BAS** or **ARP** picked, **Mod ON / OFF** — each lane its own (on by default, saved): **ON** the lane sends its **P1 / P2** CCs on every step (and, Main lane, to Map · Live Instruments); **OFF** it doesn't, so an external controller can drive those CCs on the instrument without being overwritten. Notes play as before. Right-click: MIDI Learn (`rig_seq_mod_<seq|bass|arp>`, a press toggles).
+Under Intensity, with **SEQ**, **BAS** or **ARP** picked, **Mod ON / OFF** — each lane its own (on by default, saved): **ON** the lane sends its **P1 / P2** CCs on every step — or, with **P1–P8 → Targets**, the table's CCs (and, Main lane, to Map · Live Instruments); **OFF** it doesn't, so an external controller can drive those CCs on the instrument without being overwritten. Notes play as before. Right-click: MIDI Learn (`rig_seq_mod_<seq|bass|arp>`, a press toggles).
 
 ### Capture clips in the Piano Roll
 

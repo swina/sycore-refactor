@@ -13,6 +13,7 @@ Where to trigger it:
 | Rig Controller (LIVE) | **GEN** on the Seq row | generates in the Chord Prog's key |
 | Rig Controller (LIVE) | **Shift + GEN** (Mutate) | changes part of the pattern: Vary, or 25 % when Vary is at 100 |
 | EDIT panel / Play View | **↻ P1**, **↻ P2**, **↻ P1+P2** | P1 / P2 only: new values on every step, the sequence kept |
+| EDIT panel | **↻** by P3–P8, **↻ P1–P8** | P3–P8 (one, or all eight): new values on every step, the sequence kept |
 | MIDI Learn | `seq_vary` | Vary from an encoder |
 
 Every Generate is recorded in the session journal (one take before, one after), so you can go back. The generation settings are saved per bank.
@@ -37,10 +38,11 @@ The options are listed in the order Generate uses them: Style sets the character
 | **Vary** | 0–100 (default 100) | the share of the pattern replaced (see below) |
 | **P1 / P2 RND%** | −100…+100 | each step's P1 / P2 = the preset's value for that CC, moved at random: + towards 127, − towards 0, 0 = the preset's value |
 | **↻ P1 / ↻ P2 / ↻ P1+P2** | — | new P1 / P2 values only (the same rule as RND%), the notes and the rhythm untouched |
+| **P3–P8 RND%** (EDIT) | −100…+100 | the same for P3–P8, per bank; base = the preset's value of the first CC **P1–P8 → Targets** gives the parameter (64 without one) |
 | **Follow** | Degree (default) / Chrom | how the pattern follows incoming chords and notes: by scale degree, or by semitones |
 | **Fit** (per lane, lanes strip) | SCL / CHD | with Degree: CHD fits the notes onto the Chord Prog's chord (beats on a chord tone, no b9 against it), so borrowed chords don't clash; default CHD on Bass / Arp |
 
-Rhythm and Melody apply in melodic mode and are saved with the bank. P1 / P2 are written in every mode (melodic, Chords, Arpeggio).
+Rhythm and Melody apply in melodic mode and are saved with the bank. P1–P8 are written in every mode (melodic, Chords, Arpeggio); P3–P8 go out only to a lane's **P1–P8 → Targets** ([Sequencer §5.5](./SYCORE_SEQUENCER.md)).
 
 ## Vary and Mutate (Lock)
 
@@ -65,12 +67,13 @@ Values: **100** = a whole new pattern (default), **25** = a quarter, **0** = not
 
 | What | File |
 | --- | --- |
-| User guide | [Sequencer](./SYCORE_SEQUENCER.md) (§5.3 Generating a Pattern, §5.5 P1 / P2) |
+| User guide | [Sequencer](./SYCORE_SEQUENCER.md) (§5.3 Generating a Pattern, §5.5 P1–P8) |
 | Engine: Generate, the Rig's GEN, Vary | `src/core/engines/sequencer.js` (`_generateSequence`, `_generateFresh`, `_rigGenerate`) |
 | Rhythm (Wgt / Eucl / Rnd) | `src/lib/seq-gen/rhythm.ts` |
 | Melody (Line / Classic) | `src/lib/seq-gen/melody.ts` |
 | Harmony and Arpeggio | `src/lib/seq-gen/harmony.ts` |
 | Chords / Alt | `src/lib/seq-gen/chords.ts` |
-| P1 / P2 RND% | `src/lib/seq-gen/params.ts` |
+| P1–P8 RND% | `src/lib/seq-gen/params.ts` |
+| P1–P8 → Targets | `src/lib/seq-param-targets.ts`, `src/stores/useSeqParamTargetsStore.ts` |
 | Vary / Mutate | `src/lib/seq-gen/mutate.ts` |
 | Phase plan | `docs/plans/sequencer-generation.md` |
