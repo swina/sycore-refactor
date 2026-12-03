@@ -81,7 +81,8 @@ export function createMicroFreakReader(out: MIDIOutput, opts: ReaderOptions = {}
   }
 
   /** Name + ID + `chunks` data requests for one preset (0-based). Null when the synth does not answer. */
-  async function readPreset(index: number, chunks: number, verbose = false): Promise<ReadPreset | null> {
+  /** `gapMs`: the pause between data requests (MIDI Control Center makes none: 146 rows in ~0.1 s). */
+  async function readPreset(index: number, chunks: number, verbose = false, gapMs = 15): Promise<ReadPreset | null> {
     const nameR = await request(nameRequest(index), r => r.kind === 'name' || r.kind === 'other')
     if (!nameR) { log(`Preset ${index + 1}: no reply to the name request — check the MIDI In port${opts.inputName ? ` (${opts.inputName})` : ' (none found named MicroFreak)'} and that the MicroFreak is on USB.`); return null }
     if (verbose) log(nameR.kind === 'name' ? `Name: "${nameR.name}", category byte ${nameR.category}.` : `Name request answered with an unknown reply (type 0x${nameR.type.toString(16)}).`)
@@ -95,7 +96,7 @@ export function createMicroFreakReader(out: MIDIOutput, opts: ReaderOptions = {}
       if (!r) { log(`Preset ${index + 1}, chunk ${i}: no reply — stopping (${rows.length} chunks read).`); break }
       if (r.kind !== 'data') { log(`Preset ${index + 1}, chunk ${i}: unexpected reply type 0x${r.type.toString(16)}, ${r.raw.length} bytes — stopping.`); break }
       rows.push(r.row)
-      await wait(15)
+      if (gapMs) await wait(gapMs)
     }
     return {
       preset: index + 1,
@@ -144,9 +145,9 @@ export function createMicroFreakReader(out: MIDIOutput, opts: ReaderOptions = {}
   /**
    * Writes a whole preset (146 rows) to slot `index` (0-based), as MIDI Control Center does: name,
    * begin, start, the rows, each acknowledged before the next. Only slots 449..512, and only an
-   * "Init" slot unless `overwrite`. Then reads it back and compares.
+   * "Init" slot unless `overwrite`. Then reads it back and compares (unless `verify: false`).
    */
-  async function writePreset(index: number, p: { name: string; category: number; rows: Rows }, o: { overwrite?: boolean } = {}): Promise<WriteResult> {
+  async function writePreset(index: number, p: { name: string; category: number; rows: Rows }, o: { overwrite?: boolean; verify?: boolean } = {}): Promise<WriteResult> {
     const slot = index + 1
     if (!isWritableSlot(slot)) return { ok: false, stage: 'guard', error: `slot ${slot} is not writable (only ${WRITABLE_FIRST}..${PRESET_SLOTS})` }
     if (p.rows.length !== CHUNKS_FULL) return { ok: false, stage: 'guard', error: `a preset is ${CHUNKS_FULL} rows, got ${p.rows.length}` }
@@ -167,8 +168,9 @@ export function createMicroFreakReader(out: MIDIOutput, opts: ReaderOptions = {}
         return { ok: false, stage: 'data', previous, error: `row ${i} not acknowledged — the slot is incomplete` }
       }
     }
+    if (o.verify === false) return { ok: true, previous }
     await wait(50)
-    const back = await readPreset(index, CHUNKS_FULL)
+    const back = await readPreset(index, CHUNKS_FULL, false, 0)
     if (!back || back.rows.length !== CHUNKS_FULL) return { ok: false, stage: 'verify', previous, error: 'written, but the read-back failed' }
     const bad = back.rows.findIndex((r, i) => r.some((b, k) => b !== p.rows[i][k]))
     if (bad >= 0) return { ok: false, stage: 'verify', previous, error: `written, but row ${bad} reads back different` }

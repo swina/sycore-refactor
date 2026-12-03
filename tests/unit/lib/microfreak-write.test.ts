@@ -7,6 +7,7 @@ vi.mock('@/core/midi/midi-service', () => ({
 
 import {
   unpack7, pack7, setParamValue, findParam, parsePresetStream, decodeRows, modMatrix, rowsWithMatrix, fromPercent,
+  rowsWithSelectors, selectorIndices,
   nameWriteMessage, writeBeginMessage, writeStartMessage, dataWriteMessage, isWritableSlot, cleanName, parseReply, isAck,
 } from '@/lib/microfreak/sysex'
 import { createMicroFreakReader } from '@/lib/microfreak/reader'
@@ -38,6 +39,16 @@ describe('MicroFreak preset write', () => {
       ...edited.map((r, i) => dataWriteMessage(r, i, edited.length)),
     ]
     expect(ours).toEqual(capture.messages)
+  })
+
+  it('selectors: Filter type / Cycling Env mode / LFO shape as index × 32767 / steps', () => {
+    const before = selectorIndices(decodeRows(rows))
+    expect(rowsWithSelectors(rows, before)).toEqual(rows)                      // unchanged: untouched
+    const out = decodeRows(rowsWithSelectors(rows, { filterType: 2, cycMode: 2, lfoShape: 5 }))
+    expect(selectorIndices(out)).toEqual({ filterType: 2, cycMode: 2, lfoShape: 5 })
+    expect(findParam(out, 'EG1', 'Mode')?.value).toBe(32767)
+    expect(findParam(decodeRows(rowsWithSelectors(rows, { lfoShape: 1 })), 'LFO', 'Shape')?.value).toBe(6553)  // as the unit stores it
+    expect(() => rowsWithSelectors(rows, { filterType: 3 })).toThrow()
   })
 
   it('unchanged matrix: rows untouched', () => {
@@ -90,6 +101,9 @@ describe('MicroFreak preset write', () => {
     const r = await reader.writePreset(448, { name: 'Revert to Iron', category: 9, rows })
     expect(r).toEqual({ ok: true, previous: 'Init' })
     expect(stored).toEqual(rows)
+    const sent = out.send.mock.calls.length
+    expect((await reader.writePreset(448, { name: 'Revert to Iron', category: 9, rows }, { overwrite: true, verify: false })).ok).toBe(true)
+    expect(out.send.mock.calls.length - sent).toBe(1 + 3 + 146)             // name check + write, no read-back
     const again = await reader.writePreset(448, { name: 'Other', category: 9, rows })
     expect(again.ok).toBe(false)
     expect(again.error).toMatch(/not Init/)

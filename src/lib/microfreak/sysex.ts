@@ -361,4 +361,35 @@ export function rowsWithMatrix(rows: Rows, matrix: { row: string; cells: { col: 
   return pack7(b)
 }
 
+/** The panel's selectors with no CC (LEDs on the unit): [section, param] by key. Order of values: as on the panel. */
+export const SELECTORS = {
+  filterType: ['VCF', 'Type'],     // LPF / BPF / HPF
+  cycMode: ['EG1', 'Mode'],        // Env / Run / Loop (order unverified)
+  lfoShape: ['LFO', 'Shape'],      // Sine / Tri / Saw / Square / S&H / Slew S&H (order unverified)
+} as const
+export type SelectorKey = keyof typeof SELECTORS
+
+/** The selectors' indices in a preset (null when not found or not discrete). */
+export function selectorIndices(p: MfPreset): Record<SelectorKey, number | null> {
+  const out = {} as Record<SelectorKey, number | null>
+  for (const [k, [sec, name]] of Object.entries(SELECTORS) as [SelectorKey, readonly [string, string]][]) out[k] = findParam(p, sec, name)?.index ?? null
+  return out
+}
+
+/** The rows with these selector indices set (value = index × 32767 / steps, as the unit stores them); unchanged ones untouched. */
+export function rowsWithSelectors(rows: Rows, sel: Partial<Record<SelectorKey, number | null>>): Rows {
+  const b = unpack7(rows)
+  const p = parsePresetStream(b)
+  for (const [k, index] of Object.entries(sel) as [SelectorKey, number | null][]) {
+    if (index == null) continue
+    const [sec, name] = SELECTORS[k]
+    const cur = findParam(p, sec, name)
+    if (!cur || !(cur.steps > 0 && cur.steps < 0x80)) throw new Error(`selector ${sec}.${name} not in the preset`)
+    if (!Number.isInteger(index) || index < 0 || index > cur.steps) throw new Error(`selector ${sec}.${name}: index ${index} out of 0..${cur.steps}`)
+    if (cur.index === index) continue
+    setParamValue(b, sec, name, Math.round((index * 32767) / cur.steps))
+  }
+  return pack7(b)
+}
+
 export const hex = (a: ArrayLike<number>) => Array.from(a, b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ')

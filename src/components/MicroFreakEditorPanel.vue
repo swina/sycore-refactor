@@ -15,7 +15,7 @@ import { useMidiStore } from '@/stores/useMidiStore'
 import { midiService } from '@/core/midi/midi-service'
 import { userKey } from '@/lib/userKey'
 import { soundDesignPort } from '@/lib/sound-design'
-import { decodeRows, CHUNKS_PARAMS, CHUNKS_FULL, PRESET_SLOTS, WRITABLE_FIRST, NAME_MAX, modMatrix, rowsWithMatrix, cleanName, isWritableSlot } from '@/lib/microfreak/sysex'
+import { decodeRows, CHUNKS_PARAMS, CHUNKS_FULL, PRESET_SLOTS, WRITABLE_FIRST, NAME_MAX, modMatrix, rowsWithMatrix, rowsWithSelectors, selectorIndices, cleanName, isWritableSlot } from '@/lib/microfreak/sysex'
 import { createMicroFreakReader, microFreakOutput } from '@/lib/microfreak/reader'
 import {
   ED_PARAMS, ED_SECTIONS, CHARACTERS, defaultValues, valuesFromPreset, synthOnlyInfo, categoryOf,
@@ -159,6 +159,7 @@ async function loadFromSynth(no = presetNo.value) {
     let last = ''
     reader = activeReader = createMicroFreakReader(out, { inputName, log: l => { last = l } })
     trace(`Reading preset ${n} (out "${out.name}", in "${inputName ?? 'any'}")…`)
+    if (written?.slot === n) written = null     // the unit may have changed it (Save on the unit)
     const p = await reader.readPreset(n - 1, CHUNKS_PARAMS)
     if (gen !== readGen) return
     if (reader.stopped) { trace(`Read of ${n} stopped for a newer one.`); return }
@@ -168,7 +169,7 @@ async function loadFromSynth(no = presetNo.value) {
     history.value = [...history.value.slice(-49), values.value]
     values.value = r.values
     fromDump.value = new Set(r.fromDump)
-    loaded.value = { preset: p.preset, name: p.name, category: p.category, info: synthOnlyInfo(dump), matrix: modMatrix(dump) }
+    loaded.value = { preset: p.preset, name: p.name, category: p.category, info: synthOnlyInfo(dump), matrix: modMatrix(dump), selectors: selectorIndices(dump) }
     trace(`Loaded ${p.preset} "${p.name}" (${p.rows.length} chunks) — the controls show the stored preset (nothing sent).`)
   } catch (e) {
     if (gen === readGen) trace(`Read failed: ${e?.message ?? e}`)
@@ -300,9 +301,13 @@ const writeSlot = ref((() => { try { return Number(localStorage.getItem(userKey(
 watch(writeSlot, v => { try { localStorage.setItem(userKey(LS_WRITE_SLOT), String(v)) } catch {} })
 const writeName = ref('')
 const writeMatrix = ref(null)       // [{ row, cells: [{ col, amount }] }], editable copy of loaded.matrix
+const writeSel = ref(null)          // { filterType, cycMode, lfoShape }: indices, editable copy of loaded.selectors
 const writing = ref(false)
+let keepEdits = false               // loaded set by a write: the grid keeps edits made meanwhile
 watch(loaded, l => {
+  if (keepEdits) { keepEdits = false; return }
   writeMatrix.value = l?.matrix ? l.matrix.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) })) : null
+  writeSel.value = l?.selectors ? { ...l.selectors } : null
   writeName.value = l?.name ?? ''
 })
 const matrixChanged = (r, c) => {
@@ -314,43 +319,133 @@ function setCell(c, v) {
   c.amount = Number.isFinite(n) ? Math.max(-100, Math.min(100, n)) : c.amount
 }
 
+/** From the Panel view's LEDs: a selector's index. */
+function setSelector(key, index) { if (writeSel.value) writeSel.value = { ...writeSel.value, [key]: index } }
+const editsCount = computed(() => {
+  const l = loaded.value
+  if (!l) return 0
+  let n = 0
+  for (const r of writeMatrix.value ?? []) for (const c of r.cells) if (l.matrix?.find(x => x.row === r.row)?.cells.find(x => x.col === c.col)?.amount !== c.amount) n++
+  for (const [k, v] of Object.entries(writeSel.value ?? {})) if (l.selectors?.[k] !== v) n++
+  return n
+})
+
 /** From the Panel view's matrix: destination row, source column, amount. */
 function setMatrixCell(row, col, amount) {
   const c = writeMatrix.value?.find(r => r.row === row)?.cells.find(x => x.col === col)
   if (c) c.amount = amount
 }
 
-async function writeToSlot() {
+// The rows last written to a slot (exactly what it holds): Auto writes build on them, no read.
+let written = null                  // { slot, rows }
+const confirmedSlots = new Set()    // slots the user agreed to overwrite, or written from Init (this session)
+/** The app's question before overwriting a slot not named Init: { slot, previous, name, auto, resolve } */
+const overwriteAsk = ref(null)
+function askOverwrite(slot, previous, name, auto) {
+  return new Promise(resolve => { overwriteAsk.value = { slot, previous, name, auto, resolve } })
+}
+function answerOverwrite(yes) {
+  const a = overwriteAsk.value
+  if (!a) return
+  overwriteAsk.value = null
+  if (yes) confirmedSlots.add(a.slot)
+  a.resolve(yes)
+}
+
+/** Auto switched on: the slot checked now (asked once if not Init), not in the middle of an edit. */
+async function armAuto() {
+  const slot = writeSlot.value | 0
+  if (!isWritableSlot(slot)) { autoWrite.value = false; trace(`Auto: slot ${slot} — only ${WRITABLE_FIRST}..${PRESET_SLOTS}.`); return }
+  if (confirmedSlots.has(slot) || !device.value) return
+  const out = await microFreakOutput(device.value)
+  if (!out) return
+  const inputs = midiService.getInputs().map(p => p.name)
+  const inputName = inputs.find(x => x === device.value) ?? inputs.find(x => /microfreak/i.test(x))
+  const reader = createMicroFreakReader(out, { inputName })
+  let name
+  try { name = await reader.readName(slot - 1) } finally { reader.dispose() }
+  if (name === undefined) { autoWrite.value = false; trace('Auto: no reply from the MicroFreak.'); return }
+  if (/^init$/i.test((name ?? '').trim())) { confirmedSlots.add(slot); return }
+  if (!(await askOverwrite(slot, name, cleanName(writeName.value), true))) autoWrite.value = false
+}
+const LS_AUTO = 'SYCORE_MF_EDITOR_AUTO_WRITE'
+const autoWrite = ref((() => { try { return localStorage.getItem(userKey(LS_AUTO)) === '1' } catch { return false } })())
+watch(autoWrite, v => { try { localStorage.setItem(userKey(LS_AUTO), v ? '1' : '0') } catch {} ; if (v) armAuto() })
+watch(writeSlot, () => { if (autoWrite.value) armAuto() })
+let autoTimer = 0
+let writeAgain = false              // a change came while writing: write once more after
+// While a Matrix cell is dragged, no write: the redraw on every mouse move delays each of the ~150
+// acknowledged messages by a frame (2.7 s instead of 0.27). Written on release.
+let cellDragging = false
+function scheduleAuto(ms) {
+  if (!autoWrite.value || !editsCount.value || cellDragging) return
+  clearTimeout(autoTimer)
+  autoTimer = setTimeout(() => writeToSlot({ auto: true }), ms)
+}
+watch([writeMatrix, writeSel], () => scheduleAuto(300), { deep: true })
+function onCellDrag(on) {
+  cellDragging = on
+  if (on) clearTimeout(autoTimer)
+  else scheduleAuto(30)
+}
+
+/**
+ * The loaded preset with its edited Matrix / LEDs, written to the slot. Manual: confirm a
+ * non-Init slot, read back and compare. Auto (each change): no question once the slot is agreed,
+ * no read-back (every row is acknowledged), the previous write's rows as the base.
+ */
+async function writeToSlot({ auto = false } = {}) {
   const src = loaded.value
   if (!device.value || !src?.matrix || !writeMatrix.value) return
-  if (reading.value || writing.value || finding.value) { trace('Busy with the synth: try again.'); return }
+  if (writing.value) { if (auto) writeAgain = true; return }
+  if (reading.value || finding.value) { if (auto) { clearTimeout(autoTimer); autoTimer = setTimeout(() => writeToSlot({ auto: true }), 300) } else trace('Busy with the synth: try again.'); return }
   const slot = writeSlot.value | 0
   if (!isWritableSlot(slot)) { trace(`Write: slot ${slot} — only ${WRITABLE_FIRST}..${PRESET_SLOTS}.`); return }
   const name = cleanName(writeName.value)
   if (!name) { trace('Write: the name is empty.'); return }
   writing.value = true
   let reader = null
-  let done = false
+  let done = null
+  const t0 = performance.now()
   try {
     const out = await microFreakOutput(device.value)
     if (!out) { trace(`Output "${device.value}" not found.`); return }
     const inputs = midiService.getInputs().map(p => p.name)
     const inputName = inputs.find(x => x === device.value) ?? inputs.find(x => /microfreak/i.test(x))
     reader = createMicroFreakReader(out, { inputName, log: l => trace(l) })
-    trace(`Write: reading preset ${src.preset} whole…`)
-    const p = await reader.readPreset(src.preset - 1, CHUNKS_FULL)
-    if (!p || p.rows.length !== CHUNKS_FULL) { trace(`Write: preset ${src.preset} could not be read whole (${p?.rows.length ?? 0}/${CHUNKS_FULL}) — nothing written.`); return }
-    const rows = rowsWithMatrix(p.rows, writeMatrix.value)
-    const preset = { name, category: p.category ?? src.category ?? 0, rows }
-    trace(`Write: "${name}" → slot ${slot}…`)
-    let r = await reader.writePreset(slot - 1, preset)
-    if (!r.ok && r.stage === 'guard' && r.previous != null) {
-      if (!window.confirm(`Slot ${slot} holds "${r.previous}". Overwrite it with "${name}"?`)) { trace('Write cancelled — nothing written.'); return }
-      r = await reader.writePreset(slot - 1, preset, { overwrite: true })
+    let base = written && written.slot === src.preset ? written.rows : null
+    let category = src.category ?? 0
+    if (!base) {
+      trace(`Write: reading preset ${src.preset} whole…`)
+      const p = await reader.readPreset(src.preset - 1, CHUNKS_FULL, false, 0)
+      if (!p || p.rows.length !== CHUNKS_FULL) { trace(`Write: preset ${src.preset} could not be read whole (${p?.rows.length ?? 0}/${CHUNKS_FULL}) — nothing written.`); return }
+      base = p.rows
+      category = p.category ?? category
     }
-    if (!r.ok) { trace(`Write ${r.stage === 'guard' ? 'refused' : 'FAILED'}: ${r.error}`); return }
-    trace(`Written "${name}" to slot ${slot} and verified (read back identical). Was "${r.previous ?? '?'}".`)
-    done = true
+    const tRead = performance.now() - t0
+    const matrix = writeMatrix.value.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) }))
+    const selectors = { ...(writeSel.value ?? {}) }
+    const rows = rowsWithSelectors(rowsWithMatrix(base, matrix), selectors)
+    const preset = { name, category, rows }
+    const verify = !auto
+    let r = await reader.writePreset(slot - 1, preset, { overwrite: confirmedSlots.has(slot), verify })
+    if (!r.ok && r.stage === 'guard' && r.previous != null) {
+      if (auto) {
+        // never a question in the middle of an edit: Auto stops, the question comes up, Auto again if yes
+        autoWrite.value = false
+        trace(`Auto stopped: slot ${slot} holds "${r.previous}".`)
+        if (await askOverwrite(slot, r.previous, name, true)) { autoWrite.value = true; setTimeout(() => writeToSlot({ auto: true }), 0) }
+        return
+      }
+      if (!(await askOverwrite(slot, r.previous, name, false))) { trace('Write cancelled — nothing written.'); return }
+      r = await reader.writePreset(slot - 1, preset, { overwrite: true, verify })
+    }
+    if (!r.ok) { trace(`Write ${r.stage === 'guard' ? 'refused' : 'FAILED'}: ${r.error}`); written = null; if (auto) autoWrite.value = false; return }
+    confirmedSlots.add(slot)                                    // now ours: rewrite it without asking
+    written = { slot, rows }
+    done = { slot, name, category, rows, matrix, selectors }
+    const ms = Math.round(performance.now() - t0)
+    trace(`${auto ? 'Auto-written' : 'Written'} "${name}" to slot ${slot}${verify ? ' and verified (read back identical)' : ''} — ${ms} ms${tRead > 5 ? ` (read of preset ${src.preset} ${Math.round(tRead)} ms + write ${ms - Math.round(tRead)} ms)` : ' (no read)'}.`)
   } catch (e) {
     trace(`Write failed: ${e?.message ?? e}`)
   } finally {
@@ -358,10 +453,17 @@ async function writeToSlot() {
     writing.value = false
   }
   if (done) {
-    goToPreset(slot, name)                          // the synth plays the written slot
-    await new Promise(r => setTimeout(r, 200))
-    await loadFromSynth(slot)
+    // the synth plays the written slot; the knobs moved here (CC, not in the preset) sent again over it
+    goToPreset(done.slot, done.name)
+    await new Promise(r => setTimeout(r, 120))
+    const ch = channel.value
+    send(ED_PARAMS.filter(p => !fromDump.value.has(p.id)).map(p => [0xb0 | ch, p.cc, values.value[p.id]]))
+    const dump = decodeRows(done.rows)
+    keepEdits = true
+    loaded.value = { preset: done.slot, name: done.name, category: done.category, info: synthOnlyInfo(dump), matrix: modMatrix(dump), selectors: selectorIndices(dump) }
+    presetNo.value = done.slot
   }
+  if (writeAgain) { writeAgain = false; if (autoWrite.value && editsCount.value) writeToSlot({ auto: true }) }
 }
 
 // ── Generator ──────────────────────────────────────────────────────────────
@@ -398,7 +500,7 @@ const sections = computed(() => ED_SECTIONS.map(name => ({ name, params: ED_PARA
 const oscList = oscOptions()
 const oscIndex = computed(() => ccToType(values.value.type))
 
-onUnmounted(() => { if (raf) cancelAnimationFrame(raf); clearTimeout(followTimer); queued = null; activeReader?.stop() })
+onUnmounted(() => { if (raf) cancelAnimationFrame(raf); clearTimeout(followTimer); clearTimeout(autoTimer); queued = null; activeReader?.stop() })
 onMounted(() => {
   if (uiStore.isMicroFreakEditorOpen) bringToFront()
   // opened on a MicroFreak already playing a preset: load it
@@ -477,8 +579,8 @@ onMounted(() => {
     <!-- Body -->
     <div class="flex-1 min-h-0 flex overflow-hidden">
       <div v-if="view === 'panel'" class="flex-1 min-w-0 overflow-y-auto custom-scrollbar p-3">
-        <MicroFreakHardwarePanel :values="values" :from-dump="fromDump" :locked="locked" :loaded="loaded" :matrix-edit="writeMatrix"
-          @set="(p, v) => setParam(p, v)" @lock="toggleLock" @cell="setMatrixCell" />
+        <MicroFreakHardwarePanel :values="values" :from-dump="fromDump" :locked="locked" :loaded="loaded" :matrix-edit="writeMatrix" :sel-edit="writeSel"
+          @set="(p, v) => setParam(p, v)" @lock="toggleLock" @cell="setMatrixCell" @sel="setSelector" @cell-drag="onCellDrag" />
       </div>
       <div v-else class="flex-1 min-w-0 overflow-y-auto custom-scrollbar p-3 grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); align-content: start;">
         <section v-for="sec in sections" :key="sec.name" class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
@@ -524,7 +626,7 @@ onMounted(() => {
         <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
           <h4 class="text-[10px] font-black uppercase tracking-widest text-neutral-500 mb-1">Write to slot</h4>
           <template v-if="writeMatrix">
-            <p class="text-[9px] text-neutral-500 mb-1">Preset {{ loaded.preset }} with this Mod Matrix (%). The knobs are not written.</p>
+            <p class="text-[9px] text-neutral-500 mb-1">Preset {{ loaded.preset }} with this Mod Matrix (%) and the Panel view's filter / Cycling Env / LFO LEDs<template v-if="editsCount"> · <span class="text-amber-300">{{ editsCount }} changed</span></template>. The knobs are not written.</p>
             <table class="w-full text-[9px] font-mono mb-2">
               <tr><td></td><td v-for="c in writeMatrix[0].cells" :key="c.col" class="text-neutral-500 text-center truncate max-w-[34px]" :title="c.col">{{ c.col.slice(0, 5) }}</td></tr>
               <tr v-for="r in writeMatrix" :key="r.row">
@@ -544,7 +646,11 @@ onMounted(() => {
             <div class="flex items-center gap-1">
               <span class="text-[9px] text-neutral-500 w-8">Slot</span>
               <input v-model.number="writeSlot" type="number" :min="WRITABLE_FIRST" :max="PRESET_SLOTS" class="w-14 bg-black border border-neutral-700 rounded px-1 py-0.5 text-[10px] font-mono text-teal-300 focus:outline-none" />
-              <button @click="writeToSlot" :disabled="writing || reading || !device || !isWritableSlot(writeSlot)"
+              <label class="ml-1 flex items-center gap-1 text-[9px] cursor-pointer" :class="autoWrite ? 'text-amber-300' : 'text-neutral-500'"
+                title="Auto: every Matrix / LED change is written to the slot at once and the synth reloads it, so you hear it (~0.3 s; no read-back). The knobs you moved are sent again over it.">
+                <input v-model="autoWrite" type="checkbox" class="accent-amber-400 w-3 h-3" /> Auto
+              </label>
+              <button @click="writeToSlot()" :disabled="writing || reading || !device || !isWritableSlot(writeSlot)"
                 class="ml-auto flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/90 hover:bg-amber-400 text-black text-[10px] font-bold disabled:opacity-40"
                 :title="`Write over SysEx to slot ${writeSlot} (only ${WRITABLE_FIRST}..${PRESET_SLOTS}; a slot not named Init asks first), then read back and compare`">
                 <Loader2 v-if="writing" class="w-3 h-3 animate-spin" /><Upload v-else class="w-3 h-3" /> Write
@@ -566,6 +672,27 @@ onMounted(() => {
           Teal: as read from the synth. Amber: changed here. Load from synth reads the stored preset, not edits made on the unit.
         </p>
       </aside>
+    </div>
+
+    <!-- Write to slot: overwrite a slot not named Init? -->
+    <div v-if="overwriteAsk" class="absolute inset-0 z-40 flex items-center justify-center bg-black/50" @mousedown.self="answerOverwrite(false)">
+      <div class="w-[380px] bg-neutral-900 border border-amber-500/40 rounded-xl shadow-2xl p-4">
+        <div class="flex items-start gap-2 mb-3">
+          <AlertTriangle class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <div class="flex-1">
+            <p class="text-[12px] text-neutral-100 font-bold">Overwrite slot {{ overwriteAsk.slot }}?</p>
+            <p class="text-[11px] text-neutral-400 mt-1">It holds <span class="font-mono text-teal-300">{{ overwriteAsk.previous || '(no name)' }}</span>, not Init. It will be replaced by <span class="font-mono text-amber-300">{{ overwriteAsk.name }}</span>.</p>
+            <p v-if="overwriteAsk.auto" class="text-[10px] text-neutral-500 mt-1">Auto writes every change there — you won't be asked again for this slot in this session.</p>
+          </div>
+          <button @click="answerOverwrite(false)" class="text-neutral-500 hover:text-white"><X class="w-3.5 h-3.5" /></button>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button @click="answerOverwrite(false)" class="px-3 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-[11px]">Cancel</button>
+          <button @click="answerOverwrite(true)" class="flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-500/90 hover:bg-amber-400 text-black text-[11px] font-bold">
+            <Upload class="w-3 h-3" /> Overwrite
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Sound Design: copy the panel to the Init slot, or start from the Init sound -->

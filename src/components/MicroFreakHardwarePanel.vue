@@ -15,8 +15,10 @@ const props = defineProps({
   loaded:   { type: Object, default: null },    // { preset, name, category, info }
   /** The Mod Matrix being edited for Write to slot (modMatrix's shape); null: the loaded one, read-only. */
   matrixEdit: { type: Array, default: null },
+  /** The LEDs being edited for Write to slot: { filterType, cycMode, lfoShape } indices; null: read-only. */
+  selEdit: { type: Object, default: null },
 })
-const emit = defineEmits(['set', 'lock', 'cell'])
+const emit = defineEmits(['set', 'lock', 'cell', 'sel', 'cell-drag'])
 
 const P = Object.fromEntries(ED_PARAMS.map(p => [p.id, p]))
 const ring = id => (props.fromDump.has(id) ? '#2dd4bf' : '#f59e0b')
@@ -35,10 +37,12 @@ function setType(i) { set('type', typeToCc(Math.max(1, Math.min(OSC_COUNT - 1, i
 
 // read-only LEDs from the loaded preset
 const info = computed(() => Object.fromEntries((props.loaded?.info ?? []).map(i => [i.label, i.value])))
-const filterType = computed(() => info.value['Filter type'] ?? null)
-const idxOf = s => (typeof s === 'string' && s.startsWith('#') ? Number(s.slice(1)) : null)
-const cycMode = computed(() => idxOf(info.value['Cycling Env mode']))
-const lfoShape = computed(() => idxOf(info.value['LFO shape']))
+// LEDs: the loaded preset's, or the ones picked here (a click; written with Write to slot)
+const FILTER_TYPES = ['LPF', 'BPF', 'HPF']
+const sel = computed(() => props.selEdit ?? props.loaded?.selectors ?? {})
+const selChanged = (k, i) => !!props.selEdit && props.selEdit[k] === i && props.loaded?.selectors?.[k] !== i
+const pick = (k, i) => { if (props.selEdit) emit('sel', k, i) }
+const ledTitle = what => (props.selEdit ? `${what} — no CC: click to pick, written with Write to slot` : `${what} — no CC: load a preset to edit it`)
 // Mod matrix: sources as rows, destinations as columns, as on the unit. No CC: edited here it is
 // written with Write to slot (drag a cell up / down, Shift fine; click to type).
 const M_SRC = Object.values(MATRIX_COLS)
@@ -59,12 +63,14 @@ function cellDown(e, src, i, a) {
   const move = ev => {
     const dy = y0 - ev.clientY
     if (!moved && Math.abs(dy) < 3) return
+    if (!moved) emit('cell-drag', true)
     moved = true
     emit('cell', M_DST[i], src, Math.max(-100, Math.min(100, Math.round(a + dy * (ev.shiftKey ? 0.25 : 1)))))
   }
   const up = () => {
     removeEventListener('mousemove', move); removeEventListener('mouseup', up)
-    if (!moved) editingCell.value = `${src}|${i}`
+    if (moved) emit('cell-drag', false)
+    else editingCell.value = `${src}|${i}`
   }
   addEventListener('mousemove', move)
   addEventListener('mouseup', up)
@@ -173,9 +179,9 @@ const rows = {
           <div class="mf-sec w-[300px]">
             <div class="mf-title">Analog Filter</div>
             <div class="flex items-center justify-around">
-              <div class="flex flex-col gap-1" title="Filter type — no CC: set it on the unit (shown from the loaded preset)">
-                <div v-for="t in ['LPF', 'BPF', 'HPF']" :key="t" class="flex items-center gap-1.5 text-[11px] text-neutral-300">
-                  <span class="mf-led" :class="{ on: filterType === t }" />{{ t }}
+              <div class="flex flex-col gap-1" :title="ledTitle('Filter type')">
+                <div v-for="(t, i) in FILTER_TYPES" :key="t" class="flex items-center gap-1.5 text-[11px] text-neutral-300" :class="{ 'mf-pick': selEdit }" @click="pick('filterType', i)">
+                  <span class="mf-led" :class="{ on: sel.filterType === i, changed: selChanged('filterType', i) }" />{{ t }}
                 </div>
               </div>
               <div v-for="k in rows.filter" :key="k.id" class="mf-knob">
@@ -187,9 +193,9 @@ const rows = {
           <div class="mf-sec w-[350px]">
             <div class="mf-title">Cycling Envelope</div>
             <div class="flex items-center justify-around">
-              <div class="flex flex-col gap-1" title="Mode — no CC: set it on the unit (shown from the loaded preset)">
-                <div v-for="(m, i) in ['Env', 'Run', 'Loop']" :key="m" class="flex items-center gap-1.5 text-[11px] text-neutral-300">
-                  <span class="mf-led" :class="{ on: cycMode === i }" />{{ m }}
+              <div class="flex flex-col gap-1" :title="ledTitle('Mode')">
+                <div v-for="(m, i) in ['Env', 'Run', 'Loop']" :key="m" class="flex items-center gap-1.5 text-[11px] text-neutral-300" :class="{ 'mf-pick': selEdit }" @click="pick('cycMode', i)">
+                  <span class="mf-led" :class="{ on: sel.cycMode === i, changed: selChanged('cycMode', i) }" />{{ m }}
                 </div>
               </div>
               <div v-for="k in rows.cyc" :key="k.id" class="mf-knob">
@@ -218,9 +224,9 @@ const rows = {
           <div class="mf-sec w-[300px]">
             <div class="mf-title">LFO</div>
             <div class="flex items-end justify-around">
-              <div class="grid grid-cols-2 gap-x-3 gap-y-1 self-center" title="Shape — no CC: set it on the unit (shown from the loaded preset)">
-                <div v-for="(s, i) in LFO_SHAPES" :key="s" class="flex items-center gap-1 text-[10px] text-neutral-300">
-                  <span class="mf-led" :class="{ on: lfoShape === i }" />{{ s }}
+              <div class="grid grid-cols-2 gap-x-3 gap-y-1 self-center" :title="ledTitle('Shape')">
+                <div v-for="(s, i) in LFO_SHAPES" :key="s" class="flex items-center gap-1 text-[10px] text-neutral-300" :class="{ 'mf-pick': selEdit }" @click="pick('lfoShape', i)">
+                  <span class="mf-led" :class="{ on: sel.lfoShape === i, changed: selChanged('lfoShape', i) }" />{{ s }}
                 </div>
               </div>
               <div class="mf-knob">
@@ -282,6 +288,9 @@ const rows = {
 button.mf-label:hover { color: #fff; }
 .mf-led { width: 8px; height: 8px; border-radius: 9999px; background: #3f3f46; box-shadow: inset 0 0 1px #000; }
 .mf-led.on { background: #38bdf8; box-shadow: 0 0 6px #38bdf8; }
+.mf-led.on.changed { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
+.mf-pick { cursor: pointer; }
+.mf-pick:hover { color: #fff; }
 .mf-mcell {
   min-width: 34px; height: 13px; border-radius: 3px; background: #18181b;
   font-size: 9px; line-height: 13px; text-align: center; color: #09090b; font-weight: 700;
