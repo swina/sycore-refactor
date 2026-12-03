@@ -2,19 +2,20 @@
 import PanelHeader from '@/components/ui/PanelHeader.vue'
 // MicroFreak Editor — the synth's CC controls by section, loaded from a preset
 // read over SysEx, a sound generator (random by character, mutate) and
-// snapshots kept in SY.CORE. The synth itself stores a sound only with its own
-// Save (no SysEx write yet).
+// snapshots kept in SY.CORE. Write to slot: a read preset with its Mod Matrix
+// edited, written over SysEx to a slot 449..512 (Init only unless confirmed).
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { SlidersHorizontal, Download, Loader2, Shuffle, Dices, Undo2, Save, Trash2, Send, Lock } from 'lucide-vue-next'
+import { SlidersHorizontal, Download, Loader2, Shuffle, Dices, Undo2, Save, Trash2, Send, Lock, ChevronLeft, ChevronRight, AlertTriangle, X, Upload } from 'lucide-vue-next'
 import { useDraggableResizable } from '@/composables/useDraggableResizable'
 import MacOsButtons from '@/components/ui/MacOsButtons.vue'
 import KnobDial from '@/components/ui/KnobDial.vue'
+import MicroFreakHardwarePanel from '@/components/MicroFreakHardwarePanel.vue'
 import { useUiStore } from '@/stores/useUiStore'
 import { useMidiStore } from '@/stores/useMidiStore'
 import { midiService } from '@/core/midi/midi-service'
 import { userKey } from '@/lib/userKey'
 import { soundDesignPort } from '@/lib/sound-design'
-import { decodeRows, CHUNKS_PARAMS, PRESET_SLOTS } from '@/lib/microfreak/sysex'
+import { decodeRows, CHUNKS_PARAMS, CHUNKS_FULL, PRESET_SLOTS, WRITABLE_FIRST, NAME_MAX, modMatrix, rowsWithMatrix, cleanName, isWritableSlot } from '@/lib/microfreak/sysex'
 import { createMicroFreakReader, microFreakOutput } from '@/lib/microfreak/reader'
 import {
   ED_PARAMS, ED_SECTIONS, CHARACTERS, defaultValues, valuesFromPreset, synthOnlyInfo, categoryOf,
@@ -167,7 +168,7 @@ async function loadFromSynth(no = presetNo.value) {
     history.value = [...history.value.slice(-49), values.value]
     values.value = r.values
     fromDump.value = new Set(r.fromDump)
-    loaded.value = { preset: p.preset, name: p.name, category: p.category, info: synthOnlyInfo(dump) }
+    loaded.value = { preset: p.preset, name: p.name, category: p.category, info: synthOnlyInfo(dump), matrix: modMatrix(dump) }
     trace(`Loaded ${p.preset} "${p.name}" (${p.rows.length} chunks) — the controls show the stored preset (nothing sent).`)
   } catch (e) {
     if (gen === readGen) trace(`Read failed: ${e?.message ?? e}`)
@@ -181,16 +182,20 @@ async function loadFromSynth(no = presetNo.value) {
   }
 }
 
-// ── Follow Program Change ──────────────────────────────────────────────────
-// Every sender of a Program Change (Device Program Change, Virtual Device, Live
-// Timeline, Sequencer, Performance Sets) records the device's channel state:
-// when it changes, the editor reads that preset (bank select × 128 + PC + 1).
-const LS_FOLLOW = 'SYCORE_MF_EDITOR_FOLLOW_PC'
-const followPc = ref((() => { try { return localStorage.getItem(userKey(LS_FOLLOW)) !== '0' } catch { return true } })())
-watch(followPc, v => { try { localStorage.setItem(userKey(LS_FOLLOW), v ? '1' : '0') } catch {} })
+// ── Mode + Program Change ──────────────────────────────────────────────────
+// Every sender of a Program Change (Device Program Change, Virtual Device, Multi Sound, Live
+// Timeline, Sequencer, Performance Sets) records the device's channel state (bank select × 128 +
+// PC + 1). Two modes:
+//  'load'   — Load from the current bank: a Program Change loads that preset into the panel.
+//  'design' — Sound Design: the synth goes to its first Init slot (the panel copied there or the
+//             Init sound); a Program Change from elsewhere asks first (snapshot, then load).
+const LS_MODE = 'SYCORE_MF_EDITOR_MODE'
+const mode = ref((() => { try { return localStorage.getItem(userKey(LS_MODE)) === 'design' ? 'design' : 'load' } catch { return 'load' } })())
+watch(mode, v => { try { localStorage.setItem(userKey(LS_MODE), v) } catch {} })
 
 const pcStates = computed(() => pcSources.value.map(s => ({
   ...s, preset: presetFromPcState(midiStore.routingConfig?.registrations?.[s.name]?.pcChannels?.[s.ch]),
+  soundName: midiStore.routingConfig?.registrations?.[s.name]?.pcChannels?.[s.ch]?.soundName ?? null,
 })))
 /** The preset playing: the last source's, else the first source that has one. */
 const pcPreset = computed(() => {
@@ -198,17 +203,166 @@ const pcPreset = computed(() => {
   return last?.preset ?? pcStates.value.find(s => s.preset !== null)?.preset ?? null
 })
 let followTimer = 0
+let ownPc = null                    // the preset the editor itself sent (Sound Design): not a change from elsewhere
+/** Sound Design: a Program Change moved the synth to another preset: { preset, name, source, ch, saved } */
+const presetChanged = ref(null)
+function loadChanged() { const p = presetChanged.value?.preset; presetChanged.value = null; if (p) loadFromSynth(p) }
+function snapshotChanged() { saveSnapshot(); if (presetChanged.value) presetChanged.value = { ...presetChanged.value, saved: true } }
+watch(loaded, l => { if (l && l.preset === presetChanged.value?.preset) presetChanged.value = null })
 watch(pcStates, (now, old) => {
   const changed = now.find(s => s.preset !== null && s.preset !== old?.find(o => o.name === s.name && o.ch === s.ch)?.preset)
   if (!changed) return
   lastSource.value = { name: changed.name, ch: changed.ch }
-  if (!followPc.value || changed.preset === loaded.value?.preset && !reading.value) return
+  if (changed.preset === ownPc) { ownPc = null; return }
+  if (changed.preset === loaded.value?.preset && !reading.value) { presetChanged.value = null; return }
+  if (mode.value === 'design') {
+    presetChanged.value = { preset: changed.preset, name: changed.soundName, source: changed.name, ch: changed.ch, saved: false }
+    return
+  }
   trace(`Program Change → preset ${changed.preset} (${changed.name}, CH ${changed.ch + 1})`)
   clearTimeout(followTimer)
   // a burst of PCs (browsing): read the last one
   followTimer = setTimeout(() => loadFromSynth(changed.preset), 250)
 })
-watch(followPc, on => { if (on && pcPreset.value !== null && pcPreset.value !== loaded.value?.preset) loadFromSynth(pcPreset.value) })
+
+// ── Sound Design: to the first Init slot ───────────────────────────────────
+const LS_INIT = 'SYCORE_MF_EDITOR_INIT_SLOT'
+const designAsk = ref(false)        // the choice: copy the panel there, or the Init sound
+const finding = ref(false)
+const designSlot = ref(null)        // the Init slot the synth is on
+
+function setMode(m) {
+  if (m === mode.value && m !== 'design') return
+  presetChanged.value = null
+  if (m === 'design') { designAsk.value = true; return }
+  mode.value = 'load'
+  designSlot.value = null
+  if (pcPreset.value !== null && pcPreset.value !== loaded.value?.preset) loadFromSynth(pcPreset.value)
+}
+
+/** The first slot named Init (from the last one found, wrapping round). */
+async function findInitSlot() {
+  const out = await microFreakOutput(device.value)
+  if (!out) { trace(`Output "${device.value}" not found.`); return null }
+  const inputs = midiService.getInputs().map(p => p.name)
+  const inputName = inputs.find(x => x === device.value) ?? inputs.find(x => /microfreak/i.test(x))
+  const from = (() => { try { return Number(localStorage.getItem(userKey(LS_INIT))) || 1 } catch { return 1 } })()
+  const reader = createMicroFreakReader(out, { inputName })
+  try {
+    const slot = await reader.findInit(from, p => { status.value = `Looking for an Init slot… ${p}` })
+    if (slot === undefined) { trace('No reply from the MicroFreak.'); return null }
+    if (slot === null) { trace('No Init slot on the MicroFreak: free one on the unit.'); return null }
+    try { localStorage.setItem(userKey(LS_INIT), String(slot)) } catch {}
+    return slot
+  } finally { reader.dispose() }
+}
+
+/** The synth to preset `n` (1..512): bank select + Program Change, recorded as the other senders do. */
+function goToPreset(n, soundName) {
+  const i = n - 1, msb = Math.floor(i / 128), program = i % 128, ch = channel.value
+  ownPc = n
+  send([[0xb0 | ch, 0, msb], [0xc0 | ch, program]])
+  const reg = midiStore.routingConfig?.registrations?.[device.value]
+  if (reg) midiStore.updateRegistration(device.value, 'pcChannels',
+    { ...(reg.pcChannels ?? {}), [ch]: { ...(reg.pcChannels?.[ch] ?? {}), program, msb, lsb: 0, bank: msb, soundName, category: '' } })
+}
+
+/** how: 'copy' — the panel's values sent to the Init slot; 'init' — the Init sound read into the panel. */
+async function startDesign(how) {
+  designAsk.value = false
+  if (!device.value) { trace('No MicroFreak device.'); return }
+  if (reading.value || finding.value) { trace('Busy reading the synth: try again.'); return }
+  finding.value = true
+  let slot = null
+  try { slot = await findInitSlot() } finally { finding.value = false }
+  if (!slot) return
+  mode.value = 'design'
+  designSlot.value = slot
+  presetChanged.value = null
+  goToPreset(slot, 'Init')
+  if (how === 'copy') {
+    await new Promise(r => setTimeout(r, 200))      // the synth loads the slot first
+    send(ccMessages(values.value, channel.value))
+    loaded.value = { preset: slot, name: 'Init', category: null, info: [], matrix: null }
+    trace(`Sound Design on slot ${slot} — the panel's ${ED_PARAMS.length} CC sent. Store it with Save on the unit.`)
+  } else {
+    await loadFromSynth(slot)
+    trace(`Sound Design on slot ${slot} — the Init sound. Store it with Save on the unit.`)
+  }
+}
+
+// ── Write to slot (SysEx) ──────────────────────────────────────────────────
+// The loaded preset read whole (146 rows), its Mod Matrix set to the grid below, written to a
+// slot 449..512 as MIDI Control Center does, then read back and compared. Only the Matrix and the
+// name change: the rest is the stored preset as it is (not the panel's knobs).
+const LS_WRITE_SLOT = 'SYCORE_MF_EDITOR_WRITE_SLOT'
+const writeSlot = ref((() => { try { return Number(localStorage.getItem(userKey(LS_WRITE_SLOT))) || WRITABLE_FIRST } catch { return WRITABLE_FIRST } })())
+watch(writeSlot, v => { try { localStorage.setItem(userKey(LS_WRITE_SLOT), String(v)) } catch {} })
+const writeName = ref('')
+const writeMatrix = ref(null)       // [{ row, cells: [{ col, amount }] }], editable copy of loaded.matrix
+const writing = ref(false)
+watch(loaded, l => {
+  writeMatrix.value = l?.matrix ? l.matrix.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) })) : null
+  writeName.value = l?.name ?? ''
+})
+const matrixChanged = (r, c) => {
+  const o = loaded.value?.matrix?.find(x => x.row === r.row)?.cells.find(x => x.col === c.col)
+  return o && o.amount !== c.amount
+}
+function setCell(c, v) {
+  const n = Math.round(Number(v))
+  c.amount = Number.isFinite(n) ? Math.max(-100, Math.min(100, n)) : c.amount
+}
+
+/** From the Panel view's matrix: destination row, source column, amount. */
+function setMatrixCell(row, col, amount) {
+  const c = writeMatrix.value?.find(r => r.row === row)?.cells.find(x => x.col === col)
+  if (c) c.amount = amount
+}
+
+async function writeToSlot() {
+  const src = loaded.value
+  if (!device.value || !src?.matrix || !writeMatrix.value) return
+  if (reading.value || writing.value || finding.value) { trace('Busy with the synth: try again.'); return }
+  const slot = writeSlot.value | 0
+  if (!isWritableSlot(slot)) { trace(`Write: slot ${slot} — only ${WRITABLE_FIRST}..${PRESET_SLOTS}.`); return }
+  const name = cleanName(writeName.value)
+  if (!name) { trace('Write: the name is empty.'); return }
+  writing.value = true
+  let reader = null
+  let done = false
+  try {
+    const out = await microFreakOutput(device.value)
+    if (!out) { trace(`Output "${device.value}" not found.`); return }
+    const inputs = midiService.getInputs().map(p => p.name)
+    const inputName = inputs.find(x => x === device.value) ?? inputs.find(x => /microfreak/i.test(x))
+    reader = createMicroFreakReader(out, { inputName, log: l => trace(l) })
+    trace(`Write: reading preset ${src.preset} whole…`)
+    const p = await reader.readPreset(src.preset - 1, CHUNKS_FULL)
+    if (!p || p.rows.length !== CHUNKS_FULL) { trace(`Write: preset ${src.preset} could not be read whole (${p?.rows.length ?? 0}/${CHUNKS_FULL}) — nothing written.`); return }
+    const rows = rowsWithMatrix(p.rows, writeMatrix.value)
+    const preset = { name, category: p.category ?? src.category ?? 0, rows }
+    trace(`Write: "${name}" → slot ${slot}…`)
+    let r = await reader.writePreset(slot - 1, preset)
+    if (!r.ok && r.stage === 'guard' && r.previous != null) {
+      if (!window.confirm(`Slot ${slot} holds "${r.previous}". Overwrite it with "${name}"?`)) { trace('Write cancelled — nothing written.'); return }
+      r = await reader.writePreset(slot - 1, preset, { overwrite: true })
+    }
+    if (!r.ok) { trace(`Write ${r.stage === 'guard' ? 'refused' : 'FAILED'}: ${r.error}`); return }
+    trace(`Written "${name}" to slot ${slot} and verified (read back identical). Was "${r.previous ?? '?'}".`)
+    done = true
+  } catch (e) {
+    trace(`Write failed: ${e?.message ?? e}`)
+  } finally {
+    reader?.dispose()
+    writing.value = false
+  }
+  if (done) {
+    goToPreset(slot, name)                          // the synth plays the written slot
+    await new Promise(r => setTimeout(r, 200))
+    await loadFromSynth(slot)
+  }
+}
 
 // ── Generator ──────────────────────────────────────────────────────────────
 const character = ref('Pad')
@@ -231,6 +385,15 @@ function removeSnapshot(id) { snapshots.value = snapshots.value.filter(s => s.id
 function renameSnapshot(s, name) { s.name = name.trim() || s.name }
 
 // ── View ───────────────────────────────────────────────────────────────────
+// 'panel': the unit's front panel; 'sections': the controls by section
+const LS_VIEW = 'SYCORE_MF_EDITOR_VIEW'
+const view = ref((() => { try { return localStorage.getItem(userKey(LS_VIEW)) ?? 'panel' } catch { return 'panel' } })())
+watch(view, v => { try { localStorage.setItem(userKey(LS_VIEW), v) } catch {} })
+// the side pane (On the synth, Snapshots): can be folded in the Panel view
+const LS_SIDE = 'SYCORE_MF_EDITOR_SIDE_OPEN'
+const sideOpen = ref((() => { try { return localStorage.getItem(userKey(LS_SIDE)) !== '0' } catch { return true } })())
+watch(sideOpen, v => { try { localStorage.setItem(userKey(LS_SIDE), v ? '1' : '0') } catch {} })
+const showSide = computed(() => view.value !== 'panel' || sideOpen.value)
 const sections = computed(() => ED_SECTIONS.map(name => ({ name, params: ED_PARAMS.filter(p => p.section === name) })))
 const oscList = oscOptions()
 const oscIndex = computed(() => ccToType(values.value.type))
@@ -239,7 +402,7 @@ onUnmounted(() => { if (raf) cancelAnimationFrame(raf); clearTimeout(followTimer
 onMounted(() => {
   if (uiStore.isMicroFreakEditorOpen) bringToFront()
   // opened on a MicroFreak already playing a preset: load it
-  if (followPc.value && pcPreset.value !== null) loadFromSynth(pcPreset.value)
+  if (pcPreset.value !== null) loadFromSynth(pcPreset.value)
 })
 </script>
 
@@ -270,10 +433,16 @@ onMounted(() => {
         <button @click="loadFromSynth()" :disabled="reading || !device" class="flex items-center gap-1 text-[10px] font-bold text-teal-300 hover:text-teal-200 disabled:opacity-40" title="Read the stored preset over SysEx and set the controls (nothing is sent)">
           <Loader2 v-if="reading" class="w-3 h-3 animate-spin" /><Download v-else class="w-3 h-3" /> Load from synth
         </button>
-        <label class="flex items-center gap-1 ml-1 pl-2 border-l border-neutral-700 text-[10px] text-neutral-400 cursor-pointer"
-          title="When a Program Change goes to this MicroFreak (Program Change, Virtual Device, Live Timeline…), load that preset">
-          <input v-model="followPc" type="checkbox" class="accent-teal-500" /> Follow PC
-        </label>
+        <div class="flex ml-1 pl-2 border-l border-neutral-700 rounded overflow-hidden text-[10px]">
+          <button @click="setMode('load')" class="px-2 py-0.5 rounded-l"
+            :class="mode === 'load' ? 'bg-teal-600/80 text-black font-bold' : 'bg-neutral-800 text-neutral-400 hover:text-neutral-200'"
+            title="Load from the current bank: a Program Change to this MicroFreak (Multi Sound, Virtual Device, Live Timeline…) loads that preset into the panel">Bank</button>
+          <button @click="setMode('design')" :disabled="finding" class="flex items-center gap-1 px-2 py-0.5 rounded-r disabled:opacity-50"
+            :class="mode === 'design' ? 'bg-amber-500/90 text-black font-bold' : 'bg-neutral-800 text-neutral-400 hover:text-neutral-200'"
+            title="Sound Design: the synth goes to its first Init slot — the panel copied there, or the Init sound">
+            <Loader2 v-if="finding" class="w-3 h-3 animate-spin" />Sound Design<template v-if="mode === 'design' && designSlot"> · {{ designSlot }}</template>
+          </button>
+        </div>
       </div>
       <button @click="sendAll" :disabled="!device" class="flex items-center gap-1 px-2 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-[10px] disabled:opacity-40" title="Send every control to the synth">
         <Send class="w-3 h-3" /> Send all
@@ -296,6 +465,10 @@ onMounted(() => {
       <button @click="undo" :disabled="!history.length" class="flex items-center gap-1 px-2 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-[10px] disabled:opacity-40">
         <Undo2 class="w-3 h-3" /> Undo
       </button>
+      <div class="ml-auto flex rounded-lg overflow-hidden border border-neutral-700 text-[10px]">
+        <button v-for="o in [['panel', 'Panel'], ['sections', 'Sections']]" :key="o[0]" @click="view = o[0]"
+          class="px-2 py-1" :class="view === o[0] ? 'bg-teal-600/80 text-black font-bold' : 'bg-neutral-900 text-neutral-400 hover:text-neutral-200'">{{ o[1] }}</button>
+      </div>
       <button @click="saveSnapshot" class="flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-600/80 hover:bg-teal-500 text-black text-[10px] font-bold">
         <Save class="w-3 h-3" /> Snapshot
       </button>
@@ -303,7 +476,11 @@ onMounted(() => {
 
     <!-- Body -->
     <div class="flex-1 min-h-0 flex overflow-hidden">
-      <div class="flex-1 min-w-0 overflow-y-auto custom-scrollbar p-3 grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); align-content: start;">
+      <div v-if="view === 'panel'" class="flex-1 min-w-0 overflow-y-auto custom-scrollbar p-3">
+        <MicroFreakHardwarePanel :values="values" :from-dump="fromDump" :locked="locked" :loaded="loaded" :matrix-edit="writeMatrix"
+          @set="(p, v) => setParam(p, v)" @lock="toggleLock" @cell="setMatrixCell" />
+      </div>
+      <div v-else class="flex-1 min-w-0 overflow-y-auto custom-scrollbar p-3 grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); align-content: start;">
         <section v-for="sec in sections" :key="sec.name" class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
           <h4 class="text-[10px] font-black uppercase tracking-widest text-teal-400 mb-2">{{ sec.name }}</h4>
           <div v-if="sec.name === 'Oscillator'" class="mb-2">
@@ -327,7 +504,12 @@ onMounted(() => {
       </div>
 
       <!-- Side: the loaded preset, snapshots -->
-      <aside class="w-64 shrink-0 border-l border-neutral-800 overflow-y-auto custom-scrollbar p-3 flex flex-col gap-3">
+      <button v-if="view === 'panel'" @click="sideOpen = !sideOpen"
+        class="shrink-0 w-4 flex items-center justify-center border-l border-neutral-800 text-neutral-500 hover:text-teal-300 hover:bg-neutral-900"
+        :title="sideOpen ? 'Hide On the synth / Snapshots' : 'Show On the synth / Snapshots'">
+        <ChevronRight v-if="sideOpen" class="w-3 h-3" /><ChevronLeft v-else class="w-3 h-3" />
+      </button>
+      <aside v-show="showSide" class="w-64 shrink-0 border-l border-neutral-800 overflow-y-auto custom-scrollbar p-3 flex flex-col gap-3">
         <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
           <h4 class="text-[10px] font-black uppercase tracking-widest text-neutral-500 mb-1">On the synth</h4>
           <template v-if="loaded">
@@ -338,6 +520,38 @@ onMounted(() => {
             <p class="text-[9px] text-neutral-600 mt-1">No CC for these: set them on the unit.</p>
           </template>
           <p v-else class="text-[10px] text-neutral-500">Load a preset to see what has no CC (Preset volume, Paraphonic, Arp…).</p>
+        </div>
+        <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
+          <h4 class="text-[10px] font-black uppercase tracking-widest text-neutral-500 mb-1">Write to slot</h4>
+          <template v-if="writeMatrix">
+            <p class="text-[9px] text-neutral-500 mb-1">Preset {{ loaded.preset }} with this Mod Matrix (%). The knobs are not written.</p>
+            <table class="w-full text-[9px] font-mono mb-2">
+              <tr><td></td><td v-for="c in writeMatrix[0].cells" :key="c.col" class="text-neutral-500 text-center truncate max-w-[34px]" :title="c.col">{{ c.col.slice(0, 5) }}</td></tr>
+              <tr v-for="r in writeMatrix" :key="r.row">
+                <td class="text-neutral-400 pr-1 truncate max-w-[52px]" :title="r.row">{{ r.row }}</td>
+                <td v-for="c in r.cells" :key="c.col" class="p-0">
+                  <input :value="c.amount" @change="setCell(c, $event.target.value)" @keydown.enter="$event.target.blur()" type="text" inputmode="numeric"
+                    :title="`${c.col} → ${r.row}`"
+                    class="w-[34px] bg-black border rounded px-0.5 text-right focus:outline-none"
+                    :class="matrixChanged(r, c) ? 'border-amber-500/70 text-amber-300' : c.amount ? 'border-neutral-700 text-teal-300' : 'border-neutral-800 text-neutral-600'" />
+                </td>
+              </tr>
+            </table>
+            <div class="flex items-center gap-1 mb-1">
+              <span class="text-[9px] text-neutral-500 w-8">Name</span>
+              <input v-model="writeName" :maxlength="NAME_MAX" class="flex-1 min-w-0 bg-black border border-neutral-700 rounded px-1 py-0.5 text-[10px] text-neutral-200 focus:outline-none" />
+            </div>
+            <div class="flex items-center gap-1">
+              <span class="text-[9px] text-neutral-500 w-8">Slot</span>
+              <input v-model.number="writeSlot" type="number" :min="WRITABLE_FIRST" :max="PRESET_SLOTS" class="w-14 bg-black border border-neutral-700 rounded px-1 py-0.5 text-[10px] font-mono text-teal-300 focus:outline-none" />
+              <button @click="writeToSlot" :disabled="writing || reading || !device || !isWritableSlot(writeSlot)"
+                class="ml-auto flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/90 hover:bg-amber-400 text-black text-[10px] font-bold disabled:opacity-40"
+                :title="`Write over SysEx to slot ${writeSlot} (only ${WRITABLE_FIRST}..${PRESET_SLOTS}; a slot not named Init asks first), then read back and compare`">
+                <Loader2 v-if="writing" class="w-3 h-3 animate-spin" /><Upload v-else class="w-3 h-3" /> Write
+              </button>
+            </div>
+          </template>
+          <p v-else class="text-[10px] text-neutral-500">Load a preset from the synth to edit its Mod Matrix and write it to a slot {{ WRITABLE_FIRST }}..{{ PRESET_SLOTS }}.</p>
         </div>
         <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
           <h4 class="text-[10px] font-black uppercase tracking-widest text-neutral-500 mb-2">Snapshots ({{ snapshots.length }})</h4>
@@ -352,6 +566,57 @@ onMounted(() => {
           Teal: as read from the synth. Amber: changed here. Load from synth reads the stored preset, not edits made on the unit.
         </p>
       </aside>
+    </div>
+
+    <!-- Sound Design: copy the panel to the Init slot, or start from the Init sound -->
+    <div v-if="designAsk" class="absolute inset-0 z-40 flex items-center justify-center bg-black/50" @mousedown.self="designAsk = false">
+      <div class="w-[380px] bg-neutral-900 border border-amber-500/40 rounded-xl shadow-2xl p-4">
+        <div class="flex items-start gap-2 mb-3">
+          <SlidersHorizontal class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <div class="flex-1">
+            <p class="text-[12px] text-neutral-100 font-bold">Sound Design</p>
+            <p class="text-[11px] text-neutral-400 mt-1">The MicroFreak goes to its first <span class="text-neutral-200">Init</span> slot. Store the sound there with Save on the unit.</p>
+          </div>
+          <button @click="designAsk = false" class="text-neutral-500 hover:text-white"><X class="w-3.5 h-3.5" /></button>
+        </div>
+        <div class="flex flex-col gap-2">
+          <button @click="startDesign('copy')" class="text-left px-3 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700">
+            <p class="text-[11px] font-bold text-teal-300">1. Copy current values</p>
+            <p class="text-[10px] text-neutral-400">The panel's sound is sent to the Init slot.</p>
+          </button>
+          <button @click="startDesign('init')" class="text-left px-3 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700">
+            <p class="text-[11px] font-bold text-amber-300">2. Init</p>
+            <p class="text-[10px] text-neutral-400">Start from the Init sound (read into the panel).</p>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sound Design: the synth's preset changed (a Program Change from Virtual Device, Multi Sound…) -->
+    <div v-if="presetChanged" class="absolute inset-0 z-40 flex items-center justify-center bg-black/50" @mousedown.self="presetChanged = null">
+      <div class="w-[380px] bg-neutral-900 border border-amber-500/40 rounded-xl shadow-2xl p-4">
+        <div class="flex items-start gap-2 mb-3">
+          <AlertTriangle class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <div class="flex-1">
+            <p class="text-[12px] text-neutral-100 font-bold">Current Preset on the Hardware is changed.</p>
+            <p class="text-[11px] font-mono text-teal-300 mt-1">Preset {{ presetChanged.preset }}<template v-if="presetChanged.name"> · {{ presetChanged.name }}</template></p>
+            <p class="text-[10px] text-neutral-500">from {{ presetChanged.source }} · CH {{ presetChanged.ch + 1 }}</p>
+            <p class="text-[11px] text-neutral-400 mt-2">You are in Sound Design: keep the panel's sound first.</p>
+          </div>
+          <button @click="presetChanged = null" class="text-neutral-500 hover:text-white"><X class="w-3.5 h-3.5" /></button>
+        </div>
+        <div class="flex flex-col gap-2">
+          <button @click="snapshotChanged" :disabled="presetChanged.saved" class="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-black text-[11px] font-bold disabled:opacity-60">
+            <Save class="w-3 h-3" /> {{ presetChanged.saved ? 'Snapshot created' : '1. Create a snapshot' }}
+          </button>
+          <div class="flex justify-end gap-2">
+            <button @click="presetChanged = null" class="px-3 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-[11px]">Keep editing</button>
+            <button @click="loadChanged" :disabled="!device" class="flex items-center gap-1 px-3 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-teal-300 text-[11px] font-bold disabled:opacity-40">
+              <Download class="w-3 h-3" /> Load from Synth
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Status -->

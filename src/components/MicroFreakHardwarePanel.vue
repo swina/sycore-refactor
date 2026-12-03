@@ -1,0 +1,303 @@
+<script setup>
+// MicroFreak Editor — the hardware front panel: only the controls the editor sends (its CCs)
+// are on it, where they are on the unit. The LEDs (filter type, Cycling Env mode, LFO shape)
+// only show the loaded preset: they have no CC, set them on the unit.
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { Lock } from 'lucide-vue-next'
+import HwKnob from '@/components/ui/HwKnob.vue'
+import { ED_PARAMS, typeToCc, ccToType, OSC_COUNT, categoryOf } from '@/lib/microfreak/editor'
+import { OSC_TYPES, MATRIX_ROWS, MATRIX_COLS } from '@/lib/microfreak/sysex'
+
+const props = defineProps({
+  values:   { type: Object, required: true },
+  fromDump: { type: Object, required: true },   // Set of ids
+  locked:   { type: Object, required: true },   // Set of ids
+  loaded:   { type: Object, default: null },    // { preset, name, category, info }
+  /** The Mod Matrix being edited for Write to slot (modMatrix's shape); null: the loaded one, read-only. */
+  matrixEdit: { type: Array, default: null },
+})
+const emit = defineEmits(['set', 'lock', 'cell'])
+
+const P = Object.fromEntries(ED_PARAMS.map(p => [p.id, p]))
+const ring = id => (props.fromDump.has(id) ? '#2dd4bf' : '#f59e0b')
+
+// the display shows the control being moved, then the preset again
+const touched = ref(null)
+let touchTimer = 0
+function set(id, v) {
+  emit('set', P[id], v)
+  touched.value = { label: P[id].label, sec: P[id].section, value: id === 'type' ? OSC_TYPES[ccToType(v)] : v }
+  clearTimeout(touchTimer)
+  touchTimer = setTimeout(() => { touched.value = null }, 1500)
+}
+const oscIdx = computed(() => ccToType(props.values.type))
+function setType(i) { set('type', typeToCc(Math.max(1, Math.min(OSC_COUNT - 1, i)))) }
+
+// read-only LEDs from the loaded preset
+const info = computed(() => Object.fromEntries((props.loaded?.info ?? []).map(i => [i.label, i.value])))
+const filterType = computed(() => info.value['Filter type'] ?? null)
+const idxOf = s => (typeof s === 'string' && s.startsWith('#') ? Number(s.slice(1)) : null)
+const cycMode = computed(() => idxOf(info.value['Cycling Env mode']))
+const lfoShape = computed(() => idxOf(info.value['LFO shape']))
+// Mod matrix: sources as rows, destinations as columns, as on the unit. No CC: edited here it is
+// written with Write to slot (drag a cell up / down, Shift fine; click to type).
+const M_SRC = Object.values(MATRIX_COLS)
+const M_DST = Object.values(MATRIX_ROWS)
+const amountIn = (m, dst, src) => m?.find(r => r.row === dst)?.cells.find(c => c.col === src)?.amount ?? 0
+const matrix = computed(() => {
+  const m = props.matrixEdit ?? props.loaded?.matrix
+  if (!m) return null
+  return M_SRC.map(src => ({ src, cells: M_DST.map(dst => amountIn(m, dst, src)) }))
+})
+const cellChanged = (src, i) => !!props.matrixEdit && amountIn(props.matrixEdit, M_DST[i], src) !== amountIn(props.loaded?.matrix, M_DST[i], src)
+const editingCell = ref(null)       // `${src}|${i}`: the cell typed into
+function cellDown(e, src, i, a) {
+  if (!props.matrixEdit) return
+  e.preventDefault()
+  const y0 = e.clientY
+  let moved = false
+  const move = ev => {
+    const dy = y0 - ev.clientY
+    if (!moved && Math.abs(dy) < 3) return
+    moved = true
+    emit('cell', M_DST[i], src, Math.max(-100, Math.min(100, Math.round(a + dy * (ev.shiftKey ? 0.25 : 1)))))
+  }
+  const up = () => {
+    removeEventListener('mousemove', move); removeEventListener('mouseup', up)
+    if (!moved) editingCell.value = `${src}|${i}`
+  }
+  addEventListener('mousemove', move)
+  addEventListener('mouseup', up)
+}
+function cellTyped(src, i, v) {
+  editingCell.value = null
+  const n = Math.round(Number(v))
+  if (Number.isFinite(n)) emit('cell', M_DST[i], src, Math.max(-100, Math.min(100, n)))
+}
+const focusEl = el => { if (el) { el.focus(); el.select() } }
+const cellStyle = a => (a ? { background: a > 0 ? '#2dd4bf' : '#fb7185', opacity: 0.35 + Math.min(1, Math.abs(a) / 100) * 0.65 } : {})
+const LFO_SHAPES = ['Sine', 'Tri', 'Saw', 'Square', 'S&H', 'Slew S&H']
+
+// Spice: a strip, drag across
+function spiceDown(e) {
+  const el = e.currentTarget
+  const at = ev => { const r = el.getBoundingClientRect(); set('spice', Math.round(Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * 127)) }
+  at(e)
+  const up = () => { removeEventListener('mousemove', at); removeEventListener('mouseup', up) }
+  addEventListener('mousemove', at)
+  addEventListener('mouseup', up)
+}
+
+// the panel is drawn at 980 px and scaled to the window's width
+const W = 1020, H = 460
+const host = ref(null)
+const scale = ref(1)
+let ro = null
+onMounted(() => {
+  ro = new ResizeObserver(([e]) => { scale.value = Math.min(1.6, e.contentRect.width / W) })
+  ro.observe(host.value)
+})
+onUnmounted(() => { ro?.disconnect(); clearTimeout(touchTimer) })
+
+const knob = (id, size = 46, cap = 'dark', label = null) => ({ id, size, cap, label: label ?? P[id].label })
+const rows = {
+  osc: [knob('type', 52, 'orange'), knob('wave', 52, 'orange'), knob('timbre', 52, 'orange'), knob('shape', 52, 'orange')],
+  filter: [knob('cutoff', 64, 'dark'), knob('reso', 48, 'dark')],
+  cyc: [knob('cyc_rise', 48, 'dark', 'Rise'), knob('cyc_fall', 48, 'dark', 'Fall'), knob('cyc_hold', 48, 'dark', 'Hold / Sustain'), knob('cyc_amount', 48, 'dark')],
+  env: [knob('env_attack', 48, 'dark'), knob('env_decay', 48, 'dark'), knob('env_sustain', 48, 'dark'), knob('env_filter', 48, 'dark', 'Filter Amt')],
+}
+</script>
+
+<template>
+  <div ref="host" class="w-full">
+    <div :style="{ width: `${W * scale}px`, height: `${H * scale}px` }" class="mx-auto">
+      <div class="mf-panel origin-top-left" :style="{ width: `${W}px`, height: `${H}px`, transform: `scale(${scale})` }">
+        <!-- Top: logo + display -->
+        <div class="flex items-center justify-between px-6 pt-3 h-[112px]">
+          <div class="flex items-center gap-8">
+            <div class="text-[12px] tracking-[0.35em] text-neutral-500 font-bold">MICROFREAK · EDITOR</div>
+            <div class="mf-knob">
+              <HwKnob :model-value="values.glide" :size="46" cap="dark" :ring="ring('glide')" :title="`Glide — CC ${P.glide.cc}`" @update:model-value="v => set('glide', v)" />
+              <button class="mf-label" :class="{ 'text-rose-300': locked.has('glide') }" @click="emit('lock', 'glide')" title="Lock for Mutate"><Lock v-if="locked.has('glide')" class="w-2.5 h-2.5" />Glide</button>
+            </div>
+            <div class="mf-matrix" :title="matrixEdit ? 'Mod Matrix (%) — drag a cell up / down (Shift: fine) or click to type; written with Write to slot' : 'Mod Matrix of the loaded preset (%) — load a preset to edit it'">
+              <div class="grid items-center" :style="{ gridTemplateColumns: `58px repeat(${M_DST.length}, 40px)` }">
+                <span />
+                <span v-for="d in M_DST" :key="d" class="text-[9px] text-neutral-300 text-center leading-none pb-1 whitespace-nowrap">{{ d }}</span>
+                <template v-for="r in (matrix ?? M_SRC.map(src => ({ src, cells: M_DST.map(() => 0) })))" :key="r.src">
+                  <span class="text-[10px] text-neutral-300 leading-[14px] whitespace-nowrap">{{ r.src }}</span>
+                  <span v-for="(a, i) in r.cells" :key="i" class="flex justify-center">
+                    <input v-if="editingCell === `${r.src}|${i}`" :ref="focusEl" :value="a" type="text" inputmode="numeric"
+                      class="mf-mcell mf-mcell-input" @keydown.enter="cellTyped(r.src, i, $event.target.value)" @keydown.esc="editingCell = null"
+                      @blur="editingCell === `${r.src}|${i}` && cellTyped(r.src, i, $event.target.value)" @mousedown.stop />
+                    <span v-else class="mf-mcell" :class="{ 'mf-mcell-edit': matrixEdit, 'mf-mcell-changed': cellChanged(r.src, i) }" :style="cellStyle(a)"
+                      :title="`${r.src} → ${M_DST[i]}: ${a}%`" @mousedown="cellDown($event, r.src, i, a)">{{ a ? a : '' }}</span>
+                  </span>
+                </template>
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-6">
+            <div class="mf-display">
+              <template v-if="touched">
+                <div class="text-[9px] text-sky-300/70 uppercase tracking-widest">{{ touched.sec }}</div>
+                <div class="text-[13px] font-bold">{{ touched.label }}</div>
+                <div class="text-[15px] font-mono">{{ touched.value }}</div>
+              </template>
+              <template v-else-if="loaded">
+                <div class="text-[9px] text-sky-300/70 uppercase tracking-widest">{{ categoryOf(loaded.category) }} · {{ loaded.preset }}</div>
+                <div class="text-[14px] font-bold truncate">{{ loaded.name }}</div>
+                <div class="text-[11px] font-mono text-sky-200/80">{{ OSC_TYPES[oscIdx] }}</div>
+              </template>
+              <template v-else>
+                <div class="text-[9px] text-sky-300/70 uppercase tracking-widest">Oscillator</div>
+                <div class="text-[14px] font-bold">{{ OSC_TYPES[oscIdx] }}</div>
+                <div class="text-[10px] text-sky-200/60">no preset loaded</div>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 1 -->
+        <div class="flex px-4 gap-0">
+          <div class="mf-sec w-[330px]">
+            <div class="mf-title">Digital Oscillator</div>
+            <div class="flex justify-around">
+              <div v-for="k in rows.osc" :key="k.id" class="mf-knob">
+                <HwKnob v-if="k.id === 'type'" :model-value="oscIdx" :min="1" :max="OSC_COUNT - 1" :default-val="1" :size="k.size" cap="orange" :ring="ring('type')" :title="`Type — CC ${P.type.cc}: ${OSC_TYPES[oscIdx]}`" @update:model-value="setType" />
+                <HwKnob v-else :model-value="values[k.id]" :size="k.size" :cap="k.cap" :ring="ring(k.id)" :title="`${k.label} — CC ${P[k.id].cc}`" @update:model-value="v => set(k.id, v)" />
+                <button class="mf-label" :class="{ 'text-rose-300': locked.has(k.id) }" @click="emit('lock', k.id)" title="Lock for Mutate"><Lock v-if="locked.has(k.id)" class="w-2.5 h-2.5" />{{ k.label }}</button>
+              </div>
+            </div>
+          </div>
+          <div class="mf-sec w-[300px]">
+            <div class="mf-title">Analog Filter</div>
+            <div class="flex items-center justify-around">
+              <div class="flex flex-col gap-1" title="Filter type — no CC: set it on the unit (shown from the loaded preset)">
+                <div v-for="t in ['LPF', 'BPF', 'HPF']" :key="t" class="flex items-center gap-1.5 text-[11px] text-neutral-300">
+                  <span class="mf-led" :class="{ on: filterType === t }" />{{ t }}
+                </div>
+              </div>
+              <div v-for="k in rows.filter" :key="k.id" class="mf-knob">
+                <HwKnob :model-value="values[k.id]" :size="k.size" :cap="k.cap" :ring="ring(k.id)" :title="`${k.label} — CC ${P[k.id].cc}`" @update:model-value="v => set(k.id, v)" />
+                <button class="mf-label" :class="{ 'text-rose-300': locked.has(k.id) }" @click="emit('lock', k.id)" title="Lock for Mutate"><Lock v-if="locked.has(k.id)" class="w-2.5 h-2.5" />{{ k.label }}</button>
+              </div>
+            </div>
+          </div>
+          <div class="mf-sec w-[350px]">
+            <div class="mf-title">Cycling Envelope</div>
+            <div class="flex items-center justify-around">
+              <div class="flex flex-col gap-1" title="Mode — no CC: set it on the unit (shown from the loaded preset)">
+                <div v-for="(m, i) in ['Env', 'Run', 'Loop']" :key="m" class="flex items-center gap-1.5 text-[11px] text-neutral-300">
+                  <span class="mf-led" :class="{ on: cycMode === i }" />{{ m }}
+                </div>
+              </div>
+              <div v-for="k in rows.cyc" :key="k.id" class="mf-knob">
+                <HwKnob :model-value="values[k.id]" :size="k.size" :cap="k.cap" :ring="ring(k.id)" :title="`${k.label} — CC ${P[k.id].cc}`" @update:model-value="v => set(k.id, v)" />
+                <button class="mf-label" :class="{ 'text-rose-300': locked.has(k.id) }" @click="emit('lock', k.id)" title="Lock for Mutate"><Lock v-if="locked.has(k.id)" class="w-2.5 h-2.5" />{{ k.label }}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2 -->
+        <div class="flex px-4 mt-3">
+          <div class="mf-sec w-[330px]">
+            <div class="mf-title">Arp / Seq</div>
+            <div class="flex items-end justify-center gap-5">
+              <div class="mf-knob">
+                <HwKnob :model-value="values.arp_rate" :size="60" cap="white" :ring="ring('arp_rate')" :title="`Rate (free) — CC ${P.arp_rate.cc}`" @update:model-value="v => set('arp_rate', v)" />
+                <span class="mf-label">Rate</span>
+              </div>
+              <div class="mf-knob">
+                <HwKnob :model-value="values.arp_sync" :size="36" cap="dark" :ring="ring('arp_sync')" :title="`Rate (sync) — CC ${P.arp_sync.cc}`" @update:model-value="v => set('arp_sync', v)" />
+                <span class="mf-label">Sync</span>
+              </div>
+            </div>
+          </div>
+          <div class="mf-sec w-[300px]">
+            <div class="mf-title">LFO</div>
+            <div class="flex items-end justify-around">
+              <div class="grid grid-cols-2 gap-x-3 gap-y-1 self-center" title="Shape — no CC: set it on the unit (shown from the loaded preset)">
+                <div v-for="(s, i) in LFO_SHAPES" :key="s" class="flex items-center gap-1 text-[10px] text-neutral-300">
+                  <span class="mf-led" :class="{ on: lfoShape === i }" />{{ s }}
+                </div>
+              </div>
+              <div class="mf-knob">
+                <HwKnob :model-value="values.lfo_rate" :size="56" cap="white" :ring="ring('lfo_rate')" :title="`Rate (free) — CC ${P.lfo_rate.cc}`" @update:model-value="v => set('lfo_rate', v)" />
+                <button class="mf-label" :class="{ 'text-rose-300': locked.has('lfo_rate') }" @click="emit('lock', 'lfo_rate')" title="Lock for Mutate"><Lock v-if="locked.has('lfo_rate')" class="w-2.5 h-2.5" />Rate</button>
+              </div>
+              <div class="mf-knob">
+                <HwKnob :model-value="values.lfo_sync" :size="34" cap="dark" :ring="ring('lfo_sync')" :title="`Rate (sync) — CC ${P.lfo_sync.cc}`" @update:model-value="v => set('lfo_sync', v)" />
+                <span class="mf-label">Sync</span>
+              </div>
+            </div>
+          </div>
+          <div class="mf-sec w-[350px]">
+            <div class="mf-title">Envelope</div>
+            <div class="flex justify-around">
+              <div v-for="k in rows.env" :key="k.id" class="mf-knob">
+                <HwKnob :model-value="values[k.id]" :size="k.size" :cap="k.cap" :ring="ring(k.id)" :title="`${k.label} — CC ${P[k.id].cc}`" @update:model-value="v => set(k.id, v)" />
+                <button class="mf-label" :class="{ 'text-rose-300': locked.has(k.id) }" @click="emit('lock', k.id)" title="Lock for Mutate"><Lock v-if="locked.has(k.id)" class="w-2.5 h-2.5" />{{ k.label }}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom strip: Spice -->
+        <div class="absolute left-0 right-0 bottom-0 h-[58px] mf-strip flex items-center px-6 gap-4">
+          <span class="text-[11px] font-bold tracking-widest text-amber-200/80">SPICE</span>
+          <div class="relative w-[260px] h-[18px] rounded bg-black/60 border border-amber-700/60 cursor-ew-resize" :title="`Spice — CC ${P.spice.cc}`" @mousedown.prevent="spiceDown">
+            <div class="absolute inset-y-0 left-0 rounded" :style="{ width: `${(values.spice / 127) * 100}%`, background: ring('spice'), opacity: 0.75 }" />
+          </div>
+          <span class="text-[10px] font-mono text-amber-100/70 w-8">{{ values.spice }}</span>
+          <span class="ml-auto text-[10px] text-neutral-400">LEDs and Matrix: from the loaded preset (no CC — set them on the unit)</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.mf-panel {
+  position: relative;
+  background: linear-gradient(180deg, #2e2e31 0%, #242427 60%, #1f1f22 100%);
+  border: 1px solid #3f3f46;
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 #ffffff14, 0 8px 24px #0008;
+  overflow: hidden;
+}
+.mf-sec { padding: 0 8px; }
+.mf-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 11px; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase;
+  color: #e5e5e5; margin-bottom: 8px; white-space: nowrap;
+}
+.mf-title::before, .mf-title::after { content: ''; flex: 1; height: 1px; background: #71717a; }
+.mf-knob { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.mf-label {
+  display: flex; align-items: center; gap: 2px;
+  font-size: 11px; color: #e4e4e7; white-space: nowrap; line-height: 1;
+}
+button.mf-label:hover { color: #fff; }
+.mf-led { width: 8px; height: 8px; border-radius: 9999px; background: #3f3f46; box-shadow: inset 0 0 1px #000; }
+.mf-led.on { background: #38bdf8; box-shadow: 0 0 6px #38bdf8; }
+.mf-mcell {
+  min-width: 34px; height: 13px; border-radius: 3px; background: #18181b;
+  font-size: 9px; line-height: 13px; text-align: center; color: #09090b; font-weight: 700;
+}
+.mf-mcell-edit { cursor: ns-resize; }
+.mf-mcell-edit:hover { box-shadow: 0 0 0 1px #a3a3a3; }
+.mf-mcell-changed { box-shadow: 0 0 0 1.5px #f59e0b; }
+.mf-mcell-input { width: 34px; background: #000; color: #fcd34d; outline: 1px solid #f59e0b; border: 0; padding: 0; }
+.mf-display {
+  width: 190px; height: 64px; padding: 6px 10px;
+  background: #0b1a33; border: 2px solid #111; border-radius: 4px;
+  color: #e0f2fe; box-shadow: inset 0 0 12px #0008, 0 0 0 1px #3f3f46;
+  display: flex; flex-direction: column; justify-content: center; overflow: hidden;
+}
+.mf-strip {
+  background: repeating-linear-gradient(135deg, #1c1917 0 6px, #262220 6px 12px);
+  border-top: 2px solid #b45309;
+}
+</style>

@@ -154,7 +154,8 @@ export function decodeRows(rows: Rows): MfPreset {
 
 /** Mod matrix: sections Co1..Co7 are the destinations (rows), their params the sources (columns). */
 export const MATRIX_ROWS: Record<string, string> = {
-  Co1: 'Pitch', Co2: 'Wave', Co3: 'Timbre', Co4: 'Cutoff',   // inferred from the panel order
+  Co1: 'Pitch',                                               // checked (write of slot 449, 2026-12-03)
+  Co2: 'Wave', Co3: 'Timbre', Co4: 'Cutoff',                  // inferred from the panel order
   Co5: 'Assign 1', Co6: 'Assign 2', Co7: 'Assign 3',          // checked (preset 1)
 }
 export const MATRIX_COLS: Record<string, string> = {
@@ -235,6 +236,129 @@ export interface MicroFreakDump {
   /** Every Arturia reply, in arrival order, hex — the evidence. */
   replies: string[]
   readAt: string
+}
+
+// ── Preset write ────────────────────────────────────────────────────────────
+//
+// Decoded from MIDI Control Center → MicroFreak USB traffic (2026-12-03, slot
+// 449). The unit acknowledges every message with `00 18`. Sequence:
+//   1. name     `23 52 bank prog 00 00 00 00 00 00 40 06 <category> 33 <name>`
+//   2. begin    `03 52 bank prog 01`
+//   3. start    `00 15` (counter 00)
+//   4. 146 data `20 16 <row>` (the last `20 17`), counter 01, 02 … wrapping 7F → 00
+// The rows are the same as a read's: the name is not in them. The bytes
+// `00 … 40 06` and `33` are copied from MCC as they are (meaning unknown).
+
+/** The first slot that may be written (1-based): 1..448 are the factory presets. */
+export const WRITABLE_FIRST = 449
+
+export const isWritableSlot = (preset: number) => Number.isInteger(preset) && preset >= WRITABLE_FIRST && preset <= PRESET_SLOTS
+
+/** Preset names: printable ASCII, at most this long (the name field is 23 bytes, NUL-padded). */
+export const NAME_MAX = 22
+
+export function cleanName(name: string): string {
+  return name.replace(/[^\x20-\x7e]/g, '').slice(0, NAME_MAX).trim()
+}
+
+export function nameWriteMessage(index: number, name: string, category: number, counter: number): number[] {
+  const [bank, prog] = presetAddress(index)
+  const field = new Array(NAME_MAX + 1).fill(0)
+  cleanName(name).split('').forEach((c, i) => { field[i] = c.charCodeAt(0) })
+  return frame([MF_DEVICE, 0x01, counter & 0x7f, 0x23, 0x52, bank, prog, 0, 0, 0, 0, 0, 0, 0x40, 0x06, category & 0x7f, 0x33, ...field])
+}
+
+export function writeBeginMessage(index: number, counter: number): number[] {
+  const [bank, prog] = presetAddress(index)
+  return frame([MF_DEVICE, 0x01, counter & 0x7f, 0x03, 0x52, bank, prog, 0x01])
+}
+
+export const writeStartMessage = () => frame([MF_DEVICE, 0x01, 0x00, 0x00, 0x15])
+
+/** Data row `i` (0-based) of `total`: counter i + 1, the last one typed 0x17. */
+export function dataWriteMessage(row: number[], i: number, total: number): number[] {
+  if (row.length !== 32 || row.some(b => b < 0 || b > 0x7f)) throw new Error(`bad data row ${i}`)
+  return frame([MF_DEVICE, 0x01, (i + 1) & 0x7f, 0x20, i === total - 1 ? 0x17 : 0x16, ...row])
+}
+
+/** The unit's acknowledgement of a write message. */
+export const isAck = (r: Reply) => r.kind === 'other' && r.type === 0x18 && r.raw[7] === 0x00
+
+/** The inverse of unpack7: 28 bytes → one 32-byte row (4 groups of a high-bit byte + 7). */
+export function pack7(bytes: number[]): Rows {
+  if (bytes.length % 28 !== 0) throw new Error(`pack7: ${bytes.length} bytes is not a whole number of rows`)
+  const rows: Rows = []
+  for (let r = 0; r < bytes.length; r += 28) {
+    const row: number[] = []
+    for (let g = r; g < r + 28; g += 7) {
+      let hi = 0
+      const lo: number[] = []
+      for (let k = 0; k < 7; k++) {
+        const b = bytes[g + k]
+        if (b & 0x80) hi |= 1 << k
+        lo.push(b & 0x7f)
+      }
+      row.push(hi, ...lo)
+    }
+    rows.push(row)
+  }
+  return rows
+}
+
+/** Offset of a parameter's int16 in the unpacked stream, or −1. */
+export function paramOffset(b: number[], section: string, name: string): number {
+  let i = 0
+  while (i < b.length && b[i] === 0x23) {
+    const sec = ascii(b.slice(i + 1, i + 4))
+    i += 4
+    for (;;) {
+      const c = b[i]
+      if (c === undefined) return -1
+      if (c === 0x40) { i++; break }
+      const len = c - 0x40
+      if (len < 1 || len > 15) return -1
+      const n = ascii(b.slice(i + 1, i + 1 + len))
+      i += 1 + len
+      if (b[i] !== 0x63) return -1
+      if (sec === section && n === name) return i + 2
+      i += 4
+    }
+  }
+  return -1
+}
+
+/** Sets a parameter's value (int16) in the unpacked stream; false when not found. */
+export function setParamValue(b: number[], section: string, name: string, value: number): boolean {
+  const at = paramOffset(b, section, name)
+  if (at < 0) return false
+  const v = Math.max(-32768, Math.min(32767, Math.round(value))) & 0xffff
+  b[at] = v & 0xff
+  b[at + 1] = v >> 8
+  return true
+}
+
+/** Percent (−100..100) → the dump's value (±32767 = ±100, checked: +50 = 16384). */
+export const fromPercent = (p: number) => Math.round((Math.max(-100, Math.min(100, p)) / 100) * 32767)
+
+/** Matrix cell keys: [section, param] for a row (destination) and column (source) label. */
+export function matrixKey(row: string, col: string): [string, string] | null {
+  const sec = Object.entries(MATRIX_ROWS).find(([, l]) => l === row)?.[0]
+  const key = Object.entries(MATRIX_COLS).find(([, l]) => l === col)?.[0]
+  return sec && key ? [sec, key] : null
+}
+
+/** The rows of a preset with its matrix set to `matrix` (as modMatrix gives it). Throws on a cell not found. */
+export function rowsWithMatrix(rows: Rows, matrix: { row: string; cells: { col: string; amount: number }[] }[]): Rows {
+  const b = unpack7(rows)
+  for (const r of matrix) for (const c of r.cells) {
+    const k = matrixKey(r.row, c.col)
+    if (!k) throw new Error(`no matrix cell ${r.row} ← ${c.col}`)
+    const cur = findParam(parsePresetStream(b), k[0], k[1])
+    // unchanged cells keep their exact stored value (percent is rounded)
+    if (cur && percent(cur.value) === c.amount) continue
+    if (!setParamValue(b, k[0], k[1], fromPercent(c.amount))) throw new Error(`matrix cell ${k.join('.')} not in the preset`)
+  }
+  return pack7(b)
 }
 
 export const hex = (a: ArrayLike<number>) => Array.from(a, b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ')
