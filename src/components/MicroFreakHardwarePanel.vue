@@ -3,7 +3,7 @@
 // are on it, where they are on the unit. The LEDs (filter type, Cycling Env mode, LFO shape,
 // Sync, Amp Mod, Arp / Seq settings) have no CC: edited here, written with Write to slot.
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { Lock } from 'lucide-vue-next'
+import { Lock, Save } from 'lucide-vue-next'
 import HwKnob from '@/components/ui/HwKnob.vue'
 import { ED_PARAMS, typeToCc, ccToType, OSC_COUNT, categoryOf } from '@/lib/microfreak/editor'
 import { OSC_TYPES, MATRIX_ROWS, MATRIX_COLS } from '@/lib/microfreak/sysex'
@@ -25,7 +25,7 @@ const props = defineProps({
   /** A MicroFreak to play (Preset − / +, Octave enabled). */
   canPlay: { type: Boolean, default: false },
 })
-const emit = defineEmits(['set', 'lock', 'cell', 'sel', 'cell-drag', 'clean-matrix', 'octave', 'step'])
+const emit = defineEmits(['set', 'lock', 'cell', 'sel', 'cell-drag', 'clean-matrix', 'octave', 'step', 'snapshot'])
 
 const P = Object.fromEntries(ED_PARAMS.map(p => [p.id, p]))
 const ring = id => (props.fromDump.has(id) ? '#2dd4bf' : '#f59e0b')
@@ -193,6 +193,8 @@ const rows = {
             </div>
           </div>
           <div class="flex items-center gap-2">
+            <!-- Snapshot: the knobs kept in SY.CORE (Snapshots menu) -->
+            <button class="self-end mb-1 mr-2 flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-600/80 hover:bg-teal-500 text-black text-[10px] font-bold" title="Snapshot: keep the knobs in SY.CORE (Snapshots menu)" @click="emit('snapshot')"><Save class="w-3 h-3" /> Snapshot</button>
             <!-- Preset − / + : the synth to the previous / next slot (Program Change), read into the editor -->
             <div class="flex flex-col gap-1.5 items-center">
               <button class="mf-btn" :disabled="!canPlay" title="Next preset (+): the MicroFreak goes there and the editor reads it" @click="emit('step', 1)">+</button>

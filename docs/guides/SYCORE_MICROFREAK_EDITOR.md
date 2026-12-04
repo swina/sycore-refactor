@@ -24,19 +24,25 @@ The button then reads **Bank N** (N presets) and still opens Multi Sound. Sync a
 
 | Where | What |
 |---|---|
-| Toolbar | **Slot** (the current preset) and its name, **Load from synth**, **Bank / Sound Design**, Send all, Generate (character, **Matrix** keep / clean / generate), Mutate, Undo, **Sync bank / Bank N**, Panel / Sections, Snapshot |
-| Panel — top | **MICROFREAK EDITOR**, Glide, the **Mod Matrix** (with **CLEAN**), **Preset + / −** and the **display** |
+| Toolbar | **Slot** (the current preset) and its name, **Load from synth**, **Bank / Sound Design**, Send all, Generate (character, **Matrix** keep / clean / generate), Mutate, Undo, **Sync bank / Bank N** |
+| Menu (under the toolbar) | **Write to slot**, **On the synth**, **Snapshots**: each opens as a dropdown over the panel (click again, outside, or Esc to close) |
+| Panel — top | **MICROFREAK EDITOR**, Glide, the **Mod Matrix** (with **CLEAN**), **Snapshot**, **Preset + / −** and the **display** |
 | Panel — rows | Digital Oscillator, Analog Filter, Cycling Envelope · Arp / Seq (with **Oct − / +**), LFO, Envelope · Arp / Seq settings · Spice |
-| Side pane | **On the synth** (what the preset holds that has no CC), **Write to slot** (Assign destinations, name, slot, Auto, Write), **Snapshots** |
 | Status line (bottom) | what just happened — hover it to read a long message whole |
 
-## The two views
+## The panel
 
-The toolbar switches between **Panel** and **Sections** (remembered).
+The editor draws the MicroFreak's front panel with only the controls the editor can move, where they are on the unit. The **display** shows the loaded preset (category, number, name, oscillator); while a knob moves, its name and value; when you click a Matrix cell, **Source › Target › Value** (an Assign column with its destination).
 
-**Panel** draws the front panel with only the controls the editor can move, where they are on the unit. The **display** shows the loaded preset (category, number, name, oscillator); while a knob moves, its name and value; when you click a Matrix cell, **Source › Target › Value** (an Assign column with its destination).
+## The menu
 
-**Sections** shows the same knobs grouped by section, with the oscillator as a list; there Preset − / + and Oct − / + are in the toolbar. The side pane can be folded in the Panel view with the ◂ ▸ bar on the right.
+Under the toolbar:
+
+| Menu | |
+|---|---|
+| **Write to slot** | Clean Matrix, the bank's layout, the Assign 1–3 destinations, Name, Slot, Auto, **Write**. The amber number next to it counts the changes not written yet |
+| **On the synth** | the preset's settings that have no CC (see *What isn't edited here*) |
+| **Snapshots** | **New snapshot** and the list (it scrolls) |
 
 ### Knobs
 
@@ -56,7 +62,7 @@ The ring tells you where a value comes from: **teal** = as stored in the preset,
 
 The editor has **one current slot**: the **Slot** field in the toolbar. It is the preset the editor shows, and the **only** slot Write and Auto go to — there is no other slot number to get wrong.
 
-- **Preset + / −** (Panel: the two buttons left of the display) or a number typed in **Slot** + Enter: the MicroFreak goes to that slot at once (Program Change — no need for Multi Sound) and the editor reads it once you stop clicking (about one second). Browsing is fast: the synth follows every click.
+- **Preset + / −** (the two buttons left of the display) or a number typed in **Slot** + Enter: the MicroFreak goes to that slot at once (Program Change — no need for Multi Sound) and the editor reads it once you stop clicking (about one second). Browsing is fast: the synth follows every click.
 - **Load from synth** reads the current slot again (e.g. after a **Save** on the unit). Reading sends nothing to the synth.
 - It reads what is **stored**, not edits made on the unit and not saved there.
 
@@ -68,7 +74,7 @@ The editor has **one current slot**: the **Slot** field in the toolbar. It is th
 
 ## Octave
 
-The unit's own **Octave** buttons move only its keyboard: notes arriving over MIDI play as sent. **Oct − / +** (±3; Panel: right of the Arp / Seq knobs, as on the unit, with LEDs) moves **every note SY.CORE sends** to the MicroFreak — from any app (Sequencer, Chord Prog, keyboards through MIDI Flow…). A note sounding when you change it ends on its own pitch (nothing hangs). Click the LEDs to go back to 0. It stays on with the editor closed, until the app reloads.
+The unit's own **Octave** buttons move only its keyboard: notes arriving over MIDI play as sent. **Oct − / +** (±3; right of the Arp / Seq knobs, as on the unit, with LEDs) moves **every note SY.CORE sends** to the MicroFreak — from any app (Sequencer, Chord Prog, keyboards through MIDI Flow…). A note sounding when you change it ends on its own pitch (nothing hangs). Click the LEDs to go back to 0. It stays on with the editor closed, until the app reloads.
 
 ## Mod Matrix, Assign and LEDs
 
@@ -80,13 +86,11 @@ On the Panel (top left): rows are the sources (Cyc Env, Env, LFO, Press, Key/Arp
 
 - **Click** a cell: the display shows *Source › Target › Value*.
 - **Drag** it up / down (Shift: fine), or click and **type** the value + Enter. A changed cell gets an amber outline.
-- **CLEAN** (top-left corner of the Matrix, also **Clean Matrix** in the Write to slot card): every amount to 0.
-
-The same grid, as numbers, is in the **Write to slot** card.
+- **CLEAN** (top-left corner of the Matrix, also **Clean Matrix** in the Write to slot menu): every amount to 0.
 
 ### Assign 1–3: their destinations
 
-The Matrix's last three columns modulate whatever they are assigned to (on the unit: hold **Assign** and move a control). In the **Write to slot** card each Assign has a menu with its destination — oscillator Par 1–3, filter, Cycling Env, Envelope, LFO / Arp rate, Glide, or a Matrix amount (e.g. *LFO › Assign 2*). On the Panel it is shown under each Assign header (amber: changed). Destinations marked **?** follow the decoded pattern but were not yet checked on the unit: if one lands on another control, report it.
+The Matrix's last three columns modulate whatever they are assigned to (on the unit: hold **Assign** and move a control). In the **Write to slot** menu each Assign has a menu with its destination — oscillator Par 1–3, filter, Cycling Env, Envelope, LFO / Arp rate, Glide, or a Matrix amount (e.g. *LFO › Assign 2*). On the Panel it is shown under each Assign header (amber: changed). Destinations marked **?** follow the decoded pattern but were not yet checked on the unit: if one lands on another control, report it.
 
 ### LEDs and settings
 
@@ -99,7 +103,7 @@ Still to check on the unit: Amp Mod = the preset's `EG2.Mode`, how Arp and Seq o
 
 ## Writing to the synth — Write to slot
 
-The **Write to slot** card (side pane) writes the current preset with **everything you changed** — the knobs you moved, the Matrix, the Assign destinations, the LEDs and settings — and the **name** you type. Its first line shows the bank's layout from the last Sync; the card counts the changes.
+The **Write to slot** menu writes the current preset with **everything you changed** — the knobs you moved, the Matrix, the Assign destinations, the LEDs and settings — and the **name** you type. Its first line shows the bank's layout from the last Sync; the menu counts the changes.
 
 | Field | |
 |---|---|
@@ -143,7 +147,7 @@ Click **Sound Design** in the toolbar and choose where to start. The editor find
 Then:
 
 1. **Shape the sound** — knobs, Generate, Mutate, Matrix, Assign, LEDs. With Auto on, everything is stored as you go.
-2. **Name it** in the Write to slot card.
+2. **Name it** in the Write to slot menu.
 3. **Write** (or let Auto do it). The status should say *verified*; the preset appears in Multi Sound's bank list.
 
 Once named, the slot is no longer Init: the next Sound Design takes the next free one.
@@ -173,11 +177,11 @@ The knobs are heard at once; the **Matrix is heard once written** (Write, Auto, 
 
 ## Snapshots
 
-**Snapshot** keeps the knobs' values in SY.CORE (not on the synth), in the side pane: click its send arrow to send it back to the synth, rename it inline, delete it with the bin. Snapshots hold the knobs only, not the Matrix or the LEDs.
+**Snapshot** (on the panel, next to Preset + / −, or **New snapshot** in the Snapshots menu) keeps the knobs' values in SY.CORE (not on the synth), listed in the **Snapshots** menu: click its send arrow to send it back to the synth, rename it inline, delete it with the bin. Snapshots hold the knobs only, not the Matrix or the LEDs.
 
 ## What isn't edited here
 
-The side pane's **On the synth** box lists the preset's settings that have no CC. Some are edited on the Panel (filter type, Cycling Env mode, LFO shape, Arp / Seq / Hold); the others are not: **Paraphonic**, **Preset volume**, the preset's own **Octave** setting — set them on the unit and **Save** there. The **sequence's steps** (notes and modulation) are kept as they are when a preset is written.
+The **On the synth** menu lists the preset's settings that have no CC. Some are edited on the Panel (filter type, Cycling Env mode, LFO shape, Arp / Seq / Hold); the others are not: **Paraphonic**, **Preset volume**, the preset's own **Octave** setting — set them on the unit and **Save** there. The **sequence's steps** (notes and modulation) are kept as they are when a preset is written.
 
 ## Good to know
 

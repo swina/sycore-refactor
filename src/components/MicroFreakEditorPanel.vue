@@ -5,10 +5,9 @@ import PanelHeader from '@/components/ui/PanelHeader.vue'
 // snapshots kept in SY.CORE. Write to slot: a read preset with its Mod Matrix
 // edited, written over SysEx to a free slot (the bank's Init slots from its Sync; 449..512 without one).
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { SlidersHorizontal, Download, Loader2, Shuffle, Dices, Undo2, Save, Trash2, Send, Lock, ChevronLeft, ChevronRight, AlertTriangle, X, Upload, Library, Eraser } from 'lucide-vue-next'
+import { SlidersHorizontal, Download, Loader2, Shuffle, Dices, Undo2, Save, Trash2, Send, Lock, ChevronDown, AlertTriangle, X, Upload, Library, Eraser } from 'lucide-vue-next'
 import { useDraggableResizable } from '@/composables/useDraggableResizable'
 import MacOsButtons from '@/components/ui/MacOsButtons.vue'
-import KnobDial from '@/components/ui/KnobDial.vue'
 import MicroFreakHardwarePanel from '@/components/MicroFreakHardwarePanel.vue'
 import { useUiStore } from '@/stores/useUiStore'
 import { useMidiStore } from '@/stores/useMidiStore'
@@ -21,8 +20,8 @@ import { mfSlotLayout, syncPrompt } from '@/lib/microfreak/layout'
 import { dispatch } from '@/types/events'
 import { createMicroFreakReader, microFreakOutput } from '@/lib/microfreak/reader'
 import {
-  ED_PARAMS, ED_SECTIONS, CHARACTERS, defaultValues, valuesFromPreset, synthOnlyInfo, categoryOf,
-  randomSound, mutate, randomMatrix, mutateMatrix, ccMessages, typeToCc, ccToType, oscOptions, presetFromPcState, rowsWithValues, WRITABLE_PARAMS,
+  ED_PARAMS, CHARACTERS, defaultValues, valuesFromPreset, synthOnlyInfo, categoryOf,
+  randomSound, mutate, randomMatrix, mutateMatrix, ccMessages, presetFromPcState, rowsWithValues, WRITABLE_PARAMS,
 } from '@/lib/microfreak/editor'
 
 const uiStore = useUiStore()
@@ -797,19 +796,14 @@ function recall(s) { apply({ ...defaultValues(), ...s.values }, `Recall "${s.nam
 function removeSnapshot(id) { snapshots.value = snapshots.value.filter(s => s.id !== id) }
 function renameSnapshot(s, name) { s.name = name.trim() || s.name }
 
-// ── View ───────────────────────────────────────────────────────────────────
-// 'panel': the unit's front panel; 'sections': the controls by section
-const LS_VIEW = 'SYCORE_MF_EDITOR_VIEW'
-const view = ref((() => { try { return localStorage.getItem(userKey(LS_VIEW)) ?? 'panel' } catch { return 'panel' } })())
-watch(view, v => { try { localStorage.setItem(userKey(LS_VIEW), v) } catch {} })
-// the side pane (On the synth, Snapshots): can be folded in the Panel view
-const LS_SIDE = 'SYCORE_MF_EDITOR_SIDE_OPEN'
-const sideOpen = ref((() => { try { return localStorage.getItem(userKey(LS_SIDE)) !== '0' } catch { return true } })())
-watch(sideOpen, v => { try { localStorage.setItem(userKey(LS_SIDE), v ? '1' : '0') } catch {} })
-const showSide = computed(() => view.value !== 'panel' || sideOpen.value)
-const sections = computed(() => ED_SECTIONS.map(name => ({ name, params: ED_PARAMS.filter(p => p.section === name) })))
-const oscList = oscOptions()
-const oscIndex = computed(() => ccToType(values.value.type))
+// ── Menu (Write to slot, On the synth, Snapshots): one dropdown open at a time ──
+const menu = ref(null)               // 'write' | 'synth' | 'snaps' | null
+const menuRoot = ref(null)
+const toggleMenu = m => { menu.value = menu.value === m ? null : m }
+function closeMenuOutside(e) { if (menu.value && menuRoot.value && !menuRoot.value.contains(e.target)) menu.value = null }
+function closeMenuKey(e) { if (e.key === 'Escape') menu.value = null }
+onMounted(() => { document.addEventListener('mousedown', closeMenuOutside, true); document.addEventListener('keydown', closeMenuKey) })
+onUnmounted(() => { document.removeEventListener('mousedown', closeMenuOutside, true); document.removeEventListener('keydown', closeMenuKey) })
 
 onUnmounted(() => { if (raf) cancelAnimationFrame(raf); clearTimeout(followTimer); clearTimeout(stepTimer); clearTimeout(autoTimer); queued = null; activeReader?.stop() })
 onMounted(() => {
@@ -848,13 +842,9 @@ onMounted(() => {
     <div class="flex items-center gap-2 flex-wrap px-3 py-2 border-b border-neutral-800 shrink-0">
       <div class="flex items-center gap-1 bg-neutral-900 border border-neutral-800 rounded-lg px-2 py-1">
         <span class="text-[9px] uppercase tracking-wider text-neutral-500">Slot</span>
-        <button v-if="view !== 'panel'" @click="stepPreset(-1)" :disabled="!device" class="px-1 text-[12px] font-bold text-teal-300 hover:text-teal-200 disabled:opacity-30"
-          title="Previous preset: the MicroFreak goes there (Program Change) and the editor reads it">−</button>
         <input v-model.number="presetNo" type="number" min="1" :max="PRESET_SLOTS" @change="typedPreset" @keydown.enter="$event.target.blur()"
           title="The editor's current slot (the preset shown; Write / Auto go here). Change it: the MicroFreak goes there and the editor reads it."
           class="w-10 bg-transparent text-xs font-mono text-teal-300 text-center focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
-        <button v-if="view !== 'panel'" @click="stepPreset(1)" :disabled="!device" class="px-1 text-[12px] font-bold text-teal-300 hover:text-teal-200 disabled:opacity-30"
-          title="Next preset: the MicroFreak goes there (Program Change) and the editor reads it">+</button>
         <span v-if="loaded?.name" class="max-w-[110px] truncate text-[10px] text-neutral-400" :title="loaded.name">{{ loaded.name }}</span>
         <button @click="loadFromSynth()" :disabled="reading || !device" class="flex items-center gap-1 text-[10px] font-bold text-teal-300 hover:text-teal-200 disabled:opacity-40" title="Read the stored preset over SysEx and set the controls (nothing is sent)">
           <Loader2 v-if="reading" class="w-3 h-3 animate-spin" /><Download v-else class="w-3 h-3" /> Load from synth
@@ -873,6 +863,7 @@ onMounted(() => {
       <button @click="sendAll" :disabled="!device" class="flex items-center gap-1 px-2 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-[10px] disabled:opacity-40" title="Send every control to the synth">
         <Send class="w-3 h-3" /> Send all
       </button>
+      <span class="ml-2 text-[9px] font-black uppercase tracking-[0.3em] text-neutral-500">Generator</span>
       <div class="flex items-center gap-1 bg-neutral-900 border border-neutral-800 rounded-lg px-2 py-1">
         <select v-model="character" class="bg-transparent text-[10px] text-neutral-200 focus:outline-none">
           <option v-for="c in CHARACTERS" :key="c" :value="c" class="bg-black">{{ c }}</option>
@@ -900,149 +891,105 @@ onMounted(() => {
       <button @click="undo" :disabled="!history.length" class="flex items-center gap-1 px-2 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-[10px] disabled:opacity-40">
         <Undo2 class="w-3 h-3" /> Undo
       </button>
-      <div v-if="view !== 'panel'" class="flex items-center gap-1 bg-neutral-900 border rounded-lg px-2 py-1" :class="octave ? 'border-sky-500/60' : 'border-neutral-800'"
-        title="Octave: the notes SY.CORE sends to this MicroFreak move by octaves (the unit's own Octave buttons move only its keyboard, not MIDI In). Stays on when the editor is closed, until the app reloads.">
-        <span class="text-[9px] uppercase tracking-wider text-neutral-500">Oct</span>
-        <button @click="setOctave(octave - 1)" :disabled="!device || octave <= -OCT_MAX" class="px-1 text-[11px] font-bold text-sky-300 hover:text-sky-200 disabled:opacity-30">−</button>
-        <button @click="setOctave(0)" :disabled="!device" class="w-5 text-center text-[10px] font-mono" :class="octave ? 'text-sky-300 font-bold' : 'text-neutral-400'" title="Back to 0">{{ octave > 0 ? `+${octave}` : octave }}</button>
-        <button @click="setOctave(octave + 1)" :disabled="!device || octave >= OCT_MAX" class="px-1 text-[11px] font-bold text-sky-300 hover:text-sky-200 disabled:opacity-30">+</button>
-      </div>
       <button @click="openMultiSound" :disabled="!device" class="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] disabled:opacity-40"
         :class="mfSlotLayout ? 'bg-neutral-800 hover:bg-neutral-700 text-violet-300' : 'bg-violet-600/80 hover:bg-violet-500 text-black font-bold'" :title="`${layoutText} — opens Multi Sound on the MicroFreak (bank list, Scan synth)`">
         <Library class="w-3 h-3" /> {{ mfSlotLayout ? `Bank ${mfSlotLayout.presets}` : 'Sync bank' }}
       </button>
-      <div class="ml-auto flex rounded-lg overflow-hidden border border-neutral-700 text-[10px]">
-        <button v-for="o in [['panel', 'Panel'], ['sections', 'Sections']]" :key="o[0]" @click="view = o[0]"
-          class="px-2 py-1" :class="view === o[0] ? 'bg-teal-600/80 text-black font-bold' : 'bg-neutral-900 text-neutral-400 hover:text-neutral-200'">{{ o[1] }}</button>
-      </div>
-      <button @click="saveSnapshot" class="flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-600/80 hover:bg-teal-500 text-black text-[10px] font-bold">
-        <Save class="w-3 h-3" /> Snapshot
-      </button>
     </div>
 
-    <!-- Body -->
-    <div class="flex-1 min-h-0 flex overflow-hidden">
-      <div v-if="view === 'panel'" class="flex-1 min-w-0 overflow-y-auto custom-scrollbar p-3">
-        <MicroFreakHardwarePanel :values="values" :from-dump="fromDump" :locked="locked" :loaded="loaded" :matrix-edit="writeMatrix" :sel-edit="writeSel" :assign-info="assignInfo"
-          @set="(p, v) => setParam(p, v)" @lock="toggleLock" @cell="setMatrixCell" @sel="setSelector" @cell-drag="onCellDrag" @clean-matrix="cleanMatrix()"
-          :octave="octave" :oct-max="OCT_MAX" :can-play="!!device" @octave="setOctave" @step="stepPreset" />
-      </div>
-      <div v-else class="flex-1 min-w-0 overflow-y-auto custom-scrollbar p-3 grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); align-content: start;">
-        <section v-for="sec in sections" :key="sec.name" class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
-          <h4 class="text-[10px] font-black uppercase tracking-widest text-teal-400 mb-2">{{ sec.name }}</h4>
-          <div v-if="sec.name === 'Oscillator'" class="mb-2">
-            <select :value="oscIndex" @change="setParam(ED_PARAMS[0], typeToCc(+$event.target.value))"
-              class="w-full bg-black border border-neutral-700 rounded px-2 py-1 text-[11px] text-teal-200 focus:outline-none">
-              <option v-for="o in oscList" :key="o.index" :value="o.index">{{ o.name }}</option>
-            </select>
-          </div>
-          <div class="flex flex-wrap gap-3">
-            <div v-for="p in sec.params.filter(q => q.kind === 'cont')" :key="p.id" class="flex flex-col items-center w-14">
-              <KnobDial :model-value="values[p.id]" :min="0" :max="127" :step="1" :default-val="64" :size="38"
-                :color="fromDump.has(p.id) ? '#2dd4bf' : '#f59e0b'" @update:model-value="v => setParam(p, v)" />
-              <button @click="toggleLock(p.id)" class="mt-0.5 flex items-center gap-0.5 text-[9px] leading-tight text-center"
-                :class="locked.has(p.id) ? 'text-rose-300' : 'text-neutral-400 hover:text-neutral-200'"
-                :title="`CC ${p.cc}${p.gen ? ' — click: lock for Mutate' : ''}`">
-                <Lock v-if="locked.has(p.id)" class="w-2 h-2" />{{ p.label }}
-              </button>
+    <!-- Menu: Write to slot, On the synth, Snapshots (dropdowns over the panel) -->
+    <div ref="menuRoot" class="relative flex items-center justify-center gap-16 px-3 py-1 border-b border-neutral-800 shrink-0">
+      <div v-for="m in [['write', 'Write to slot'], ['synth', 'On the synth'], ['snaps', 'Snapshots']]" :key="m[0]" class="relative">
+        <button @click="toggleMenu(m[0])" class="flex items-center gap-1 text-[10px] font-black uppercase tracking-[0.2em]"
+          :class="menu === m[0] ? 'text-sky-300' : 'text-sky-500 hover:text-sky-300'">
+          {{ m[1] }}
+          <span v-if="m[0] === 'write' && editsCount" class="px-1 rounded bg-amber-500/90 text-black text-[9px] tracking-normal" title="Changes not written yet">{{ editsCount }}</span>
+          <span v-if="m[0] === 'snaps' && snapshots.length" class="text-[9px] text-neutral-500 tracking-normal">{{ snapshots.length }}</span>
+          <ChevronDown class="w-3 h-3 transition-transform" :class="{ 'rotate-180': menu === m[0] }" />
+        </button>
+        <div v-if="menu === m[0]" class="absolute left-1/2 -translate-x-1/2 top-full mt-1.5 z-30 w-72 bg-neutral-900 border border-neutral-700 rounded-xl shadow-2xl p-3">
+          <template v-if="m[0] === 'write'">
+        <div class="flex items-center mb-1">
+          <button v-if="writeMatrix" @click="cleanMatrix()" class="ml-auto flex items-center gap-1 text-[9px] font-bold text-amber-300 hover:text-amber-200" title="Clean Matrix: every amount to 0">
+            <Eraser class="w-3 h-3" /> Clean Matrix
+          </button>
+        </div>
+        <p class="text-[9px] mb-1 leading-snug" :class="mfSlotLayout ? 'text-neutral-500' : 'text-violet-300/90'">
+          {{ layoutText }}<button v-if="!mfSlotLayout" @click="openMultiSound" class="ml-1 underline hover:text-violet-200">Open Multi Sound</button>
+        </p>
+        <template v-if="writeMatrix">
+          <p class="text-[9px] text-neutral-500 mb-1">Preset {{ loaded.preset }} with the knobs, the panel's Mod Matrix, Assign destinations, LEDs and Arp / Seq settings<template v-if="editsCount"> · <span class="text-amber-300">{{ editsCount }} changed</span></template>. Filter amt has no place in the preset: CC only.</p>
+          <div v-if="writeAssign" class="mb-2 flex flex-col gap-0.5">
+            <div v-for="(k, i) in ASSIGN_KEYS" :key="k" class="flex items-center gap-1">
+              <span class="text-[9px] text-neutral-500 w-12 shrink-0">Assign {{ i + 1 }}</span>
+              <select :value="writeAssign[k]" @change="setAssign(k, $event.target.value)"
+                :title="`Assign ${i + 1}: the destination of the Matrix's Assign ${i + 1} row (on the unit: hold Assign, move a control). ? = code inferred, not yet seen on the unit`"
+                class="flex-1 min-w-0 bg-black border rounded px-1 py-0.5 text-[10px] focus:outline-none custom-scrollbar"
+                :class="writeAssign[k] !== loaded.assigns?.[k] ? 'border-amber-500/70 text-amber-300' : 'border-neutral-700 text-teal-300'">
+                <option v-if="!assignKnown(writeAssign[k])" :value="writeAssign[k]">{{ assignName(writeAssign[k]) }} (as stored)</option>
+                <optgroup v-for="g in assignGroups" :key="g.group" :label="g.group">
+                  <option v-for="d in g.dests" :key="d.code" :value="d.code">{{ d.label }}{{ d.checked ? '' : ' ?' }}</option>
+                </optgroup>
+              </select>
             </div>
           </div>
-        </section>
-      </div>
-
-      <!-- Side: the loaded preset, snapshots -->
-      <button v-if="view === 'panel'" @click="sideOpen = !sideOpen"
-        class="shrink-0 w-4 flex items-center justify-center border-l border-neutral-800 text-neutral-500 hover:text-teal-300 hover:bg-neutral-900"
-        :title="sideOpen ? 'Hide On the synth / Snapshots' : 'Show On the synth / Snapshots'">
-        <ChevronRight v-if="sideOpen" class="w-3 h-3" /><ChevronLeft v-else class="w-3 h-3" />
-      </button>
-      <aside v-show="showSide" class="w-64 shrink-0 border-l border-neutral-800 overflow-y-auto custom-scrollbar p-3 flex flex-col gap-3">
-        <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
-          <h4 class="text-[10px] font-black uppercase tracking-widest text-neutral-500 mb-1">On the synth</h4>
-          <template v-if="loaded">
-            <p class="text-[11px] text-teal-300 font-mono mb-1">{{ loaded.preset }} · {{ loaded.name }} <span class="text-neutral-500">· {{ categoryOf(loaded.category) }}</span></p>
-            <table class="w-full text-[10px] font-mono">
-              <tr v-for="i in loaded.info" :key="i.label"><td class="text-neutral-500 pr-2">{{ i.label }}</td><td class="text-neutral-300 text-right">{{ i.value }}</td></tr>
-            </table>
-            <p class="text-[9px] text-neutral-600 mt-1">No CC for these: set them on the unit.</p>
-          </template>
-          <p v-else class="text-[10px] text-neutral-500">Load a preset to see what has no CC (Preset volume, Paraphonic, Arp…).</p>
-        </div>
-        <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
-          <div class="flex items-center mb-1">
-            <h4 class="text-[10px] font-black uppercase tracking-widest text-neutral-500">Write to slot</h4>
-            <button v-if="writeMatrix" @click="cleanMatrix()" class="ml-auto flex items-center gap-1 text-[9px] font-bold text-amber-300 hover:text-amber-200" title="Clean Matrix: every amount to 0">
-              <Eraser class="w-3 h-3" /> Clean Matrix
+          <div class="flex items-center gap-1 mb-1">
+            <span class="text-[9px] text-neutral-500 w-8">Name</span>
+            <input v-model="writeName" :maxlength="NAME_MAX" class="flex-1 min-w-0 bg-black border border-neutral-700 rounded px-1 py-0.5 text-[10px] text-neutral-200 focus:outline-none" />
+          </div>
+          <div class="flex items-center gap-1">
+            <span class="text-[9px] text-neutral-500 w-8">Slot</span>
+            <span class="w-14 px-1 py-0.5 text-[10px] font-mono" :class="canWriteHere ? 'text-teal-300' : 'text-neutral-500 line-through'"
+              :title="canWriteHere ? `The current slot (toolbar): Write / Auto go here` : `Slot ${writeSlot} is a preset of the bank: not written. Sound Design › Copy current preset puts it on the first Init slot.`">{{ writeSlot }}</span>
+            <label class="ml-1 flex items-center gap-1 text-[9px] cursor-pointer" :class="autoWrite ? 'text-amber-300' : 'text-neutral-500'"
+              title="Auto: every Matrix / LED change is written to the slot ~0.3 s after (on release when dragging), knob changes 1.5 s after you stop; the synth reloads the slot (no read-back). Filter amt is sent again over it as CC.">
+              <input v-model="autoWrite" type="checkbox" class="accent-amber-400 w-3 h-3" /> Auto
+            </label>
+            <button @click="writeToSlot()" :disabled="writing || reading || !device || !canWriteHere"
+              class="ml-auto flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/90 hover:bg-amber-400 text-black text-[10px] font-bold disabled:opacity-40"
+              :title="canWriteHere ? `Write over SysEx to the current slot ${writeSlot} (a slot not named Init asks first), then read back and compare` : `Slot ${writeSlot} is a preset of the bank (writable: ${writableText}) — Sound Design › Copy current preset makes it yours`">
+              <Loader2 v-if="writing" class="w-3 h-3 animate-spin" /><Upload v-else class="w-3 h-3" /> Write
             </button>
           </div>
-          <p class="text-[9px] mb-1 leading-snug" :class="mfSlotLayout ? 'text-neutral-500' : 'text-violet-300/90'">
-            {{ layoutText }}<button v-if="!mfSlotLayout" @click="openMultiSound" class="ml-1 underline hover:text-violet-200">Open Multi Sound</button>
-          </p>
-          <template v-if="writeMatrix">
-            <p class="text-[9px] text-neutral-500 mb-1">Preset {{ loaded.preset }} with the knobs, this Mod Matrix (%) and the Panel view's filter / Cycling Env / LFO LEDs<template v-if="editsCount"> · <span class="text-amber-300">{{ editsCount }} changed</span></template>. Filter amt has no place in the preset: CC only.</p>
-            <table class="w-full text-[9px] font-mono mb-2">
-              <tr><td></td><td v-for="c in writeMatrix[0].cells" :key="c.col" class="text-neutral-500 text-center truncate max-w-[34px]" :title="c.col">{{ c.col.slice(0, 5) }}</td></tr>
-              <tr v-for="r in writeMatrix" :key="r.row">
-                <td class="text-neutral-400 pr-1 truncate max-w-[52px]" :title="r.row">{{ r.row }}</td>
-                <td v-for="c in r.cells" :key="c.col" class="p-0">
-                  <input :value="c.amount" @change="setCell(c, $event.target.value)" @keydown.enter="$event.target.blur()" type="text" inputmode="numeric"
-                    :title="`${c.col} → ${r.row}`"
-                    class="w-[34px] bg-black border rounded px-0.5 text-right focus:outline-none"
-                    :class="matrixChanged(r, c) ? 'border-amber-500/70 text-amber-300' : c.amount ? 'border-neutral-700 text-teal-300' : 'border-neutral-800 text-neutral-600'" />
-                </td>
-              </tr>
-            </table>
-            <div v-if="writeAssign" class="mb-2 flex flex-col gap-0.5">
-              <div v-for="(k, i) in ASSIGN_KEYS" :key="k" class="flex items-center gap-1">
-                <span class="text-[9px] text-neutral-500 w-12 shrink-0">Assign {{ i + 1 }}</span>
-                <select :value="writeAssign[k]" @change="setAssign(k, $event.target.value)"
-                  :title="`Assign ${i + 1}: the destination of the Matrix's Assign ${i + 1} row (on the unit: hold Assign, move a control). ? = code inferred, not yet seen on the unit`"
-                  class="flex-1 min-w-0 bg-black border rounded px-1 py-0.5 text-[10px] focus:outline-none"
-                  :class="writeAssign[k] !== loaded.assigns?.[k] ? 'border-amber-500/70 text-amber-300' : 'border-neutral-700 text-teal-300'">
-                  <option v-if="!assignKnown(writeAssign[k])" :value="writeAssign[k]">{{ assignName(writeAssign[k]) }} (as stored)</option>
-                  <optgroup v-for="g in assignGroups" :key="g.group" :label="g.group">
-                    <option v-for="d in g.dests" :key="d.code" :value="d.code">{{ d.label }}{{ d.checked ? '' : ' ?' }}</option>
-                  </optgroup>
-                </select>
-              </div>
-            </div>
-            <div class="flex items-center gap-1 mb-1">
-              <span class="text-[9px] text-neutral-500 w-8">Name</span>
-              <input v-model="writeName" :maxlength="NAME_MAX" class="flex-1 min-w-0 bg-black border border-neutral-700 rounded px-1 py-0.5 text-[10px] text-neutral-200 focus:outline-none" />
-            </div>
-            <div class="flex items-center gap-1">
-              <span class="text-[9px] text-neutral-500 w-8">Slot</span>
-              <span class="w-14 px-1 py-0.5 text-[10px] font-mono" :class="canWriteHere ? 'text-teal-300' : 'text-neutral-500 line-through'"
-                :title="canWriteHere ? `The current slot (toolbar): Write / Auto go here` : `Slot ${writeSlot} is a preset of the bank: not written. Sound Design › Copy current preset puts it on the first Init slot.`">{{ writeSlot }}</span>
-              <label class="ml-1 flex items-center gap-1 text-[9px] cursor-pointer" :class="autoWrite ? 'text-amber-300' : 'text-neutral-500'"
-                title="Auto: every Matrix / LED change is written to the slot ~0.3 s after (on release when dragging), knob changes 1.5 s after you stop; the synth reloads the slot (no read-back). Filter amt is sent again over it as CC.">
-                <input v-model="autoWrite" type="checkbox" class="accent-amber-400 w-3 h-3" /> Auto
-              </label>
-              <button @click="writeToSlot()" :disabled="writing || reading || !device || !canWriteHere"
-                class="ml-auto flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/90 hover:bg-amber-400 text-black text-[10px] font-bold disabled:opacity-40"
-                :title="canWriteHere ? `Write over SysEx to the current slot ${writeSlot} (a slot not named Init asks first), then read back and compare` : `Slot ${writeSlot} is a preset of the bank (writable: ${writableText}) — Sound Design › Copy current preset makes it yours`">
-                <Loader2 v-if="writing" class="w-3 h-3 animate-spin" /><Upload v-else class="w-3 h-3" /> Write
-              </button>
-            </div>
-            <p v-if="!canWriteHere" class="text-[9px] text-neutral-500 mt-1 leading-snug">Slot {{ writeSlot }} is a preset of the bank: not written (Auto paused). To keep your changes: <b class="text-neutral-300">Sound Design › Copy current preset</b>.</p>
+          <p v-if="!canWriteHere" class="text-[9px] text-neutral-500 mt-1 leading-snug">Slot {{ writeSlot }} is a preset of the bank: not written (Auto paused). To keep your changes: <b class="text-neutral-300">Sound Design › Copy current preset</b>.</p>
+        </template>
+        <p v-else-if="loaded?.empty" class="text-[10px] text-amber-300/90 leading-snug">Slot {{ loaded.preset }} is empty on the MicroFreak (the unit makes the Init sound itself). Once only: on the unit, <b>Save</b> it in the same slot with the name Init, then Load it again — SY.CORE keeps it as the Init template for every new preset.</p>
+        <p v-else class="text-[10px] text-neutral-500">Load a preset from the synth to edit its Mod Matrix and write it to a free slot ({{ writableText }}).</p>
           </template>
-          <p v-else-if="loaded?.empty" class="text-[10px] text-amber-300/90 leading-snug">Slot {{ loaded.preset }} is empty on the MicroFreak (the unit makes the Init sound itself). Once only: on the unit, <b>Save</b> it in the same slot with the name Init, then Load it again — SY.CORE keeps it as the Init template for every new preset.</p>
-          <p v-else class="text-[10px] text-neutral-500">Load a preset from the synth to edit its Mod Matrix and write it to a free slot ({{ writableText }}).</p>
+          <template v-else-if="m[0] === 'synth'">
+        <template v-if="loaded">
+          <p class="text-[11px] text-teal-300 font-mono mb-1">{{ loaded.preset }} · {{ loaded.name }} <span class="text-neutral-500">· {{ categoryOf(loaded.category) }}</span></p>
+          <table class="w-full text-[10px] font-mono">
+            <tr v-for="i in loaded.info" :key="i.label"><td class="text-neutral-500 pr-2">{{ i.label }}</td><td class="text-neutral-300 text-right">{{ i.value }}</td></tr>
+          </table>
+          <p class="text-[9px] text-neutral-600 mt-1">No CC for these: set them on the unit.</p>
+        </template>
+        <p v-else class="text-[10px] text-neutral-500">Load a preset to see what has no CC (Preset volume, Paraphonic, Arp…).</p>
+          </template>
+          <template v-else>
+            <button @click="saveSnapshot" class="mb-2 flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-600/80 hover:bg-teal-500 text-black text-[10px] font-bold">
+              <Save class="w-3 h-3" /> New snapshot
+            </button>
+            <div class="max-h-[260px] overflow-y-auto custom-scrollbar pr-1">
+        <p v-if="!snapshots.length" class="text-[10px] text-neutral-500">Sounds you keep. On the synth, store them with Save.</p>
+        <div v-for="s in snapshots" :key="s.id" class="flex items-center gap-1 mb-1 group">
+          <button @click="recall(s)" class="shrink-0 text-teal-400 hover:text-teal-200" title="Send to the synth"><Send class="w-3 h-3" /></button>
+          <input :value="s.name" @change="renameSnapshot(s, $event.target.value)" class="flex-1 min-w-0 bg-transparent text-[11px] text-neutral-300 focus:outline-none focus:text-white" />
+          <button @click="removeSnapshot(s.id)" class="shrink-0 text-neutral-600 hover:text-rose-400 opacity-0 group-hover:opacity-100"><Trash2 class="w-3 h-3" /></button>
         </div>
-        <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
-          <h4 class="text-[10px] font-black uppercase tracking-widest text-neutral-500 mb-2">Snapshots ({{ snapshots.length }})</h4>
-          <p v-if="!snapshots.length" class="text-[10px] text-neutral-500">Sounds you keep. On the synth, store them with Save.</p>
-          <div v-for="s in snapshots" :key="s.id" class="flex items-center gap-1 mb-1 group">
-            <button @click="recall(s)" class="shrink-0 text-teal-400 hover:text-teal-200" title="Send to the synth"><Send class="w-3 h-3" /></button>
-            <input :value="s.name" @change="renameSnapshot(s, $event.target.value)" class="flex-1 min-w-0 bg-transparent text-[11px] text-neutral-300 focus:outline-none focus:text-white" />
-            <button @click="removeSnapshot(s.id)" class="shrink-0 text-neutral-600 hover:text-rose-400 opacity-0 group-hover:opacity-100"><Trash2 class="w-3 h-3" /></button>
-          </div>
+            </div>
+            <p class="mt-2 pt-2 border-t border-neutral-800 text-[9px] text-neutral-600 leading-snug">Teal: as read from the synth. Amber: changed here. Load from synth reads the stored preset, not edits made on the unit.</p>
+          </template>
         </div>
-        <p class="text-[9px] text-neutral-600 leading-snug">
-          Teal: as read from the synth. Amber: changed here. Load from synth reads the stored preset, not edits made on the unit.
-        </p>
-      </aside>
+      </div>
     </div>
+
+    <!-- Body: the panel -->
+    <div class="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3">
+        <MicroFreakHardwarePanel :values="values" :from-dump="fromDump" :locked="locked" :loaded="loaded" :matrix-edit="writeMatrix" :sel-edit="writeSel" :assign-info="assignInfo"
+          @set="(p, v) => setParam(p, v)" @lock="toggleLock" @cell="setMatrixCell" @sel="setSelector" @cell-drag="onCellDrag" @clean-matrix="cleanMatrix()"
+          :octave="octave" :oct-max="OCT_MAX" :can-play="!!device" @octave="setOctave" @step="stepPreset" @snapshot="saveSnapshot" />
+      </div>
 
     <!-- Write to slot: overwrite a slot not named Init? -->
     <div v-if="overwriteAsk" class="absolute inset-0 z-40 flex items-center justify-center bg-black/50" @mousedown.self="answerOverwrite(false)">
