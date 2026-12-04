@@ -15,11 +15,11 @@ import { useMidiStore } from '@/stores/useMidiStore'
 import { midiService } from '@/core/midi/midi-service'
 import { userKey } from '@/lib/userKey'
 import { soundDesignPort } from '@/lib/sound-design'
-import { decodeRows, CHUNKS_PARAMS, CHUNKS_FULL, PRESET_SLOTS, WRITABLE_FIRST, NAME_MAX, modMatrix, rowsWithMatrix, rowsWithSelectors, selectorIndices, cleanName, isWritableSlot } from '@/lib/microfreak/sysex'
+import { isEmptyDump, unpack7, parsePresetStream, decodeRows, CHUNKS_PARAMS, CHUNKS_FULL, PRESET_SLOTS, WRITABLE_FIRST, NAME_MAX, modMatrix, rowsWithMatrix, rowsWithSelectors, selectorIndices, cleanName, isWritableSlot } from '@/lib/microfreak/sysex'
 import { createMicroFreakReader, microFreakOutput } from '@/lib/microfreak/reader'
 import {
   ED_PARAMS, ED_SECTIONS, CHARACTERS, defaultValues, valuesFromPreset, synthOnlyInfo, categoryOf,
-  randomSound, mutate, ccMessages, typeToCc, ccToType, oscOptions, presetFromPcState,
+  randomSound, mutate, ccMessages, typeToCc, ccToType, oscOptions, presetFromPcState, rowsWithValues, WRITABLE_PARAMS,
 } from '@/lib/microfreak/editor'
 
 const uiStore = useUiStore()
@@ -91,14 +91,21 @@ function flush() {
 }
 function setParam(p, v) {
   values.value = { ...values.value, [p.id]: Math.round(v) }
-  fromDump.value.delete(p.id)
+  if (fromDump.value.has(p.id)) { const s = new Set(fromDump.value); s.delete(p.id); fromDump.value = s }
   pendingCc.set(p.cc, Math.round(v))
   if (!raf) raf = requestAnimationFrame(flush)
 }
 
 /** A whole sound: kept for undo, then the CCs that change. */
+/** The knobs whose value differs between two sounds are no longer "as stored". */
+function unmarkChanged(prev, next) {
+  const s = new Set(fromDump.value)
+  for (const p of ED_PARAMS) if (prev[p.id] !== next[p.id]) s.delete(p.id)
+  fromDump.value = s
+}
 function apply(next, label) {
   history.value = [...history.value.slice(-49), values.value]
+  unmarkChanged(values.value, next)
   const msgs = ccMessages(next, channel.value, values.value)
   values.value = next
   send(msgs)
@@ -112,6 +119,7 @@ function undo() {
   const prev = history.value.at(-1)
   if (!prev) return
   history.value = history.value.slice(0, -1)
+  unmarkChanged(values.value, prev)
   const msgs = ccMessages(prev, channel.value, values.value)
   values.value = prev
   send(msgs)
@@ -164,13 +172,26 @@ async function loadFromSynth(no = presetNo.value) {
     if (gen !== readGen) return
     if (reader.stopped) { trace(`Read of ${n} stopped for a newer one.`); return }
     if (!p || !p.rows.length) { trace(last || 'No reply from the MicroFreak.'); return }
-    const dump = decodeRows(p.rows)
+    let shown = p.rows
+    if (isEmptyDump(p.rows)) {
+      // an empty slot: the unit makes the Init sound itself. Shown from the Init template, if captured.
+      const t = initTemplate()
+      if (!t) {
+        loaded.value = { preset: p.preset, name: p.name, category: p.category, info: [], matrix: null, selectors: null, empty: true }
+        trace(emptySlotMessage(p.preset))
+        return
+      }
+      shown = t
+    }
+    const dump = decodeRows(shown)
     const r = valuesFromPreset(dump, values.value)
     history.value = [...history.value.slice(-49), values.value]
     values.value = r.values
     fromDump.value = new Set(r.fromDump)
     loaded.value = { preset: p.preset, name: p.name, category: p.category, info: synthOnlyInfo(dump), matrix: modMatrix(dump), selectors: selectorIndices(dump) }
-    trace(`Loaded ${p.preset} "${p.name}" (${p.rows.length} chunks) — the controls show the stored preset (nothing sent).`)
+    trace(shown !== p.rows
+      ? `Loaded ${p.preset} "${p.name}" — an empty slot: the controls show the Init template (nothing sent).`
+      : `Loaded ${p.preset} "${p.name}" (${p.rows.length} chunks) — the controls show the stored preset (nothing sent).`)
   } catch (e) {
     if (gen === readGen) trace(`Read failed: ${e?.message ?? e}`)
   } finally {
@@ -268,11 +289,16 @@ function goToPreset(n, soundName) {
     { ...(reg.pcChannels ?? {}), [ch]: { ...(reg.pcChannels?.[ch] ?? {}), program, msb, lsb: 0, bank: msb, soundName, category: '' } })
 }
 
-/** how: 'copy' — the panel's values sent to the Init slot; 'init' — the Init sound read into the panel. */
+/**
+ * A new sound on the first Init slot N, written there over SysEx; Write to slot follows N.
+ *  'init'     — the Init sound read into the panel (written when you change something)
+ *  'copy'     — the panel as it is (the loaded preset with your changes: knobs, Matrix, LEDs) written to N
+ *  'generate' — the Init sound, then Generate (the character chosen), written to N
+ */
 async function startDesign(how) {
   designAsk.value = false
   if (!device.value) { trace('No MicroFreak device.'); return }
-  if (reading.value || finding.value) { trace('Busy reading the synth: try again.'); return }
+  if (reading.value || finding.value || writing.value) { trace('Busy with the synth: try again.'); return }
   finding.value = true
   let slot = null
   try { slot = await findInitSlot() } finally { finding.value = false }
@@ -280,15 +306,30 @@ async function startDesign(how) {
   mode.value = 'design'
   designSlot.value = slot
   presetChanged.value = null
-  goToPreset(slot, 'Init')
+  writeSlot.value = slot
+  confirmedSlots.add(slot)                          // an Init slot: ours, no question
   if (how === 'copy') {
-    await new Promise(r => setTimeout(r, 200))      // the synth loads the slot first
-    send(ccMessages(values.value, channel.value))
-    loaded.value = { preset: slot, name: 'Init', category: null, info: [], matrix: null }
-    trace(`Sound Design on slot ${slot} — the panel's ${ED_PARAMS.length} CC sent. Store it with Save on the unit.`)
+    const from = loaded.value?.matrix ? loaded.value : null
+    if (from) writeName.value = cleanName(from.name ?? '') || `New ${slot}`
+    else writeName.value = `New ${slot}`
+    trace(`Sound Design: copying ${from ? `preset ${from.preset} with your changes` : "the panel's knobs over the Init sound"} to slot ${slot}…`)
+    // with a preset loaded: it is the base (Matrix / LEDs as edited); else the Init slot, every knob written
+    await writeToSlot(from ? {} : { source: slot })
+    trace(`Sound Design on slot ${slot} — ${status.value}`)
+    return
+  }
+  goToPreset(slot, 'Init')
+  await new Promise(r => setTimeout(r, 150))         // the synth loads the slot first
+  await loadFromSynth(slot)
+  if (loaded.value?.preset !== slot || loaded.value.empty) return
+  if (how === 'generate') {
+    writeName.value = `${character.value} ${slot}`
+    generate()
+    await writeToSlot()
+    trace(`Sound Design on slot ${slot} — a new ${character.value}, written. Generate / Mutate / edit: Write (or Auto) stores it.`)
   } else {
-    await loadFromSynth(slot)
-    trace(`Sound Design on slot ${slot} — the Init sound. Store it with Save on the unit.`)
+    writeName.value = `New ${slot}`
+    trace(`Sound Design on slot ${slot} — the Init sound. Edit, name it, Write (or Auto) stores it there.`)
   }
 }
 
@@ -301,7 +342,7 @@ const writeSlot = ref((() => { try { return Number(localStorage.getItem(userKey(
 watch(writeSlot, v => { try { localStorage.setItem(userKey(LS_WRITE_SLOT), String(v)) } catch {} })
 const writeName = ref('')
 const writeMatrix = ref(null)       // [{ row, cells: [{ col, amount }] }], editable copy of loaded.matrix
-const writeSel = ref(null)          // { filterType, cycMode, lfoShape }: indices, editable copy of loaded.selectors
+const writeSel = ref(null)          // SELECTORS' indices (LEDs, Amp Mod, Arp / Seq settings): editable copy of loaded.selectors
 const writing = ref(false)
 let keepEdits = false               // loaded set by a write: the grid keeps edits made meanwhile
 watch(loaded, l => {
@@ -321,7 +362,10 @@ function setCell(c, v) {
 
 /** From the Panel view's LEDs: a selector's index. */
 function setSelector(key, index) { if (writeSel.value) writeSel.value = { ...writeSel.value, [key]: index } }
-const editsCount = computed(() => {
+/** The knobs moved since the preset was read / written (those the preset has a place for). */
+const changedKnobs = () => WRITABLE_PARAMS.filter(p => !fromDump.value.has(p.id)).map(p => p.id)
+/** Matrix cells + LEDs changed (written ~0.3 s after, with Auto). */
+const panelEdits = computed(() => {
   const l = loaded.value
   if (!l) return 0
   let n = 0
@@ -329,6 +373,8 @@ const editsCount = computed(() => {
   for (const [k, v] of Object.entries(writeSel.value ?? {})) if (l.selectors?.[k] !== v) n++
   return n
 })
+/** Everything Write would change: Matrix, LEDs, knobs. */
+const editsCount = computed(() => (loaded.value ? panelEdits.value + changedKnobs().length : 0))
 
 /** From the Panel view's matrix: destination row, source column, amount. */
 function setMatrixCell(row, col, amount) {
@@ -383,6 +429,8 @@ function scheduleAuto(ms) {
   autoTimer = setTimeout(() => writeToSlot({ auto: true }), ms)
 }
 watch([writeMatrix, writeSel], () => scheduleAuto(300), { deep: true })
+// knobs: already heard as CC — stored after a longer pause (a write reloads the slot: the sound restarts)
+watch(values, () => scheduleAuto(1500))
 function onCellDrag(on) {
   cellDragging = on
   if (on) clearTimeout(autoTimer)
@@ -394,9 +442,36 @@ function onCellDrag(on) {
  * non-Init slot, read back and compare. Auto (each change): no question once the slot is agreed,
  * no read-back (every row is acknowledged), the previous write's rows as the base.
  */
-async function writeToSlot({ auto = false } = {}) {
-  const src = loaded.value
-  if (!device.value || !src?.matrix || !writeMatrix.value) return
+// ── Init template ──
+// The Init slots hold no data: the unit makes the Init sound itself. A new preset needs a base,
+// so the first slot named Init that holds real data (the Init sound saved on the unit once) is
+// kept as the template and used for every empty slot.
+const LS_INIT_TPL = 'SYCORE_MF_INIT_TEMPLATE'
+function initTemplate() {
+  try { const r = JSON.parse(localStorage.getItem(userKey(LS_INIT_TPL)) ?? 'null'); return Array.isArray(r) && r.length === CHUNKS_FULL ? r : null } catch { return null }
+}
+function keepInitTemplate(rows) {
+  if (initTemplate()) return
+  try { localStorage.setItem(userKey(LS_INIT_TPL), JSON.stringify(rows)); trace('Init template captured from the synth: new presets start from it.') } catch {}
+}
+const emptySlotMessage = n =>
+  `Slot ${n} is empty on the MicroFreak (the unit makes the Init sound itself, no data to start from). Once only: on the unit select slot ${n}, press Save and store it in the same slot with the name Init — then try again: SY.CORE keeps it as the Init template.`
+
+let diagBase = null                 // the base of the last write: described when it fails
+/** What a preset's data looks like: rows, sections, the parser's error, the first unpacked bytes. */
+function describeBase(d) {
+  const b = unpack7(d.rows)
+  const p = parsePresetStream(b)
+  const head = b.slice(0, 16).map(x => x.toString(16).padStart(2, '0')).join(' ')
+  return `base: preset ${d.preset}${d.cached ? ' (last written)' : ' (read)'}, ${d.rows.length} rows, sections ${p.sections.map(x => x.name).join(',') || 'none'}${p.error ? `, parse error: ${p.error}` : ''}, head ${head}`
+}
+
+async function writeToSlot({ auto = false, source = null } = {}) {
+  diagBase = null
+  // source: another preset as the base (Sound Design without a preset loaded): every knob written
+  const src = source ? { preset: source, category: null } : loaded.value
+  if (!device.value || !src?.preset || (!source && (!src.matrix || !writeMatrix.value))) return
+  if (auto && !editsCount.value) return             // already written (e.g. by Sound Design)
   if (writing.value) { if (auto) writeAgain = true; return }
   if (reading.value || finding.value) { if (auto) { clearTimeout(autoTimer); autoTimer = setTimeout(() => writeToSlot({ auto: true }), 300) } else trace('Busy with the synth: try again.'); return }
   const slot = writeSlot.value | 0
@@ -419,13 +494,20 @@ async function writeToSlot({ auto = false } = {}) {
       trace(`Write: reading preset ${src.preset} whole…`)
       const p = await reader.readPreset(src.preset - 1, CHUNKS_FULL, false, 0)
       if (!p || p.rows.length !== CHUNKS_FULL) { trace(`Write: preset ${src.preset} could not be read whole (${p?.rows.length ?? 0}/${CHUNKS_FULL}) — nothing written.`); return }
+      if (isEmptyDump(p.rows)) {
+        const t = initTemplate()
+        if (!t) { trace(emptySlotMessage(src.preset)); return }
+        p.rows = t
+      } else if (/^init$/i.test((p.name ?? '').trim())) keepInitTemplate(p.rows)
       base = p.rows
       category = p.category ?? category
     }
+    diagBase = { preset: src.preset, cached: !!(written && written.slot === src.preset), rows: base }
     const tRead = performance.now() - t0
-    const matrix = writeMatrix.value.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) }))
-    const selectors = { ...(writeSel.value ?? {}) }
-    const rows = rowsWithSelectors(rowsWithMatrix(base, matrix), selectors)
+    const knobs = source ? WRITABLE_PARAMS.map(p => p.id) : changedKnobs()
+    const knobValues = { ...values.value }
+    let rows = rowsWithValues(base, knobValues, knobs)
+    if (!source) rows = rowsWithSelectors(rowsWithMatrix(rows, writeMatrix.value.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) }))), { ...(writeSel.value ?? {}) })
     const preset = { name, category, rows }
     const verify = !auto
     let r = await reader.writePreset(slot - 1, preset, { overwrite: confirmedSlots.has(slot), verify })
@@ -443,23 +525,30 @@ async function writeToSlot({ auto = false } = {}) {
     if (!r.ok) { trace(`Write ${r.stage === 'guard' ? 'refused' : 'FAILED'}: ${r.error}`); written = null; if (auto) autoWrite.value = false; return }
     confirmedSlots.add(slot)                                    // now ours: rewrite it without asking
     written = { slot, rows }
-    done = { slot, name, category, rows, matrix, selectors }
+    done = { slot, name, category, rows, knobs, knobValues }
     const ms = Math.round(performance.now() - t0)
     trace(`${auto ? 'Auto-written' : 'Written'} "${name}" to slot ${slot}${verify ? ' and verified (read back identical)' : ''} — ${ms} ms${tRead > 5 ? ` (read of preset ${src.preset} ${Math.round(tRead)} ms + write ${ms - Math.round(tRead)} ms)` : ' (no read)'}.`)
   } catch (e) {
-    trace(`Write failed: ${e?.message ?? e}`)
+    trace(`Write failed: ${e?.message ?? e}${diagBase ? ` — ${describeBase(diagBase)}` : ''}`)
+    if (diagBase) { window.SY_MF_LAST_BASE = diagBase; console.warn('[MF Editor] base of the failed write (window.SY_MF_LAST_BASE):', describeBase(diagBase), diagBase) }
   } finally {
     reader?.dispose()
     writing.value = false
   }
   if (done) {
     // the synth plays the written slot; the knobs moved here (CC, not in the preset) sent again over it
+    // the knobs written are now as stored (unless moved again meanwhile)
+    const fd = new Set(fromDump.value)
+    for (const id of done.knobs) if (values.value[id] === done.knobValues[id]) fd.add(id)
+    fromDump.value = fd
     goToPreset(done.slot, done.name)
     await new Promise(r => setTimeout(r, 120))
+    // over the reloaded slot: what it doesn't hold (Filter amt, knobs moved during the write) as CC
     const ch = channel.value
     send(ED_PARAMS.filter(p => !fromDump.value.has(p.id)).map(p => [0xb0 | ch, p.cc, values.value[p.id]]))
     const dump = decodeRows(done.rows)
-    keepEdits = true
+    keepEdits = !source
+    designSlot.value = mode.value === 'design' ? done.slot : designSlot.value
     loaded.value = { preset: done.slot, name: done.name, category: done.category, info: synthOnlyInfo(dump), matrix: modMatrix(dump), selectors: selectorIndices(dump) }
     presetNo.value = done.slot
   }
@@ -626,7 +715,7 @@ onMounted(() => {
         <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
           <h4 class="text-[10px] font-black uppercase tracking-widest text-neutral-500 mb-1">Write to slot</h4>
           <template v-if="writeMatrix">
-            <p class="text-[9px] text-neutral-500 mb-1">Preset {{ loaded.preset }} with this Mod Matrix (%) and the Panel view's filter / Cycling Env / LFO LEDs<template v-if="editsCount"> · <span class="text-amber-300">{{ editsCount }} changed</span></template>. The knobs are not written.</p>
+            <p class="text-[9px] text-neutral-500 mb-1">Preset {{ loaded.preset }} with the knobs, this Mod Matrix (%) and the Panel view's filter / Cycling Env / LFO LEDs<template v-if="editsCount"> · <span class="text-amber-300">{{ editsCount }} changed</span></template>. Filter amt has no place in the preset: CC only.</p>
             <table class="w-full text-[9px] font-mono mb-2">
               <tr><td></td><td v-for="c in writeMatrix[0].cells" :key="c.col" class="text-neutral-500 text-center truncate max-w-[34px]" :title="c.col">{{ c.col.slice(0, 5) }}</td></tr>
               <tr v-for="r in writeMatrix" :key="r.row">
@@ -647,7 +736,7 @@ onMounted(() => {
               <span class="text-[9px] text-neutral-500 w-8">Slot</span>
               <input v-model.number="writeSlot" type="number" :min="WRITABLE_FIRST" :max="PRESET_SLOTS" class="w-14 bg-black border border-neutral-700 rounded px-1 py-0.5 text-[10px] font-mono text-teal-300 focus:outline-none" />
               <label class="ml-1 flex items-center gap-1 text-[9px] cursor-pointer" :class="autoWrite ? 'text-amber-300' : 'text-neutral-500'"
-                title="Auto: every Matrix / LED change is written to the slot at once and the synth reloads it, so you hear it (~0.3 s; no read-back). The knobs you moved are sent again over it.">
+                title="Auto: every Matrix / LED change is written to the slot ~0.3 s after (on release when dragging), knob changes 1.5 s after you stop; the synth reloads the slot (no read-back). Filter amt is sent again over it as CC.">
                 <input v-model="autoWrite" type="checkbox" class="accent-amber-400 w-3 h-3" /> Auto
               </label>
               <button @click="writeToSlot()" :disabled="writing || reading || !device || !isWritableSlot(writeSlot)"
@@ -657,6 +746,7 @@ onMounted(() => {
               </button>
             </div>
           </template>
+          <p v-else-if="loaded?.empty" class="text-[10px] text-amber-300/90 leading-snug">Slot {{ loaded.preset }} is empty on the MicroFreak (the unit makes the Init sound itself). Once only: on the unit, <b>Save</b> it in the same slot with the name Init, then Load it again — SY.CORE keeps it as the Init template for every new preset.</p>
           <p v-else class="text-[10px] text-neutral-500">Load a preset from the synth to edit its Mod Matrix and write it to a slot {{ WRITABLE_FIRST }}..{{ PRESET_SLOTS }}.</p>
         </div>
         <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
@@ -702,18 +792,22 @@ onMounted(() => {
           <SlidersHorizontal class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
           <div class="flex-1">
             <p class="text-[12px] text-neutral-100 font-bold">Sound Design</p>
-            <p class="text-[11px] text-neutral-400 mt-1">The MicroFreak goes to its first <span class="text-neutral-200">Init</span> slot. Store the sound there with Save on the unit.</p>
+            <p class="text-[11px] text-neutral-400 mt-1">A new sound on the MicroFreak's first <span class="text-neutral-200">Init</span> slot. Write to slot follows it: knobs, Mod Matrix, LEDs and name are stored there with <span class="text-amber-300">Write</span> (or Auto).</p>
           </div>
           <button @click="designAsk = false" class="text-neutral-500 hover:text-white"><X class="w-3.5 h-3.5" /></button>
         </div>
         <div class="flex flex-col gap-2">
-          <button @click="startDesign('copy')" class="text-left px-3 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700">
-            <p class="text-[11px] font-bold text-teal-300">1. Copy current values</p>
-            <p class="text-[10px] text-neutral-400">The panel's sound is sent to the Init slot.</p>
-          </button>
           <button @click="startDesign('init')" class="text-left px-3 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700">
-            <p class="text-[11px] font-bold text-amber-300">2. Init</p>
+            <p class="text-[11px] font-bold text-amber-300">1. Init</p>
             <p class="text-[10px] text-neutral-400">Start from the Init sound (read into the panel).</p>
+          </button>
+          <button @click="startDesign('copy')" class="text-left px-3 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700">
+            <p class="text-[11px] font-bold text-teal-300">2. Copy current preset</p>
+            <p class="text-[10px] text-neutral-400"><template v-if="loaded?.matrix">Preset {{ loaded.preset }} · {{ loaded.name }}, with your changes, written to the Init slot.</template><template v-else>No preset loaded: the panel's knobs over the Init sound.</template></p>
+          </button>
+          <button @click="startDesign('generate')" class="text-left px-3 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700">
+            <p class="text-[11px] font-bold text-sky-300">3. Generate</p>
+            <p class="text-[10px] text-neutral-400">A new {{ character }} (the generator's character) over the Init sound, written there.</p>
           </button>
         </div>
       </div>
@@ -747,7 +841,7 @@ onMounted(() => {
     </div>
 
     <!-- Status -->
-    <div class="px-3 py-1.5 border-t border-neutral-800 text-[10px] font-mono text-neutral-400 shrink-0 truncate">{{ status || 'Ready.' }}</div>
+    <div class="px-3 py-1.5 border-t border-neutral-800 text-[10px] font-mono text-neutral-400 shrink-0 truncate select-text" :title="status">{{ status || 'Ready.' }}</div>
 
     <!-- resize handles -->
     <div @mousedown.stop="e => onResizeStart(e, 's')" class="absolute bottom-0 left-3 right-3 h-1 cursor-s-resize z-50" />

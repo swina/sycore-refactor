@@ -85,3 +85,25 @@ describe('microfreak editor', () => {
     expect(presetFromPcState({ program: 0, msb: 4 })).toBeNull()
   })
 })
+
+import { rowsWithValues, valuesFromPreset as vfp, WRITABLE_PARAMS } from '@/lib/microfreak/editor'
+import { decodeRows as dr, findParam as fp } from '@/lib/microfreak/sysex'
+import p001 from '../../fixtures/microfreak-preset-001.json'
+
+describe('MicroFreak editor: knobs written into a preset', () => {
+  const rows = p001.rows as number[][]
+  it('only the ids given change; read back they give the same knob values', () => {
+    const { values } = vfp(dr(rows))
+    expect(rowsWithValues(rows, values, WRITABLE_PARAMS.map(p => p.id))).toEqual(rows)   // unchanged: exact
+    const next = { ...values, cutoff: 10, type: 63, cyc_rise: 100 }
+    const out = dr(rowsWithValues(rows, next, ['cutoff', 'type']))
+    const back = vfp(out).values
+    expect(back.cutoff).toBe(10)
+    expect(back.type).toBe(64)                                          // same oscillator, the middle of its slice
+    expect(fp(out, 'EG1', 'RiseLvl')?.value).toBe(fp(dr(rows), 'EG1', 'RiseLvl')?.value)   // not in ids
+    expect(fp(out, 'VCF', 'Cutoff')?.value).toBe(Math.round((10 / 127) * 32767))
+  })
+  it('Filter amt has no place in the preset', () => {
+    expect(WRITABLE_PARAMS.some(p => p.id === 'env_filter')).toBe(false)
+  })
+})

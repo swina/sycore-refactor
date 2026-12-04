@@ -7,7 +7,7 @@ vi.mock('@/core/midi/midi-service', () => ({
 
 import {
   unpack7, pack7, setParamValue, findParam, parsePresetStream, decodeRows, modMatrix, rowsWithMatrix, fromPercent,
-  rowsWithSelectors, selectorIndices,
+  rowsWithSelectors, selectorIndices, isEmptyDump,
   nameWriteMessage, writeBeginMessage, writeStartMessage, dataWriteMessage, isWritableSlot, cleanName, parseReply, isAck,
 } from '@/lib/microfreak/sysex'
 import { createMicroFreakReader } from '@/lib/microfreak/reader'
@@ -45,10 +45,30 @@ describe('MicroFreak preset write', () => {
     const before = selectorIndices(decodeRows(rows))
     expect(rowsWithSelectors(rows, before)).toEqual(rows)                      // unchanged: untouched
     const out = decodeRows(rowsWithSelectors(rows, { filterType: 2, cycMode: 2, lfoShape: 5 }))
-    expect(selectorIndices(out)).toEqual({ filterType: 2, cycMode: 2, lfoShape: 5 })
+    expect(selectorIndices(out)).toMatchObject({ filterType: 2, cycMode: 2, lfoShape: 5, lfoSync: 0, arpSync: 0 })
+    expect(selectorIndices(decodeRows(rowsWithSelectors(rows, { lfoSync: 1, arpSync: 1 })))).toMatchObject({ lfoSync: 1, arpSync: 1 })
     expect(findParam(out, 'EG1', 'Mode')?.value).toBe(32767)
     expect(findParam(decodeRows(rowsWithSelectors(rows, { lfoShape: 1 })), 'LFO', 'Shape')?.value).toBe(6553)  // as the unit stores it
     expect(() => rowsWithSelectors(rows, { filterType: 3 })).toThrow()
+  })
+
+  it('selectors: Amp Mod and the Arp / Seq settings', () => {
+    const before = selectorIndices(decodeRows(rows))
+    for (const k of ['ampMod', 'arpOn', 'seqOn', 'hold', 'arpDir', 'arpRange', 'arpSwing', 'seqLength', 'seqGate', 'seqSmooth1', 'seqSmooth4'] as const)
+      expect(before[k], k).not.toBeNull()
+    const set = { ampMod: 0, arpOn: 1, seqOn: 1, hold: 1, arpDir: 3, arpRange: 2, arpSwing: 25, seqLength: 60, seqGate: 80, seqSmooth2: 1 }
+    const out = decodeRows(rowsWithSelectors(rows, set))
+    expect(out.error).toBeNull()
+    expect(selectorIndices(out)).toMatchObject({ ...set, seqSmooth1: 0, filterType: before.filterType })
+    expect(findParam(out, 'Seq', 'Length')?.value).toBe(32767)
+    expect(() => rowsWithSelectors(rows, { arpSwing: 26 })).toThrow()
+  })
+
+  it('an empty slot (all 0xFF, the unit makes Init itself) is told apart from a preset', () => {
+    const empty = Array.from({ length: 146 }, () => [0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, ...new Array(24).fill(0x7f)])
+    expect(isEmptyDump(empty)).toBe(true)
+    expect(isEmptyDump(rows)).toBe(false)
+    expect(isEmptyDump([])).toBe(false)
   })
 
   it('unchanged matrix: rows untouched', () => {

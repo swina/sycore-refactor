@@ -62,6 +62,7 @@ const CATEGORIES = [
     color: 'text-emerald-400',
     items: [
       { id: 'sound-engine',  label: 'Roland S-1',     file: 'SYCORE_SOUND_ENGINE_S1' },
+      { id: 'microfreak-editor', label: 'MicroFreak Editor', file: 'SYCORE_MICROFREAK_EDITOR', badge: 'Beta' },
     ],
   },
   {

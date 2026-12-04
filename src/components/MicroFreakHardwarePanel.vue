@@ -1,7 +1,7 @@
 <script setup>
 // MicroFreak Editor — the hardware front panel: only the controls the editor sends (its CCs)
-// are on it, where they are on the unit. The LEDs (filter type, Cycling Env mode, LFO shape)
-// only show the loaded preset: they have no CC, set them on the unit.
+// are on it, where they are on the unit. The LEDs (filter type, Cycling Env mode, LFO shape,
+// Sync, Amp Mod, Arp / Seq settings) have no CC: edited here, written with Write to slot.
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { Lock } from 'lucide-vue-next'
 import HwKnob from '@/components/ui/HwKnob.vue'
@@ -42,6 +42,9 @@ const FILTER_TYPES = ['LPF', 'BPF', 'HPF']
 const sel = computed(() => props.selEdit ?? props.loaded?.selectors ?? {})
 const selChanged = (k, i) => !!props.selEdit && props.selEdit[k] === i && props.loaded?.selectors?.[k] !== i
 const pick = (k, i) => { if (props.selEdit) emit('sel', k, i) }
+/** Which rate knob the unit follows: 'free' (Sync off), 'sync' (on), null (not known: no preset). */
+const rateMode = k => (sel.value[k] == null ? null : sel.value[k] ? 'sync' : 'free')
+const syncTitle = k => `Sync ${sel.value[k] ? 'on' : 'off'} — the unit follows ${sel.value[k] ? 'the synced rate (the small knob)' : 'Rate (free)'}; the other knob does nothing. No CC: ${props.selEdit ? 'click to switch, written with Write to slot' : 'load a preset to edit it'}`
 const ledTitle = what => (props.selEdit ? `${what} — no CC: click to pick, written with Write to slot` : `${what} — no CC: load a preset to edit it`)
 // Mod matrix: sources as rows, destinations as columns, as on the unit. No CC: edited here it is
 // written with Write to slot (drag a cell up / down, Shift fine; click to type).
@@ -83,6 +86,24 @@ function cellTyped(src, i, v) {
 const focusEl = el => { if (el) { el.focus(); el.select() } }
 const cellStyle = a => (a ? { background: a > 0 ? '#2dd4bf' : '#fb7185', opacity: 0.35 + Math.min(1, Math.abs(a) / 100) * 0.65 } : {})
 const LFO_SHAPES = ['Sine', 'Tri', 'Saw', 'Square', 'S&H', 'Slew S&H']
+// Arp / Seq + Amp Mod (no CC; written with Write to slot). Orders and value meanings unverified on the unit.
+const ARP_DIRS = ['Up', 'Order', 'Rand', 'Pattern']
+const toggle = k => pick(k, sel.value[k] ? 0 : 1)
+const has = k => sel.value[k] != null
+/** Discrete settings as small knobs: key, label, max index, shown value. */
+const STEPS = [
+  { k: 'arpRange', label: 'Oct', max: 3, show: i => `${i + 1}` },
+  { k: 'arpSwing', label: 'Swing', max: 25, show: i => `${50 + i}%` },
+  { k: 'seqLength', label: 'Length', max: 60, show: i => `${i + 4}` },
+  { k: 'seqGate', label: 'Gate', max: 80, show: i => `${Math.round((i / 80) * 100)}%` },
+]
+const stepChanged = k => !!props.selEdit && props.selEdit[k] !== props.loaded?.selectors?.[k]
+function setStep(s, i) {
+  pick(s.k, i)
+  touched.value = { label: s.label, sec: 'Arp / Seq', value: s.show(i) }
+  clearTimeout(touchTimer)
+  touchTimer = setTimeout(() => { touched.value = null }, 1500)
+}
 
 // Spice: a strip, drag across
 function spiceDown(e) {
@@ -95,7 +116,7 @@ function spiceDown(e) {
 }
 
 // the panel is drawn at 980 px and scaled to the window's width
-const W = 1020, H = 460
+const W = 1020, H = 560
 const host = ref(null)
 const scale = ref(1)
 let ro = null
@@ -211,11 +232,14 @@ const rows = {
           <div class="mf-sec w-[330px]">
             <div class="mf-title">Arp / Seq</div>
             <div class="flex items-end justify-center gap-5">
-              <div class="mf-knob">
+              <button class="mf-sync" :class="{ 'mf-pick': selEdit }" :title="syncTitle('arpSync')" @click="pick('arpSync', sel.arpSync ? 0 : 1)">
+                <span class="mf-led" :class="{ on: sel.arpSync === 1, changed: selChanged('arpSync', sel.arpSync) }" />Sync
+              </button>
+              <div class="mf-knob" :class="{ 'mf-off': rateMode('arpSync') === 'sync' }">
                 <HwKnob :model-value="values.arp_rate" :size="60" cap="white" :ring="ring('arp_rate')" :title="`Rate (free) — CC ${P.arp_rate.cc}`" @update:model-value="v => set('arp_rate', v)" />
                 <span class="mf-label">Rate</span>
               </div>
-              <div class="mf-knob">
+              <div class="mf-knob" :class="{ 'mf-off': rateMode('arpSync') === 'free' }">
                 <HwKnob :model-value="values.arp_sync" :size="36" cap="dark" :ring="ring('arp_sync')" :title="`Rate (sync) — CC ${P.arp_sync.cc}`" @update:model-value="v => set('arp_sync', v)" />
                 <span class="mf-label">Sync</span>
               </div>
@@ -229,11 +253,14 @@ const rows = {
                   <span class="mf-led" :class="{ on: sel.lfoShape === i, changed: selChanged('lfoShape', i) }" />{{ s }}
                 </div>
               </div>
-              <div class="mf-knob">
+              <button class="mf-sync" :class="{ 'mf-pick': selEdit }" :title="syncTitle('lfoSync')" @click="pick('lfoSync', sel.lfoSync ? 0 : 1)">
+                <span class="mf-led" :class="{ on: sel.lfoSync === 1, changed: selChanged('lfoSync', sel.lfoSync) }" />Sync
+              </button>
+              <div class="mf-knob" :class="{ 'mf-off': rateMode('lfoSync') === 'sync' }">
                 <HwKnob :model-value="values.lfo_rate" :size="56" cap="white" :ring="ring('lfo_rate')" :title="`Rate (free) — CC ${P.lfo_rate.cc}`" @update:model-value="v => set('lfo_rate', v)" />
                 <button class="mf-label" :class="{ 'text-rose-300': locked.has('lfo_rate') }" @click="emit('lock', 'lfo_rate')" title="Lock for Mutate"><Lock v-if="locked.has('lfo_rate')" class="w-2.5 h-2.5" />Rate</button>
               </div>
-              <div class="mf-knob">
+              <div class="mf-knob" :class="{ 'mf-off': rateMode('lfoSync') === 'free' }">
                 <HwKnob :model-value="values.lfo_sync" :size="34" cap="dark" :ring="ring('lfo_sync')" :title="`Rate (sync) — CC ${P.lfo_sync.cc}`" @update:model-value="v => set('lfo_sync', v)" />
                 <span class="mf-label">Sync</span>
               </div>
@@ -242,9 +269,44 @@ const rows = {
           <div class="mf-sec w-[350px]">
             <div class="mf-title">Envelope</div>
             <div class="flex justify-around">
+              <button class="mf-sync" :class="{ 'mf-pick': selEdit, 'mf-off': !has('ampMod') }" :title="ledTitle(`Amp Mod ${sel.ampMod ? 'on — the Envelope drives the amp' : 'off — the Envelope is only a modulation source'}`)" @click="toggle('ampMod')">
+                <span class="mf-led" :class="{ on: sel.ampMod === 1, changed: stepChanged('ampMod') && sel.ampMod === 1 }" :style="stepChanged('ampMod') && sel.ampMod !== 1 ? { boxShadow: '0 0 0 1.5px #f59e0b' } : {}" />Amp Mod
+              </button>
               <div v-for="k in rows.env" :key="k.id" class="mf-knob">
                 <HwKnob :model-value="values[k.id]" :size="k.size" :cap="k.cap" :ring="ring(k.id)" :title="`${k.label} — CC ${P[k.id].cc}`" @update:model-value="v => set(k.id, v)" />
                 <button class="mf-label" :class="{ 'text-rose-300': locked.has(k.id) }" @click="emit('lock', k.id)" title="Lock for Mutate"><Lock v-if="locked.has(k.id)" class="w-2.5 h-2.5" />{{ k.label }}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: Arp / Seq settings (no CC) -->
+        <div class="flex px-4 mt-3">
+          <div class="mf-sec w-full">
+            <div class="mf-title">Arp / Seq settings</div>
+            <div class="flex items-center justify-around">
+              <button v-for="t in [['arpOn', 'Arp'], ['seqOn', 'Seq'], ['hold', 'Hold']]" :key="t[0]" class="mf-sync" :class="{ 'mf-pick': selEdit, 'mf-off': !has(t[0]) }"
+                :title="ledTitle(`${t[1]} ${sel[t[0]] ? 'on' : 'off'}`)" @click="toggle(t[0])">
+                <span class="mf-led" :class="{ on: sel[t[0]] === 1, changed: stepChanged(t[0]) && sel[t[0]] === 1 }" :style="stepChanged(t[0]) && sel[t[0]] !== 1 ? { boxShadow: '0 0 0 1.5px #f59e0b' } : {}" />{{ t[1] }}
+              </button>
+              <div class="grid grid-cols-2 gap-x-3 gap-y-1" :class="{ 'mf-off': !has('arpDir') }" :title="ledTitle('Arp direction')">
+                <div v-for="(d, i) in ARP_DIRS" :key="d" class="flex items-center gap-1 text-[10px] text-neutral-300" :class="{ 'mf-pick': selEdit }" @click="pick('arpDir', i)">
+                  <span class="mf-led" :class="{ on: sel.arpDir === i, changed: selChanged('arpDir', i) }" />{{ d }}
+                </div>
+              </div>
+              <div v-for="s in STEPS" :key="s.k" class="mf-knob" :class="{ 'mf-off': !has(s.k) }">
+                <HwKnob :model-value="sel[s.k] ?? 0" :min="0" :max="s.max" :default-val="sel[s.k] ?? 0" :size="38" cap="dark"
+                  :ring="stepChanged(s.k) ? '#f59e0b' : '#38bdf8'" :title="ledTitle(`${s.label}: ${has(s.k) ? s.show(sel[s.k]) : '—'}`)"
+                  @update:model-value="v => selEdit && setStep(s, v)" />
+                <span class="mf-label">{{ s.label }} <span class="font-mono text-neutral-400 ml-1">{{ has(s.k) ? s.show(sel[s.k]) : '—' }}</span></span>
+              </div>
+              <div class="flex flex-col items-center gap-1" :title="ledTitle('Smooth per modulation lane')">
+                <div class="flex gap-2">
+                  <button v-for="n in 4" :key="n" class="mf-sync" :class="{ 'mf-pick': selEdit, 'mf-off': !has(`seqSmooth${n}`) }" @click="toggle(`seqSmooth${n}`)">
+                    <span class="mf-led" :class="{ on: sel[`seqSmooth${n}`] === 1, changed: stepChanged(`seqSmooth${n}`) && sel[`seqSmooth${n}`] === 1 }" :style="stepChanged(`seqSmooth${n}`) && sel[`seqSmooth${n}`] !== 1 ? { boxShadow: '0 0 0 1.5px #f59e0b' } : {}" />{{ n }}
+                  </button>
+                </div>
+                <span class="mf-label">Smooth</span>
               </div>
             </div>
           </div>
@@ -257,7 +319,7 @@ const rows = {
             <div class="absolute inset-y-0 left-0 rounded" :style="{ width: `${(values.spice / 127) * 100}%`, background: ring('spice'), opacity: 0.75 }" />
           </div>
           <span class="text-[10px] font-mono text-amber-100/70 w-8">{{ values.spice }}</span>
-          <span class="ml-auto text-[10px] text-neutral-400">LEDs and Matrix: from the loaded preset (no CC — set them on the unit)</span>
+          <span class="ml-auto text-[10px] text-neutral-400">LEDs, Arp / Seq settings and Matrix: no CC — written with Write to slot</span>
         </div>
       </div>
     </div>
@@ -290,6 +352,9 @@ button.mf-label:hover { color: #fff; }
 .mf-led.on { background: #38bdf8; box-shadow: 0 0 6px #38bdf8; }
 .mf-led.on.changed { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
 .mf-pick { cursor: pointer; }
+.mf-sync { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10px; color: #d4d4d4; align-self: center; }
+.mf-off { opacity: 0.35; }
+.mf-off:hover { opacity: 0.7; }
 .mf-pick:hover { color: #fff; }
 .mf-mcell {
   min-width: 34px; height: 13px; border-radius: 3px; background: #18181b;

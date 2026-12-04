@@ -100,6 +100,7 @@ Creative continuity: You can switch from composition (STUDIO DEV) to execution (
 | [Arpeggiator](./SYCORE_ARPEGGIATOR.md) | Generates note patterns from held chords — now a routable MIDI Flow app with its own IN port and per-cable note-range filters |
 | [Note Latch](./SYCORE_NOTE_LATCH.md) | Independent MIDI IN/OUT app that holds incoming notes after key release — configurable Max Notes, FIFO/BLOCK mode, cable-able on the MIDI Flow canvas |
 | [Keyboard Split](./SYCORE_KEYBOARD_SPLIT.md) | MIDI Flow app: a controller split into note ranges, each on its own MIDI channel (transpose, Learn, overlaps layer); Pitch / Mod wheel to one split each |
+| [MicroFreak Editor](./SYCORE_MICROFREAK_EDITOR.md) | Arturia MicroFreak: read presets over SysEx, front-panel editor, generator / Mutate, Mod Matrix and LEDs, Write to slot 449–512 (Auto), Sound Design: new presets from Init / copy / Generate |
 | [Live Performance Pad](./SYCORE_LIVE_PERFORMANCE_PAD.md) | Pad-based performance panel for triggering sounds and sequences on stage |
 | [Audio Mixer](./SYCORE_AUDIO_MIXER.md) | Per-channel volume/mute/solo with EXT mode (disables CC#7 for hardware that doesn't support it), MIDI mappable via Controller Designer |
 

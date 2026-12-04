@@ -5,7 +5,7 @@
 // Unverified on the unit (to check): Param1–3 = Wave / Timbre / Shape, the
 // Cycling Env's RiseLvl / FallLvl = its Rise / Fall times, and how CC 9 picks
 // the oscillator (here: the middle of 23 equal slices of 0..127).
-import { findParam, OSC_TYPES, CATEGORIES, type MfPreset } from './sysex'
+import { findParam, OSC_TYPES, CATEGORIES, unpack7, pack7, parsePresetStream, setParamValue, type MfPreset, type Rows } from './sysex'
 
 export type EdSection = 'Oscillator' | 'Filter' | 'Cycling Env' | 'Envelope' | 'LFO' | 'Arp / Seq' | 'Keyboard'
 export const ED_SECTIONS: EdSection[] = ['Oscillator', 'Filter', 'Cycling Env', 'Envelope', 'LFO', 'Arp / Seq', 'Keyboard']
@@ -190,4 +190,32 @@ export function ccMessages(next: EdValues, ch: number, prev?: EdValues): number[
     out.push([0xb0 | (ch & 0x0f), p.cc, clamp7(n)])
   }
   return out
+}
+
+/** The knobs that have a place in the preset (the rest — Filter amt — exist only as CC). */
+export const WRITABLE_PARAMS = ED_PARAMS.filter(p => p.sysex)
+
+/**
+ * The rows with these knobs' values written in (the inverse of valuesFromPreset: CC 0..127 →
+ * 0..32767; the oscillator type → its index). Only `ids`: the others keep their exact stored value.
+ */
+export function rowsWithValues(rows: Rows, values: EdValues, ids: Iterable<string>): Rows {
+  const b = unpack7(rows)
+  const p = parsePresetStream(b)
+  for (const id of ids) {
+    const ed = ED_PARAMS.find(x => x.id === id)
+    if (!ed?.sysex || values[id] === undefined) continue
+    const [sec, name] = ed.sysex
+    const cur = findParam(p, sec, name)
+    if (!cur) throw new Error(`${sec}.${name} not in the preset`)
+    if (ed.kind === 'type') {
+      if (!(cur.steps > 0 && cur.steps < 0x80)) throw new Error(`${sec}.${name} is not discrete`)
+      const index = Math.min(cur.steps, ccToType(values[id]))
+      if (index !== cur.index) setParamValue(b, sec, name, Math.round((index * 32767) / cur.steps))
+    } else {
+      const v = Math.round((clamp7(values[id]) / 127) * 32767)
+      if (clamp7((Math.max(0, cur.value) / 32767) * 127) !== clamp7(values[id])) setParamValue(b, sec, name, v)
+    }
+  }
+  return pack7(b)
 }

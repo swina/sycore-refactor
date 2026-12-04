@@ -249,6 +249,12 @@ export interface MicroFreakDump {
 // The rows are the same as a read's: the name is not in them. The bytes
 // `00 … 40 06` and `33` are copied from MCC as they are (meaning unknown).
 
+/**
+ * An empty slot: the unit stores no data there (all 0xFF) and makes the Init sound itself when it
+ * is selected (checked 2026-12-04, slot 451). Its name still reads "Init".
+ */
+export const isEmptyDump = (rows: Rows) => rows.length > 0 && rows[0].length > 1 && unpack7([rows[0]])[0] === 0xff
+
 /** The first slot that may be written (1-based): 1..448 are the factory presets. */
 export const WRITABLE_FIRST = 449
 
@@ -365,7 +371,25 @@ export function rowsWithMatrix(rows: Rows, matrix: { row: string; cells: { col: 
 export const SELECTORS = {
   filterType: ['VCF', 'Type'],     // LPF / BPF / HPF
   cycMode: ['EG1', 'Mode'],        // Env / Run / Loop (order unverified)
-  lfoShape: ['LFO', 'Shape'],      // Sine / Tri / Saw / Square / S&H / Slew S&H (order unverified)
+  lfoShape: ['LFO', 'Shape'],      // Sine / Tri / Saw / Square / S&H / Slew S&H (order checked by the user)
+  // Sync on / off: which rate the unit follows — Rate (free, CC 93 / 91) or the synced one (CC 94 / 92)
+  lfoSync: ['LFO', 'Sync'],
+  arpSync: ['Arp', 'Sync'],
+  // Envelope: Amp Mod on = the Envelope drives the amp; off = only a modulation source (unverified: EG2.Mode, 2 values)
+  ampMod: ['EG2', 'Mode'],
+  // Arp / Seq (meanings and orders unverified on the unit)
+  arpOn: ['Arp', 'Enable'],
+  seqOn: ['Arp', 'SeqOn'],
+  hold: ['Kbd', 'Hold'],
+  arpDir: ['Arp', 'Dir'],          // 4 values: Up / Order / Rand / Pattern?
+  arpRange: ['Arp', 'Range'],      // 4 values: 1..4 octaves?
+  arpSwing: ['Arp', 'Swing'],      // 26 values: 50..75 %?
+  seqLength: ['Seq', 'Length'],    // 61 values: 4..64 steps?
+  seqGate: ['Seq', 'GateLen'],     // 81 values
+  seqSmooth1: ['Seq', 'Smooth1'],  // per modulation lane, on / off
+  seqSmooth2: ['Seq', 'Smooth2'],
+  seqSmooth3: ['Seq', 'Smooth3'],
+  seqSmooth4: ['Seq', 'Smooth4'],
 } as const
 export type SelectorKey = keyof typeof SELECTORS
 
