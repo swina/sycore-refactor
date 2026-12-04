@@ -63,7 +63,15 @@ const assignOf = di => (props.loaded && di >= M_DST.length - 3 ? props.assignInf
 const matrixUsed = computed(() => !!matrix.value?.some(r => r.cells.some(a => a)))
 const cellChanged = (src, i) => !!props.matrixEdit && amountIn(props.matrixEdit, M_DST[i], src) !== amountIn(props.loaded?.matrix, M_DST[i], src)
 const editingCell = ref(null)       // `${src}|${i}`: the cell typed into
+/** The display, as on the unit: Source › Target (an Assign with its destination) › Value. */
+function showCell(src, i, a) {
+  const as = assignOf(i)
+  touched.value = { sec: src, label: as ? `${M_DST[i]} · ${as.name}` : M_DST[i], value: `${a > 0 ? '+' : ''}${a}%` }
+  clearTimeout(touchTimer)
+  touchTimer = setTimeout(() => { touched.value = null }, 2500)
+}
 function cellDown(e, src, i, a) {
+  showCell(src, i, a)
   if (!props.matrixEdit) return
   e.preventDefault()
   const y0 = e.clientY
@@ -73,7 +81,9 @@ function cellDown(e, src, i, a) {
     if (!moved && Math.abs(dy) < 3) return
     if (!moved) emit('cell-drag', true)
     moved = true
-    emit('cell', M_DST[i], src, Math.max(-100, Math.min(100, Math.round(a + dy * (ev.shiftKey ? 0.25 : 1)))))
+    const v = Math.max(-100, Math.min(100, Math.round(a + dy * (ev.shiftKey ? 0.25 : 1))))
+    showCell(src, i, v)
+    emit('cell', M_DST[i], src, v)
   }
   const up = () => {
     removeEventListener('mousemove', move); removeEventListener('mouseup', up)
@@ -83,10 +93,13 @@ function cellDown(e, src, i, a) {
   addEventListener('mousemove', move)
   addEventListener('mouseup', up)
 }
-function cellTyped(src, i, v) {
+function cellTyped(src, i, typed) {
   editingCell.value = null
-  const n = Math.round(Number(v))
-  if (Number.isFinite(n)) emit('cell', M_DST[i], src, Math.max(-100, Math.min(100, n)))
+  const n = Math.round(Number(typed))
+  if (!Number.isFinite(n)) return
+  const v = Math.max(-100, Math.min(100, n))
+  showCell(src, i, v)
+  emit('cell', M_DST[i], src, v)
 }
 const focusEl = el => { if (el) { el.focus(); el.select() } }
 const cellStyle = a => (a ? { background: a > 0 ? '#2dd4bf' : '#fb7185', opacity: 0.35 + Math.min(1, Math.abs(a) / 100) * 0.65 } : {})
@@ -168,7 +181,7 @@ const rows = {
                       class="mf-mcell mf-mcell-input" @keydown.enter="cellTyped(r.src, i, $event.target.value)" @keydown.esc="editingCell = null"
                       @blur="editingCell === `${r.src}|${i}` && cellTyped(r.src, i, $event.target.value)" @mousedown.stop />
                     <span v-else class="mf-mcell" :class="{ 'mf-mcell-edit': matrixEdit, 'mf-mcell-changed': cellChanged(r.src, i) }" :style="cellStyle(a)"
-                      :title="`${r.src} → ${M_DST[i]}: ${a}%`" @mousedown="cellDown($event, r.src, i, a)">{{ a ? a : '' }}</span>
+                      :title="`${r.src} → ${M_DST[i]}${assignOf(i) ? ` (${assignOf(i).name})` : ''}: ${a}%`" @mousedown="cellDown($event, r.src, i, a)">{{ a ? a : '' }}</span>
                   </span>
                 </template>
               </div>
@@ -178,7 +191,7 @@ const rows = {
             <div class="mf-display">
               <template v-if="touched">
                 <div class="text-[9px] text-sky-300/70 uppercase tracking-widest">{{ touched.sec }}</div>
-                <div class="text-[13px] font-bold">{{ touched.label }}</div>
+                <div class="text-[13px] font-bold truncate" :title="touched.label">{{ touched.label }}</div>
                 <div class="text-[15px] font-mono">{{ touched.value }}</div>
               </template>
               <template v-else-if="loaded">
