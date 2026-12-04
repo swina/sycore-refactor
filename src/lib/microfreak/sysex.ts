@@ -258,7 +258,54 @@ export const isEmptyDump = (rows: Rows) => rows.length > 0 && rows[0].length > 1
 /** The first slot that may be written (1-based): 1..448 are the factory presets. */
 export const WRITABLE_FIRST = 449
 
-export const isWritableSlot = (preset: number) => Number.isInteger(preset) && preset >= WRITABLE_FIRST && preset <= PRESET_SLOTS
+/**
+ * Where the presets end and the Init slots are, from a bank Sync (scan of the 512 names). A bank
+ * loaded with MIDI Control Center may hold 100, 128… presets: the slots after the last one, and any
+ * slot named Init, are free. Without a Sync: the factory layout (449..512).
+ */
+export interface SlotLayout {
+  /** Presets before the trailing Init slots (the bank's size). */
+  presets: number
+  /** The first slot after them (1-based; > 512 when the bank is full). */
+  firstFree: number
+  /** Every slot named Init (1-based), in order. */
+  inits: number[]
+  /** When the Sync ran (ISO). */
+  at?: string
+}
+
+/** The layout from a complete scan (512 slots, in order); null when it is not complete. */
+export function slotLayoutFromScan(scan: ScanRow[], at?: string): SlotLayout | null {
+  if (scan.length !== PRESET_SLOTS || scan.some((r, i) => r.preset !== i + 1)) return null
+  const isInit = (r: ScanRow) => /^init$/i.test((r.name ?? '').trim())
+  let presets = scan.length
+  while (presets > 0 && isInit(scan[presets - 1])) presets--
+  return { presets, firstFree: presets + 1, inits: scan.filter(isInit).map(r => r.preset), ...(at ? { at } : {}) }
+}
+
+/**
+ * May slot `preset` (1-based) be written: with a Sync layout, a slot after the bank's presets or
+ * one named Init; without, 449..512. (A slot not named Init on the unit still asks first.)
+ */
+export const isWritableSlot = (preset: number, layout?: SlotLayout | null) =>
+  Number.isInteger(preset) && preset >= 1 && preset <= PRESET_SLOTS &&
+  (layout ? preset >= layout.firstFree || layout.inits.includes(preset) : preset >= WRITABLE_FIRST)
+
+/** The first slot that may be written (the first Init of the Sync; 449 without one), null: none. */
+export function firstWritableSlot(layout?: SlotLayout | null): number | null {
+  if (!layout) return WRITABLE_FIRST
+  const first = Math.min(layout.inits[0] ?? Infinity, layout.firstFree)
+  return first <= PRESET_SLOTS ? first : null
+}
+
+/** The writable range as words: "449..512", "129..512", or "Init slots 60, 70; 129..512". */
+export function writableLabel(layout?: SlotLayout | null): string {
+  if (!layout) return `${WRITABLE_FIRST}..${PRESET_SLOTS}`
+  const inner = layout.inits.filter(n => n < layout.firstFree)
+  const tail = layout.firstFree <= PRESET_SLOTS ? `${layout.firstFree}..${PRESET_SLOTS}` : ''
+  const head = inner.length ? `Init slot${inner.length > 1 ? 's' : ''} ${inner.length > 4 ? `${inner.slice(0, 4).join(', ')}…` : inner.join(', ')}` : ''
+  return [head, tail].filter(Boolean).join('; ') || 'none (no Init slot)'
+}
 
 /** Preset names: printable ASCII, at most this long (the name field is 23 bytes, NUL-padded). */
 export const NAME_MAX = 22

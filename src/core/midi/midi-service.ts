@@ -30,6 +30,7 @@ import { createWorkerTicker } from './step-scheduler';
 import { countSendDelay, countFlushGap, countSendCost } from './sys-clock-stats';
 import { SmartLatch } from './midi-smart-latch';
 import { NoteTransposer } from '@/lib/note-transpose';
+import { PortNoteShift } from '@/lib/port-note-shift';
 import { MidiRouter, ThruNoteTracker } from './midi-routing';
 import { decodeRaw, decodeOut, applyVelocityCurve, noteStatusByte, snapFaderValue } from './midi-broadcast';
 
@@ -243,7 +244,31 @@ export class MidiService {
   // SY.CORE Link bridge 1.4+: plays MIDI ports on Live's beat (registrations[name].viaLink).
   private linkPort: { can: () => boolean; send: (port: string, data: number[], at?: number, beat?: number) => boolean; clear: () => void } | null = null;
   /** SY.CORE Link's port player (useLinkStore), or null. */
-  setLinkPort(p: MidiService['linkPort']): void { this.linkPort = p; }
+  setLinkPort(p: MidiService['linkPort']): void {
+    // the port's note shift (Octave) applies on the bridge too
+    this.linkPort = p ? { ...p, send: (port, data, at, beat) => p.send(port, this.portShift.apply(port, data) as number[], at, beat) } : null;
+  }
+
+  /** A pitch shift per output port (lib/port-note-shift.ts), e.g. the MicroFreak Editor's Octave:
+   *  every note leaving that port moves by `semitones`; the ones sounding end on their own pitch. */
+  private portShift = new PortNoteShift();
+  setPortNoteShift(port: string, semitones: number): void {
+    this.portShift.set(port, semitones);
+    if (semitones) this.wrapShiftedOutputs();
+  }
+  getPortNoteShift(port: string): number {
+    return this.portShift.get(port);
+  }
+  /** The output ports with a shift send through it (whatever path sends to them). Once wrapped,
+   *  a port stays wrapped: a note-off after the shift went back to 0 still finds its pitch. */
+  private wrapShiftedOutputs(): void {
+    this.midiAccess?.outputs.forEach((out: any) => {
+      if (out.__syPortShift || !this.portShift.get(out.name ?? '')) return;
+      const send = out.send.bind(out);
+      out.send = (data: number[], at?: number) => send(this.portShift.apply(out.name ?? '', data), at);
+      out.__syPortShift = true;
+    });
+  }
   /** Whether this port's messages go through SY.CORE Link now (marked, and Link can play ports). */
   private viaLink(config: { viaLink?: boolean } | undefined): boolean {
     return !!config?.viaLink && !!this.linkPort && this.linkPort.can();
@@ -712,7 +737,7 @@ export class MidiService {
       this.midiAccess = await navigator.requestMIDIAccess();
       patchOutputSend();
       if ((window as any).SY_LOG) (window as any).SY_LOG('[MIDI] Access Granted.');
-      this.setupStateChangeHandler();
+      this.setupStateChangeHandler(); this.wrapShiftedOutputs();
       await this.reScanInputs();
       this._startDevicePoll();
       this.router.load();
@@ -784,7 +809,7 @@ export class MidiService {
     try {
       this.midiAccess = await navigator.requestMIDIAccess({ sysex: true });
       this.sysexEnabled = true;
-      this.setupStateChangeHandler();
+      this.setupStateChangeHandler(); this.wrapShiftedOutputs();
       await this.reScanInputs();
       this.onStateChangeListeners.forEach(l => l(new Event('reinit')));
       if ((window as any).SY_LOG) (window as any).SY_LOG('[MIDI] SysEx access granted.');
@@ -1969,7 +1994,7 @@ export class MidiService {
         if (port.state === 'connected') {
           // Ensure the poll cache stays in sync so the next poll doesn't
           // redundantly re-detect the same device and spam logs/listeners.
-          if (port.type === 'output') this._lastKnownOutputNames.add(key);
+          if (port.type === 'output') { this._lastKnownOutputNames.add(key); this.wrapShiftedOutputs(); }
           else if (port.type === 'input') this._lastKnownInputNames.add(key);
         } else if (port.state === 'disconnected') {
           if (port.type === 'output') this._lastKnownOutputNames.delete(key);

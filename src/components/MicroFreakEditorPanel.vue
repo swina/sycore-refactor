@@ -3,9 +3,9 @@ import PanelHeader from '@/components/ui/PanelHeader.vue'
 // MicroFreak Editor — the synth's CC controls by section, loaded from a preset
 // read over SysEx, a sound generator (random by character, mutate) and
 // snapshots kept in SY.CORE. Write to slot: a read preset with its Mod Matrix
-// edited, written over SysEx to a slot 449..512 (Init only unless confirmed).
+// edited, written over SysEx to a free slot (the bank's Init slots from its Sync; 449..512 without one).
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { SlidersHorizontal, Download, Loader2, Shuffle, Dices, Undo2, Save, Trash2, Send, Lock, ChevronLeft, ChevronRight, AlertTriangle, X, Upload } from 'lucide-vue-next'
+import { SlidersHorizontal, Download, Loader2, Shuffle, Dices, Undo2, Save, Trash2, Send, Lock, ChevronLeft, ChevronRight, AlertTriangle, X, Upload, Library, Eraser } from 'lucide-vue-next'
 import { useDraggableResizable } from '@/composables/useDraggableResizable'
 import MacOsButtons from '@/components/ui/MacOsButtons.vue'
 import KnobDial from '@/components/ui/KnobDial.vue'
@@ -15,7 +15,9 @@ import { useMidiStore } from '@/stores/useMidiStore'
 import { midiService } from '@/core/midi/midi-service'
 import { userKey } from '@/lib/userKey'
 import { soundDesignPort } from '@/lib/sound-design'
-import { isEmptyDump, unpack7, parsePresetStream, decodeRows, CHUNKS_PARAMS, CHUNKS_FULL, PRESET_SLOTS, WRITABLE_FIRST, NAME_MAX, modMatrix, rowsWithMatrix, rowsWithSelectors, selectorIndices, cleanName, isWritableSlot } from '@/lib/microfreak/sysex'
+import { isEmptyDump, unpack7, parsePresetStream, decodeRows, CHUNKS_PARAMS, CHUNKS_FULL, PRESET_SLOTS, NAME_MAX, modMatrix, rowsWithMatrix, rowsWithSelectors, selectorIndices, cleanName, isWritableSlot as writableIn, firstWritableSlot, writableLabel } from '@/lib/microfreak/sysex'
+import { mfSlotLayout, syncPrompt } from '@/lib/microfreak/layout'
+import { dispatch } from '@/types/events'
 import { createMicroFreakReader, microFreakOutput } from '@/lib/microfreak/reader'
 import {
   ED_PARAMS, ED_SECTIONS, CHARACTERS, defaultValues, valuesFromPreset, synthOnlyInfo, categoryOf,
@@ -125,6 +127,21 @@ function undo() {
   send(msgs)
   status.value = `Undo — ${msgs.length} CC sent.`
 }
+// ── Octave ─────────────────────────────────────────────────────────────────
+// The unit's Octave buttons move only its own keyboard: notes arriving over MIDI play as sent.
+// Here the notes leaving SY.CORE for this MicroFreak's port are moved (every app, every path);
+// a note sounding when it changes ends on its own pitch. Held by the MIDI service (stays when the
+// editor is closed), until the app reloads.
+const OCT_MAX = 3
+const octave = ref(0)
+watch(device, d => { octave.value = d ? Math.round(midiService.getPortNoteShift(d) / 12) : 0 }, { immediate: true })
+function setOctave(n) {
+  if (!device.value) return
+  octave.value = Math.max(-OCT_MAX, Math.min(OCT_MAX, n))
+  midiService.setPortNoteShift(device.value, octave.value * 12)
+  status.value = octave.value ? `Octave ${octave.value > 0 ? '+' : ''}${octave.value}: the notes sent to "${device.value}" move by ${octave.value * 12} semitones.` : 'Octave 0: notes go out as played.'
+}
+
 function toggleLock(id) {
   const s = new Set(locked.value)
   s.has(id) ? s.delete(id) : s.add(id)
@@ -248,7 +265,6 @@ watch(pcStates, (now, old) => {
 })
 
 // ── Sound Design: to the first Init slot ───────────────────────────────────
-const LS_INIT = 'SYCORE_MF_EDITOR_INIT_SLOT'
 const designAsk = ref(false)        // the choice: copy the panel there, or the Init sound
 const finding = ref(false)
 const designSlot = ref(null)        // the Init slot the synth is on
@@ -262,19 +278,45 @@ function setMode(m) {
   if (pcPreset.value !== null && pcPreset.value !== loaded.value?.preset) loadFromSynth(pcPreset.value)
 }
 
-/** The first slot named Init (from the last one found, wrapping round). */
+// ── The bank's layout (Multi Sound › Scan synth) ──
+// How many presets the bank holds (MIDI Control Center may load 100, 128…) and which slots are Init:
+// only those are written. Without a Sync: the factory layout, 449..512.
+const isWritableSlot = n => writableIn(n, mfSlotLayout.value)
+const firstWritable = computed(() => firstWritableSlot(mfSlotLayout.value) ?? PRESET_SLOTS)
+const writableText = computed(() => writableLabel(mfSlotLayout.value))
+const layoutText = computed(() => {
+  const l = mfSlotLayout.value
+  if (!l) return 'Bank not synced: Init slots taken as 449..512 (factory). Sync it in Multi Sound › Scan synth.'
+  const when = l.at ? ` · Sync ${new Date(l.at).toLocaleDateString()}` : ''
+  return `Bank: ${l.presets} presets, ${l.inits.length} Init slots — writable ${writableText.value}${when}`
+})
+/** The MicroFreak in Multi Sound (its bank list, Scan synth). Its registration: a virtual instrument on the port, or the port. */
+function openMultiSound() {
+  const regs = midiStore.routingConfig?.registrations ?? {}
+  const name = pcSources.value.map(s => s.name).find(n => regs[n]?.pcTemplate === 'mfprojz')
+    ?? pcSources.value.map(s => s.name).find(n => regs[n]) ?? device.value
+  if (!name) { trace('No MicroFreak device: register it in MIDI Devices.'); return }
+  dispatch('device-pc-open', { deviceName: name })
+}
+watch(mfSlotLayout, (l, old) => {
+  if (!l || l === old) return
+  trace(`Bank synced: ${l.presets} presets — Sound Design and Write to slot use the Init slots (${writableText.value}).`)
+  if (!isWritableSlot(writeSlot.value)) writeSlot.value = firstWritable.value
+})
+
+/** The first slot named Init among the writable ones (from the last one found, wrapping round). */
 async function findInitSlot() {
   const out = await microFreakOutput(device.value)
   if (!out) { trace(`Output "${device.value}" not found.`); return null }
+  if (firstWritableSlot(mfSlotLayout.value) === null) { trace('The last bank Sync found no Init slot: free one on the unit, then Sync again (Multi Sound).'); return null }
   const inputs = midiService.getInputs().map(p => p.name)
   const inputName = inputs.find(x => x === device.value) ?? inputs.find(x => /microfreak/i.test(x))
-  const from = (() => { try { return Number(localStorage.getItem(userKey(LS_INIT))) || 1 } catch { return 1 } })()
   const reader = createMicroFreakReader(out, { inputName })
   try {
-    const slot = await reader.findInit(from, p => { status.value = `Looking for an Init slot… ${p}` })
+    // from the first writable slot: the first Init one (names read again: a slot written since the Sync is skipped)
+    const slot = await reader.findInit(firstWritable.value, p => { status.value = `Looking for an Init slot… ${p}` }, isWritableSlot)
     if (slot === undefined) { trace('No reply from the MicroFreak.'); return null }
-    if (slot === null) { trace('No Init slot on the MicroFreak: free one on the unit.'); return null }
-    try { localStorage.setItem(userKey(LS_INIT), String(slot)) } catch {}
+    if (slot === null) { trace(`No Init slot left (${writableText.value}): free one on the unit, then Sync the bank again (Multi Sound).`); return null }
     return slot
   } finally { reader.dispose() }
 }
@@ -335,10 +377,10 @@ async function startDesign(how) {
 
 // ── Write to slot (SysEx) ──────────────────────────────────────────────────
 // The loaded preset read whole (146 rows), its Mod Matrix set to the grid below, written to a
-// slot 449..512 as MIDI Control Center does, then read back and compared. Only the Matrix and the
+// free slot (Init, from the bank Sync) as MIDI Control Center does, then read back and compared. Only the Matrix and the
 // name change: the rest is the stored preset as it is (not the panel's knobs).
 const LS_WRITE_SLOT = 'SYCORE_MF_EDITOR_WRITE_SLOT'
-const writeSlot = ref((() => { try { return Number(localStorage.getItem(userKey(LS_WRITE_SLOT))) || WRITABLE_FIRST } catch { return WRITABLE_FIRST } })())
+const writeSlot = ref((() => { try { return Number(localStorage.getItem(userKey(LS_WRITE_SLOT))) || firstWritable.value } catch { return firstWritable.value } })())
 watch(writeSlot, v => { try { localStorage.setItem(userKey(LS_WRITE_SLOT), String(v)) } catch {} })
 const writeName = ref('')
 const writeMatrix = ref(null)       // [{ row, cells: [{ col, amount }] }], editable copy of loaded.matrix
@@ -401,7 +443,7 @@ function answerOverwrite(yes) {
 /** Auto switched on: the slot checked now (asked once if not Init), not in the middle of an edit. */
 async function armAuto() {
   const slot = writeSlot.value | 0
-  if (!isWritableSlot(slot)) { autoWrite.value = false; trace(`Auto: slot ${slot} — only ${WRITABLE_FIRST}..${PRESET_SLOTS}.`); return }
+  if (!isWritableSlot(slot)) { autoWrite.value = false; trace(`Auto: slot ${slot} — only ${writableText.value} (the bank's Init slots).`); return }
   if (confirmedSlots.has(slot) || !device.value) return
   const out = await microFreakOutput(device.value)
   if (!out) return
@@ -475,7 +517,7 @@ async function writeToSlot({ auto = false, source = null } = {}) {
   if (writing.value) { if (auto) writeAgain = true; return }
   if (reading.value || finding.value) { if (auto) { clearTimeout(autoTimer); autoTimer = setTimeout(() => writeToSlot({ auto: true }), 300) } else trace('Busy with the synth: try again.'); return }
   const slot = writeSlot.value | 0
-  if (!isWritableSlot(slot)) { trace(`Write: slot ${slot} — only ${WRITABLE_FIRST}..${PRESET_SLOTS}.`); return }
+  if (!isWritableSlot(slot)) { trace(`Write: slot ${slot} — only ${writableText.value} (the bank's Init slots).`); return }
   const name = cleanName(writeName.value)
   if (!name) { trace('Write: the name is empty.'); return }
   writing.value = true
@@ -510,7 +552,7 @@ async function writeToSlot({ auto = false, source = null } = {}) {
     if (!source) rows = rowsWithSelectors(rowsWithMatrix(rows, writeMatrix.value.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) }))), { ...(writeSel.value ?? {}) })
     const preset = { name, category, rows }
     const verify = !auto
-    let r = await reader.writePreset(slot - 1, preset, { overwrite: confirmedSlots.has(slot), verify })
+    let r = await reader.writePreset(slot - 1, preset, { overwrite: confirmedSlots.has(slot), verify, layout: mfSlotLayout.value })
     if (!r.ok && r.stage === 'guard' && r.previous != null) {
       if (auto) {
         // never a question in the middle of an edit: Auto stops, the question comes up, Auto again if yes
@@ -520,7 +562,7 @@ async function writeToSlot({ auto = false, source = null } = {}) {
         return
       }
       if (!(await askOverwrite(slot, r.previous, name, false))) { trace('Write cancelled — nothing written.'); return }
-      r = await reader.writePreset(slot - 1, preset, { overwrite: true, verify })
+      r = await reader.writePreset(slot - 1, preset, { overwrite: true, verify, layout: mfSlotLayout.value })
     }
     if (!r.ok) { trace(`Write ${r.stage === 'guard' ? 'refused' : 'FAILED'}: ${r.error}`); written = null; if (auto) autoWrite.value = false; return }
     confirmedSlots.add(slot)                                    // now ours: rewrite it without asking
@@ -558,7 +600,23 @@ async function writeToSlot({ auto = false, source = null } = {}) {
 // ── Generator ──────────────────────────────────────────────────────────────
 const character = ref('Pad')
 const amount = ref(0.2)
-function generate() { apply(randomSound(character.value, values.value), `New ${character.value}`) }
+// Generate moves only the knobs (CC): the Matrix stays the previous sound's unless cleaned with it
+const LS_GEN_CLEAN = 'SYCORE_MF_EDITOR_GEN_CLEAN_MATRIX'
+const genCleanMatrix = ref((() => { try { return localStorage.getItem(userKey(LS_GEN_CLEAN)) === '1' } catch { return false } })())
+watch(genCleanMatrix, v => { try { localStorage.setItem(userKey(LS_GEN_CLEAN), v ? '1' : '0') } catch {} })
+function generate() {
+  apply(randomSound(character.value, values.value), `New ${character.value}`)
+  if (genCleanMatrix.value && cleanMatrix(true)) status.value += ' Matrix cleaned.'
+}
+
+/** Clean Matrix: every amount to 0 (written with Write, or Auto). False: nothing to clean / no preset loaded. */
+function cleanMatrix(quiet = false) {
+  if (!writeMatrix.value) { if (!quiet) trace('Clean Matrix: load a preset first (the Matrix has no CC: it is written with the preset).'); return false }
+  let n = 0
+  for (const r of writeMatrix.value) for (const c of r.cells) if (c.amount) { c.amount = 0; n++ }
+  if (!quiet) trace(n ? `Matrix cleaned (${n} amounts to 0) — ${autoWrite.value ? 'Auto writes it' : 'Write stores it'}.` : 'The Matrix is already clean.')
+  return n > 0
+}
 function doMutate() { apply(mutate(values.value, amount.value, Math.random, locked.value), `Mutate ${Math.round(amount.value * 100)}%`) }
 
 // ── Snapshots (SY.CORE) ────────────────────────────────────────────────────
@@ -594,6 +652,12 @@ onMounted(() => {
   if (uiStore.isMicroFreakEditorOpen) bringToFront()
   // opened on a MicroFreak already playing a preset: load it
   if (pcPreset.value !== null) loadFromSynth(pcPreset.value)
+  // the bank never synced: Multi Sound opens on the MicroFreak (Scan synth), once per session
+  if (!mfSlotLayout.value && !syncPrompt.shown && device.value) {
+    syncPrompt.shown = true
+    openMultiSound()
+    trace('Bank not synced: Multi Sound › Scan synth reads the MicroFreak\'s bank — Sound Design then writes to its first Init slot.')
+  }
 })
 </script>
 
@@ -645,6 +709,10 @@ onMounted(() => {
         <button @click="generate" class="flex items-center gap-1 text-[10px] font-bold text-amber-300 hover:text-amber-200" title="A new sound of this character">
           <Dices class="w-3 h-3" /> Generate
         </button>
+        <label class="flex items-center gap-1 text-[9px] cursor-pointer" :class="genCleanMatrix ? 'text-amber-300' : 'text-neutral-500'"
+          title="Generate also cleans the Mod Matrix (every amount to 0); off: the Matrix stays the previous sound's">
+          <input v-model="genCleanMatrix" type="checkbox" class="accent-amber-400 w-3 h-3" /> clean Matrix
+        </label>
       </div>
       <div class="flex items-center gap-1 bg-neutral-900 border border-neutral-800 rounded-lg px-2 py-1">
         <input v-model.number="amount" type="range" min="0.02" max="1" step="0.01" class="w-20 accent-amber-400" />
@@ -655,6 +723,17 @@ onMounted(() => {
       </div>
       <button @click="undo" :disabled="!history.length" class="flex items-center gap-1 px-2 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-[10px] disabled:opacity-40">
         <Undo2 class="w-3 h-3" /> Undo
+      </button>
+      <div class="flex items-center gap-1 bg-neutral-900 border rounded-lg px-2 py-1" :class="octave ? 'border-sky-500/60' : 'border-neutral-800'"
+        title="Octave: the notes SY.CORE sends to this MicroFreak move by octaves (the unit's own Octave buttons move only its keyboard, not MIDI In). Stays on when the editor is closed, until the app reloads.">
+        <span class="text-[9px] uppercase tracking-wider text-neutral-500">Oct</span>
+        <button @click="setOctave(octave - 1)" :disabled="!device || octave <= -OCT_MAX" class="px-1 text-[11px] font-bold text-sky-300 hover:text-sky-200 disabled:opacity-30">−</button>
+        <button @click="setOctave(0)" :disabled="!device" class="w-5 text-center text-[10px] font-mono" :class="octave ? 'text-sky-300 font-bold' : 'text-neutral-400'" title="Back to 0">{{ octave > 0 ? `+${octave}` : octave }}</button>
+        <button @click="setOctave(octave + 1)" :disabled="!device || octave >= OCT_MAX" class="px-1 text-[11px] font-bold text-sky-300 hover:text-sky-200 disabled:opacity-30">+</button>
+      </div>
+      <button @click="openMultiSound" :disabled="!device" class="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] disabled:opacity-40"
+        :class="mfSlotLayout ? 'bg-neutral-800 hover:bg-neutral-700 text-violet-300' : 'bg-violet-600/80 hover:bg-violet-500 text-black font-bold'" :title="`${layoutText} — opens Multi Sound on the MicroFreak (bank list, Scan synth)`">
+        <Library class="w-3 h-3" /> {{ mfSlotLayout ? `Bank ${mfSlotLayout.presets}` : 'Sync bank' }}
       </button>
       <div class="ml-auto flex rounded-lg overflow-hidden border border-neutral-700 text-[10px]">
         <button v-for="o in [['panel', 'Panel'], ['sections', 'Sections']]" :key="o[0]" @click="view = o[0]"
@@ -669,7 +748,7 @@ onMounted(() => {
     <div class="flex-1 min-h-0 flex overflow-hidden">
       <div v-if="view === 'panel'" class="flex-1 min-w-0 overflow-y-auto custom-scrollbar p-3">
         <MicroFreakHardwarePanel :values="values" :from-dump="fromDump" :locked="locked" :loaded="loaded" :matrix-edit="writeMatrix" :sel-edit="writeSel"
-          @set="(p, v) => setParam(p, v)" @lock="toggleLock" @cell="setMatrixCell" @sel="setSelector" @cell-drag="onCellDrag" />
+          @set="(p, v) => setParam(p, v)" @lock="toggleLock" @cell="setMatrixCell" @sel="setSelector" @cell-drag="onCellDrag" @clean-matrix="cleanMatrix()" />
       </div>
       <div v-else class="flex-1 min-w-0 overflow-y-auto custom-scrollbar p-3 grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); align-content: start;">
         <section v-for="sec in sections" :key="sec.name" class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
@@ -713,7 +792,15 @@ onMounted(() => {
           <p v-else class="text-[10px] text-neutral-500">Load a preset to see what has no CC (Preset volume, Paraphonic, Arp…).</p>
         </div>
         <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
-          <h4 class="text-[10px] font-black uppercase tracking-widest text-neutral-500 mb-1">Write to slot</h4>
+          <div class="flex items-center mb-1">
+            <h4 class="text-[10px] font-black uppercase tracking-widest text-neutral-500">Write to slot</h4>
+            <button v-if="writeMatrix" @click="cleanMatrix()" class="ml-auto flex items-center gap-1 text-[9px] font-bold text-amber-300 hover:text-amber-200" title="Clean Matrix: every amount to 0">
+              <Eraser class="w-3 h-3" /> Clean Matrix
+            </button>
+          </div>
+          <p class="text-[9px] mb-1 leading-snug" :class="mfSlotLayout ? 'text-neutral-500' : 'text-violet-300/90'">
+            {{ layoutText }}<button v-if="!mfSlotLayout" @click="openMultiSound" class="ml-1 underline hover:text-violet-200">Open Multi Sound</button>
+          </p>
           <template v-if="writeMatrix">
             <p class="text-[9px] text-neutral-500 mb-1">Preset {{ loaded.preset }} with the knobs, this Mod Matrix (%) and the Panel view's filter / Cycling Env / LFO LEDs<template v-if="editsCount"> · <span class="text-amber-300">{{ editsCount }} changed</span></template>. Filter amt has no place in the preset: CC only.</p>
             <table class="w-full text-[9px] font-mono mb-2">
@@ -734,20 +821,20 @@ onMounted(() => {
             </div>
             <div class="flex items-center gap-1">
               <span class="text-[9px] text-neutral-500 w-8">Slot</span>
-              <input v-model.number="writeSlot" type="number" :min="WRITABLE_FIRST" :max="PRESET_SLOTS" class="w-14 bg-black border border-neutral-700 rounded px-1 py-0.5 text-[10px] font-mono text-teal-300 focus:outline-none" />
+              <input v-model.number="writeSlot" type="number" :min="firstWritable" :max="PRESET_SLOTS" class="w-14 bg-black border border-neutral-700 rounded px-1 py-0.5 text-[10px] font-mono text-teal-300 focus:outline-none" />
               <label class="ml-1 flex items-center gap-1 text-[9px] cursor-pointer" :class="autoWrite ? 'text-amber-300' : 'text-neutral-500'"
                 title="Auto: every Matrix / LED change is written to the slot ~0.3 s after (on release when dragging), knob changes 1.5 s after you stop; the synth reloads the slot (no read-back). Filter amt is sent again over it as CC.">
                 <input v-model="autoWrite" type="checkbox" class="accent-amber-400 w-3 h-3" /> Auto
               </label>
               <button @click="writeToSlot()" :disabled="writing || reading || !device || !isWritableSlot(writeSlot)"
                 class="ml-auto flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/90 hover:bg-amber-400 text-black text-[10px] font-bold disabled:opacity-40"
-                :title="`Write over SysEx to slot ${writeSlot} (only ${WRITABLE_FIRST}..${PRESET_SLOTS}; a slot not named Init asks first), then read back and compare`">
+                :title="`Write over SysEx to slot ${writeSlot} (only ${writableText}; a slot not named Init asks first), then read back and compare`">
                 <Loader2 v-if="writing" class="w-3 h-3 animate-spin" /><Upload v-else class="w-3 h-3" /> Write
               </button>
             </div>
           </template>
           <p v-else-if="loaded?.empty" class="text-[10px] text-amber-300/90 leading-snug">Slot {{ loaded.preset }} is empty on the MicroFreak (the unit makes the Init sound itself). Once only: on the unit, <b>Save</b> it in the same slot with the name Init, then Load it again — SY.CORE keeps it as the Init template for every new preset.</p>
-          <p v-else class="text-[10px] text-neutral-500">Load a preset from the synth to edit its Mod Matrix and write it to a slot {{ WRITABLE_FIRST }}..{{ PRESET_SLOTS }}.</p>
+          <p v-else class="text-[10px] text-neutral-500">Load a preset from the synth to edit its Mod Matrix and write it to a free slot ({{ writableText }}).</p>
         </div>
         <div class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
           <h4 class="text-[10px] font-black uppercase tracking-widest text-neutral-500 mb-2">Snapshots ({{ snapshots.length }})</h4>

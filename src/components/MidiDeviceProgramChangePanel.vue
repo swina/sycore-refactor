@@ -28,7 +28,8 @@ import { fm1PartChannels } from '@/lib/fm1-firmwares'
 import catalogIndex from '@/data/program_change/program_change.json'
 import { catalogPcAddress } from '@/lib/pc-address'
 import { createMicroFreakReader, microFreakOutput } from '@/lib/microfreak/reader'
-import { bankFromScan } from '@/lib/microfreak/sysex'
+import { bankFromScan, slotLayoutFromScan } from '@/lib/microfreak/sysex'
+import { mfSlotLayout } from '@/lib/microfreak/layout'
 import { on } from '@/types/events'
 import { pcBrowse, recordDeviceCategories, matchCategory } from '@/lib/pc-browse'
 import { mappedParamFor, isVirtualDeviceControl } from '@/composables/useMidiCCListener'
@@ -505,6 +506,9 @@ async function scanMicroFreak() {
     if (!rows.length) { importError.value = lastLog || 'No reply from the MicroFreak.'; return }
     if (stopped) return
     if (rows.length < 512 && lastLog) importError.value = `Scan ended at preset ${rows.length}: ${lastLog}`
+    // the slot layout (how many presets, which slots are Init): the MicroFreak Editor writes only there
+    const layout = slotLayoutFromScan(rows, new Date().toISOString())
+    if (layout) mfSlotLayout.value = layout
     pendingPresets.value = bankFromScan(rows)
     pendingBankName.value = `MicroFreak synth ${new Date().toISOString().slice(0, 10)}`
     pendingImportSource.value = 'mfprojz'

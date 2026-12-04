@@ -18,7 +18,7 @@ const props = defineProps({
   /** The LEDs being edited for Write to slot: { filterType, cycMode, lfoShape } indices; null: read-only. */
   selEdit: { type: Object, default: null },
 })
-const emit = defineEmits(['set', 'lock', 'cell', 'sel', 'cell-drag'])
+const emit = defineEmits(['set', 'lock', 'cell', 'sel', 'cell-drag', 'clean-matrix'])
 
 const P = Object.fromEntries(ED_PARAMS.map(p => [p.id, p]))
 const ring = id => (props.fromDump.has(id) ? '#2dd4bf' : '#f59e0b')
@@ -56,6 +56,7 @@ const matrix = computed(() => {
   if (!m) return null
   return M_SRC.map(src => ({ src, cells: M_DST.map(dst => amountIn(m, dst, src)) }))
 })
+const matrixUsed = computed(() => !!matrix.value?.some(r => r.cells.some(a => a)))
 const cellChanged = (src, i) => !!props.matrixEdit && amountIn(props.matrixEdit, M_DST[i], src) !== amountIn(props.loaded?.matrix, M_DST[i], src)
 const editingCell = ref(null)       // `${src}|${i}`: the cell typed into
 function cellDown(e, src, i, a) {
@@ -149,7 +150,9 @@ const rows = {
             </div>
             <div class="mf-matrix" :title="matrixEdit ? 'Mod Matrix (%) — drag a cell up / down (Shift: fine) or click to type; written with Write to slot' : 'Mod Matrix of the loaded preset (%) — load a preset to edit it'">
               <div class="grid items-center" :style="{ gridTemplateColumns: `58px repeat(${M_DST.length}, 40px)` }">
-                <span />
+                <button v-if="matrixEdit" class="mf-mclean" :disabled="!matrixUsed" @click="emit('clean-matrix')"
+                  title="Clean Matrix: every amount to 0 (written with Write to slot, or Auto)">CLEAN</button>
+                <span v-else />
                 <span v-for="d in M_DST" :key="d" class="text-[9px] text-neutral-300 text-center leading-none pb-1 whitespace-nowrap">{{ d }}</span>
                 <template v-for="r in (matrix ?? M_SRC.map(src => ({ src, cells: M_DST.map(() => 0) })))" :key="r.src">
                   <span class="text-[10px] text-neutral-300 leading-[14px] whitespace-nowrap">{{ r.src }}</span>
@@ -363,6 +366,9 @@ button.mf-label:hover { color: #fff; }
 .mf-mcell-edit { cursor: ns-resize; }
 .mf-mcell-edit:hover { box-shadow: 0 0 0 1px #a3a3a3; }
 .mf-mcell-changed { box-shadow: 0 0 0 1.5px #f59e0b; }
+.mf-mclean { font-size: 8px; font-weight: 700; letter-spacing: 0.05em; color: #fbbf24; border: 1px solid #78350f; border-radius: 3px; padding: 0 3px; margin: 0 6px 4px 0; justify-self: start; }
+.mf-mclean:hover:not(:disabled) { background: #f59e0b; color: #000; }
+.mf-mclean:disabled { color: #525252; border-color: #262626; cursor: default; }
 .mf-mcell-input { width: 34px; background: #000; color: #fcd34d; outline: 1px solid #f59e0b; border: 0; padding: 0; }
 .mf-display {
   width: 190px; height: 64px; padding: 6px 10px;

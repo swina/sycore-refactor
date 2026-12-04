@@ -10,6 +10,11 @@ Open it from the launcher, *Sound Design › MicroFreak Editor*.
 - The MicroFreak registered in **MIDI Devices** and present in **MIDI Flow** (as an instrument, or as a Virtual Device's instrument on its port "Arturia MicroFreak"). Without it in MIDI Flow, Program Changes do nothing.
 - The browser asks once for **SysEx** access: allow it.
 - Pick the MicroFreak in the header if you have more than one port; **CH** shows the MIDI channel the knobs are sent on.
+- **Sync the bank** once (and again after loading a bank with MIDI Control Center): the toolbar's **Sync bank** button opens **Multi Sound** on the MicroFreak — there **Scan synth** reads every slot's name (about a minute). The editor learns how many presets the bank holds and which slots are **Init**: Sound Design and Write to slot use only those. Until then it assumes the factory layout (448 presets, Init from 449); the first time you open the editor without a Sync, Multi Sound opens by itself. Once synced the button reads **Bank N** (N presets) and still opens Multi Sound.
+
+## Octave
+
+The unit's own **Octave** buttons move only its keyboard: notes arriving over MIDI play as sent. The toolbar's **Oct − 0 +** (±3) moves every note SY.CORE sends to the MicroFreak's port — from any app (Sequencer, Chord Prog, keyboards through MIDI Flow…). A note sounding when you change it ends on its own pitch (nothing hangs). Click the number to go back to 0. It stays on with the editor closed, until the app reloads.
 
 ## The two views
 
@@ -58,14 +63,14 @@ Still to check on the unit: that Amp Mod is the preset's `EG2.Mode`, how Arp and
 
 ## Writing to the synth — Write to slot
 
-The **Write to slot** card is in the side pane (in the Panel view, unfold it with the ◂ ▸ bar on the right).
+The **Write to slot** card is in the side pane (in the Panel view, unfold it with the ◂ ▸ bar on the right). Its first line shows the bank's layout from the last Sync; **Clean Matrix** (also **CLEAN** in the Panel view's Matrix corner) sets every Matrix amount to 0, written like any Matrix edit.
 
 It writes the loaded preset with **everything you changed** — the knobs you moved, the Matrix, the LEDs — and the **name** you type, to the **slot** you choose. The card counts the changes.
 
 | Field | |
 |---|---|
 | **Name** | up to 22 characters (plain letters, digits, spaces, punctuation) |
-| **Slot** | **449–512** only. Slots 1–448 hold the factory presets and are never written |
+| **Slot** | only the bank's free slots, from its **Sync**: the slots after its presets and any slot named Init (a 128-preset bank: 129–512; the factory bank: 449–512). The card shows the range. The presets themselves are never written |
 | **Write** | writes, then reads the slot back and compares: the status says **verified** or where it failed |
 | **Auto** | writes by itself after every change (see below) |
 
@@ -89,7 +94,7 @@ With **Auto** on (remembered), you don't press Write:
 
 ## Making a new preset — Sound Design
 
-Click **Sound Design** in the toolbar and choose where to start. The editor finds the synth's **first slot named Init** (the empty slots after the factory presets), puts the synth there and points **Write to slot** at it:
+Click **Sound Design** in the toolbar and choose where to start. The editor finds the synth's **first slot named Init** among the free ones of the last bank Sync (the slots after the bank's presets, or an Init slot among them), puts the synth there and points **Write to slot** at it:
 
 | Start | What you get |
 |---|---|
@@ -122,7 +127,7 @@ SY.CORE reads that Init sound and keeps it as the **Init template**: from then o
 - **Undo** — the previous sound (up to 50 steps).
 - **Send all** — sends every knob's CC to the synth (e.g. after it changed preset on its own).
 
-They change the knobs only (CC): with Auto on they are stored after the pause; otherwise **Write**.
+They change the knobs only (CC): with Auto on they are stored after the pause; otherwise **Write**. Generate keeps the previous sound's Mod Matrix, unless **clean Matrix** (next to Generate) is ticked: then the Matrix goes to 0 with each new sound.
 
 ## Snapshots
 
@@ -135,6 +140,6 @@ The side pane's **On the synth** box lists what the editor shows but doesn't cha
 ## Good to know
 
 - Every write keeps the rest of the preset exactly as it was stored: only what you changed is written.
-- To keep factory sounds safe, the editor never writes slots 1–448.
+- To keep your presets safe, the editor writes only the bank's free slots (from its Sync; without one, 449–512), and asks before overwriting a slot not named Init.
 - Saving on the unit (its own **Save**) still works as always; after it, **Load from synth** to see the stored result.
 - Not yet checked on the unit: Wave / Timbre / Shape and the Cycling Env Rise / Fall mapping. If a knob sounds different after a write than before it, that knob's place in the preset is wrong — report it.

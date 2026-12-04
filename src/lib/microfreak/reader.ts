@@ -4,8 +4,8 @@
 import { midiService } from '@/core/midi/midi-service'
 import {
   nameRequest, idRequest, dataRequest, parseReply, isArturiaSysEx, decodeRows, findParam, hex,
-  nameWriteMessage, writeBeginMessage, writeStartMessage, dataWriteMessage, isAck, isWritableSlot, cleanName,
-  CHUNKS_HEAD, CHUNKS_FULL, PRESET_SLOTS, WRITABLE_FIRST, type Reply, type Rows, type ScanRow,
+  nameWriteMessage, writeBeginMessage, writeStartMessage, dataWriteMessage, isAck, isWritableSlot, writableLabel, cleanName,
+  CHUNKS_HEAD, CHUNKS_FULL, PRESET_SLOTS, type Reply, type Rows, type ScanRow, type SlotLayout,
 } from './sysex'
 
 export interface ReadPreset { preset: number; name: string | null; category: number | null; rows: Rows }
@@ -115,11 +115,13 @@ export function createMicroFreakReader(out: MIDIOutput, opts: ReaderOptions = {}
 
   /**
    * The first slot (1..512) named "Init", looking from `from` on and wrapping round; null if none,
-   * undefined when the synth stops answering. `onProgress` gets each slot looked at.
+   * undefined when the synth stops answering. `onProgress` gets each slot looked at; `accept`: the
+   * slots worth asking (the writable ones), the others skipped unread.
    */
-  async function findInit(from = 1, onProgress?: (preset: number) => void): Promise<number | null | undefined> {
+  async function findInit(from = 1, onProgress?: (preset: number) => void, accept: (preset: number) => boolean = () => true): Promise<number | null | undefined> {
     for (let k = 0; k < PRESET_SLOTS && !stopped; k++) {
       const preset = ((from - 1 + k) % PRESET_SLOTS) + 1
+      if (!accept(preset)) continue
       onProgress?.(preset)
       const name = await readName(preset - 1)
       if (name === undefined) return undefined
@@ -147,9 +149,9 @@ export function createMicroFreakReader(out: MIDIOutput, opts: ReaderOptions = {}
    * begin, start, the rows, each acknowledged before the next. Only slots 449..512, and only an
    * "Init" slot unless `overwrite`. Then reads it back and compares (unless `verify: false`).
    */
-  async function writePreset(index: number, p: { name: string; category: number; rows: Rows }, o: { overwrite?: boolean; verify?: boolean } = {}): Promise<WriteResult> {
+  async function writePreset(index: number, p: { name: string; category: number; rows: Rows }, o: { overwrite?: boolean; verify?: boolean; layout?: SlotLayout | null } = {}): Promise<WriteResult> {
     const slot = index + 1
-    if (!isWritableSlot(slot)) return { ok: false, stage: 'guard', error: `slot ${slot} is not writable (only ${WRITABLE_FIRST}..${PRESET_SLOTS})` }
+    if (!isWritableSlot(slot, o.layout)) return { ok: false, stage: 'guard', error: `slot ${slot} is not writable (only ${writableLabel(o.layout)})` }
     if (p.rows.length !== CHUNKS_FULL) return { ok: false, stage: 'guard', error: `a preset is ${CHUNKS_FULL} rows, got ${p.rows.length}` }
     const name = cleanName(p.name)
     if (!name) return { ok: false, stage: 'guard', error: 'empty name' }
