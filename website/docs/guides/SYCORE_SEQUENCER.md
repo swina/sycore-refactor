@@ -20,7 +20,7 @@ At the heart of the sequencer is its style- and scale-based generation engine, w
 ## 2. Sequencer Architecture
 - **16th Note Resolution**: Each pattern can extend up to 64 steps (the Length slider, or ×2 from 16 → 32 → 64).
 - **Native Polyphony**: Each step can contain multiple notes simultaneously, allowing for the creation of chords or melodic layering.
-- **Parameter Locks (P1 & P2)**: Each step stores the value of two assignable MIDI CCs. This allows you to automate parameters like Cutoff, Resonance, or effect intensity on a per-step basis.
+- **Parameter Locks (P1–P8)**: Each step stores eight parameter values (P1–P8). P1 / P2 go out as the bank's two CCs; with **P1–P8 → Targets** all eight go to the devices you pick, each on its own MIDI channel and CCs (§5.5). This allows you to automate parameters like Cutoff, Resonance, or effect intensity on a per-step basis.
 - **Gate & Tie (Slide)**:
   - **Gate**: Precise control of the note duration within the step (0-100%).
   - **Tie Steps**: Allows you to tie notes between consecutive steps, essential for creating TB-303 style "slides" (Acid).
@@ -122,7 +122,7 @@ The fastest way to get a pattern is to use the algorithmic generator.
 
 7. Click **Generate**. A new pattern fills the grid immediately and playback starts if the transport is already running.
 
-> Enable **Chords** mode and set **Max Polyphony** (1–4) before generating to get multi-note steps. The generator builds chord voicings from the selected scale.
+> Set **Chords** in the generation row (after Style) to **Chords** or **Alt** and set **Poly** (Max Polyphony, 1–4) before generating to get multi-note steps. The generator builds chord voicings from the selected scale, following progressions typical of the Style; **Density** sets how many steps play and **Rhythm** which. **Alt** alternates chords and single notes (tones of the same chord). Not available with Arpeggio, Berlin School and the bass styles.
 
 ---
 
@@ -143,6 +143,7 @@ The fastest way to get a pattern is to use the algorithmic generator.
 | Tie | 0–16 steps | Extends the note across subsequent steps (TB-303 slide) |
 | P1 | 0–127 | Value for the first parameter lock CC |
 | P2 | 0–127 | Value for the second parameter lock CC |
+| P3–P8 | 0–127 | Shown when the lane has **P1–P8 → Targets** (§5.5): the values for the table's CCs |
 
 Each slider has two quick-action buttons:
 - **ALL** — copies this step's value to every step in the pattern
@@ -152,7 +153,7 @@ Each slider has two quick-action buttons:
 
 ---
 
-### 5.5 — Parameter Locks (P1 / P2)
+### 5.5 — Parameter Locks (P1–P8)
 
 Parameter locks let each step send a different CC value — the classic "per-step automation" technique. By default P1 is mapped to **Cutoff (CC 74)** and P2 to **Resonance (CC 71)**. Both can be reassigned to any of the 36 Roland S-1 parameters via the dropdowns in the generation row.
 
@@ -160,21 +161,47 @@ Parameter locks let each step send a different CC value — the classic "per-ste
 
 **Regenerating P1 / P2 alone:** **↻ P1**, **↻ P2** and **↻ P1+P2** (next to the RND% sliders; **↻** by each P in the Play View) write new P1 / P2 values on every step the same way, without touching the notes, the rhythm or the other parameter — to try a new movement on a pattern you keep. Undo it from the session journal like a Generate. RND% and the ↻ buttons work while the Sequencer plays, so P1 / P2 can be regenerated on the fly.
 
+**P1–P8 → Targets — eight parameters to several devices:** the **P1–P8 → Targets** button in the EDIT panel (on every lane) opens a table for each lane — **Sequencer**, **Bass**, **Arp** — kept for every bank of that lane. A row per target:
+
+| Column | What it is |
+|---|---|
+| **Target** | any device of MIDI Flow with an output — the lane doesn't need a cable to it |
+| **CH** | the MIDI channel the CCs go out on (1–16), as is |
+| **P1 … P8** | the CC that parameter moves on this device; **0** = not sent to it. The name from the device's CC table shows under it |
+
+For example:
+
+| Lane | Target | CH | P1 | P2 | … | P8 |
+|---|---|---|---|---|---|---|
+| Sequencer | EMU X3 | 3 | 21 | 22 | … | 71 |
+| Sequencer | MicroFreak | 1 | 24 | 22 | … | 0 |
+| Bass | EMU X3 | 2 | 21 | 22 | … | 33 |
+
+**+ Target** adds a row, ✕ removes it; the button shows how many targets the lane has. Each step then sends, to every row, the value of each parameter that has a CC there — straight to that device (its port, or its virtual instrument), never along the device's own Thru cables. A parameter with 0 everywhere isn't sent, but the steps still have it and Generate makes it.
+
+- **A lane with targets** sends only what its table says: the bank's P1 / P2 CC (dimmed in the row) and the lane's cables are no longer used for the parameters. The notes go out as before.
+- **A lane without targets** works as before: P1 / P2 = the bank's CC, on the lane's channel, to its cables.
+- **P3–P8** each have their own **RND%** (saved with the bank) and **↻**, next to P1 / P2; **↻ P1–P8** regenerates all eight. Generate writes P1–P8 on every step it makes: the base value of a parameter is the preset's value for the first CC the table gives it (P1 / P2 without one: the bank's CC; else 64), moved by its RND%.
+- **Step editor**: the P3–P8 sliders (ALL, RND, ↑↓) appear when the lane has targets.
+- **REC**: an incoming CC that is one of the table's CCs records into that parameter.
+- **Mod ON / OFF** (Rig Controller) and the lane's **M** apply to the targets too. P1 / P2 → Map (below) is unchanged and uses P1 / P2 only.
+- The per-device P1 / P2 CCs that were once in the **→ Map** modal were moved into the Sequencer lane's table.
+
 **In Ableton Live — P1 / P2 → Map:** Live can't MIDI-map the CCs that arrive in a track's own MIDI, so P1 / P2 can't move a Live parameter directly. With SY.CORE Link connected the row shows **→ Map** (also the **→ MAP** badge in the Play View): a click opens the routing table, **a row per track** in Live — *target track → P1 → Map slot → P2 → Map slot* (**+ Track** adds one, ✕ removes it; the Sequencer can feed several tracks, each instrument with its own slots). The slot names show once the Map has seen that track's instrument. Each step's value then also moves those slots; the CC still goes out, for other devices. With **SY.CORE Link 1.8** every row is sent wherever the Map is (FOLLOW stays free); with an older bridge only the row of the track the Map drives. When nothing is sent an amber line says why (the Map on a track without a row with an older bridge, an empty slot on the instrument in focus, no Map device) — in EDIT and in the Play View (green while sending, amber ⚠ when not). The same value isn't resent; on the instrument in focus an encoder on that slot picks the new value up again (pickup).
 
 **Setting a lock on a specific step:**
 
 1. Select the step.
-2. Drag the P1 or P2 slider in the step editor to the desired value.
+2. Drag the P1 or P2 slider (P3–P8 with targets) in the step editor to the desired value.
 3. A cyan (P1) or indigo (P2) dot appears on the cell — the lock is active.
 
 **Recording locks live from hardware:**
 
 1. Start playback and enable **REC**.
-2. Turn the physical knob mapped to the P1 or P2 CC on your controller.
+2. Turn the physical knob mapped to the P1 or P2 CC (with targets: any CC of the lane's table) on your controller.
 3. The current playing step captures the CC value automatically.
 
-**Randomising all locks:** Click **RND** next to P1 or P2 in the step editor. Each step receives a random value within the ±variation range set in the generation controls.
+**Randomising all locks:** Click **RND** next to a P in the step editor. Each step receives a random value within the ±variation range set in the generation controls.
 
 ---
 

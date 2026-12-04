@@ -40,14 +40,51 @@ const rawGuides = import.meta.glob('/docs/guides/*.md', { query: '?raw', import:
 
 const CATEGORIES = [
   {
-    label: 'Overview',
+    label: 'Start here',
     color: 'text-synth-neon',
     items: [
-      { id: 'commercial',     label: 'Product Overview',      file: 'SYCORE_COMMERCIAL_PRESENTATION' },
-      { id: 'advantages',     label: 'SY.CORE Advantages',    file: 'SYCORE_ADVANTEGES' },
-      { id: 'start-here',     label: 'Start Here',  file: 'SYCORE_MIDI_SETUP' },
-      { id: 'generative',     label: 'Generative Engines',  file: 'SYCORE_GENERATIVE_ENGINES', badge: 'New' },
+      { id: 'manifesto',      label: 'Manifesto — why SY.CORE exists', file: 'MANIFESTO' },
+      { id: 'workspaces',     label: 'Workspaces',             file: 'SYCORE_WORKSPACES', badge: 'New' },
+      { id: 'start-here',     label: 'Connecting MIDI Devices', file: 'SYCORE_MIDI_SETUP' },
+      { id: 'generative',     label: 'Generative Engines (GEN)', file: 'SYCORE_GENERATIVE_ENGINES' },
+      { id: 'commercial',     label: 'Product Overview',       file: 'SYCORE_COMMERCIAL_PRESENTATION' },
+      { id: 'advantages',     label: 'SY.CORE Advantages',     file: 'SYCORE_ADVANTEGES' },
       { id: 'entrepreneurs',  label: 'Note for Entrepreneurs', file: 'SYCORE_FOR_ENTERPRENEURS' },
+    ],
+  },
+  {
+    label: 'Your rig — unified control',
+    color: 'text-blue-400',
+    items: [
+      { id: 'midi-devices',          label: 'Devices',             file: 'SYCORE_MIDI_DEVICES' },
+      { id: 'midi-flow',             label: 'MIDI Flow',           file: 'SYCORE_MIDI_FLOW' },
+      { id: 'keyboard-split',        label: 'Keyboard Split',      file: 'SYCORE_KEYBOARD_SPLIT', badge: 'New' },
+      { id: 'controller-designer',   label: 'Controller Designer', file: 'SYCORE_MIDI_CONTROLLER_DESIGNER' },
+      { id: 'global-transport',      label: 'Global Transport',    file: 'SYCORE_GLOBAL_TRANSPORT' },
+      { id: 'midi-general-settings', label: 'General Settings',    file: 'SYCORE_MIDI_GENERAL_SETTINGS' },
+    ],
+  },
+  {
+    label: 'Arrange & GEN',
+    color: 'text-amber-400',
+    items: [
+      { id: 'drum-machine',                label: 'Drum Machine',          file: 'SYCORE_DRUM_MACHINE' },
+      { id: 'chord-progression-sequencer', label: 'Chord Prog',            file: 'SYCORE_CHORD_PROG_SEQUENCER' },
+      { id: 'sequencer2',                  label: 'Sequencer',             file: 'SYCORE_SEQUENCER' },
+      { id: 'sequencer-generate',          label: 'Sequencer — Generate',  file: 'SYCORE_SEQUENCER_GENERATE' },
+      { id: 'step-sequencer',              label: 'Step Sequencer',        file: 'SYCORE_STEP_SEQUENCER' },
+      { id: 'midi-capture',                label: 'Piano Roll',            file: 'SYCORE_MIDI_CAPTURE' },
+      { id: 'arpeggiator',                 label: 'Arpeggiator',           file: 'SYCORE_ARPEGGIATOR' },
+      { id: 'note-latch',                  label: 'Note Latch',            file: 'SYCORE_NOTE_LATCH' },
+    ],
+  },
+  {
+    label: 'Instruments',
+    color: 'text-emerald-400',
+    items: [
+      { id: 'microfreak',     label: 'Arturia MicroFreak Editor', file: 'SYCORE_MICROFREAK_EDITOR', badge: 'New' },
+      { id: 'sound-engine',   label: 'Roland S-1 Sound Engine',   file: 'SYCORE_SOUND_ENGINE_S1' },
+      { id: 'program-change', label: 'Multi Sound (Program Change)', file: 'SYCORE_DEVICE_PROGRAM_CHANGE' },
     ],
   },
   {
@@ -60,72 +97,29 @@ const CATEGORIES = [
     ],
   },
   {
-    label: 'Platform',
-    color: 'text-amber-400',
+    label: 'And also',
+    color: 'text-pink-400',
     items: [
-      { id: 'module-manager', label: 'Module Manager & AI Settings', file: 'SYCORE_MODULE_MANAGER' },
+      { id: 'audio-mixer',        label: 'Audio Mixer',           file: 'SYCORE_AUDIO_MIXER' },
+      { id: 'backing-track',      label: 'Backing Track Player',  file: 'SYCORE_BACKING_TRACK_PLAYER' },
+      { id: 'loop-machine',       label: 'Samples Machine',       file: 'SYCORE_LOOP_MACHINE' },
+      { id: 'looper',             label: 'Audio Looper',          file: 'SYCORE_LOOPER', badge: 'Beta' },
+      { id: 'audio-capture',      label: 'Audio Capture',         file: 'SYCORE_AUDIO_CAPTURE' },
+      { id: 'freesound-browser',  label: 'Freesound.org Browser', file: 'SYCORE_FREESOUND_BROWSER' },
+      { id: 'sampler',            label: 'Sampler',               file: 'SYCORE_SAMPLER', badge: 'Beta' },
+      { id: 'instrument-cockpit', label: 'DECK',                  file: 'SYCORE_INSTRUMENT_COCKPIT' },
+      { id: 'live-pad',           label: 'Live Set',              file: 'SYCORE_LIVE_PERFORMANCE_PAD' },
+      { id: 'live-timeline',      label: 'Live Timeline',         file: 'SYCORE_LIVE_TIMELINE' },
+    ],
+  },
+  {
+    label: 'System',
+    color: 'text-neutral-400',
+    items: [
+      { id: 'module-manager', label: 'Module Manager & AI Settings',    file: 'SYCORE_MODULE_MANAGER' },
       { id: 'session',        label: 'User Session — Backup & Restore', file: 'SYCORE_SESSION_MANAGER' },
     ],
   },
-  {
-    label: 'Sound Engine',
-    color: 'text-emerald-400',
-    items: [
-      { id: 'sound-engine',  label: 'Roland S-1',     file: 'SYCORE_SOUND_ENGINE_S1' },
-    ],
-  },
-  {
-    label: 'MIDI',
-    color: 'text-blue-400',
-    items: [
-      { id: 'midi-setup',       label: 'Connecting MIDI Devices', file: 'SYCORE_MIDI_SETUP' },
-      { id: 'midi-devices',    label: 'Devices',         file: 'SYCORE_MIDI_DEVICES' },
-      { id: 'midi-flow',    label: 'MIDI Flow',         file: 'SYCORE_MIDI_FLOW' },
-      { id: 'controller-designer',  label: 'Controller Designer',          file: 'SYCORE_MIDI_CONTROLLER_DESIGNER' },
-      { id: 'midi-general-settings', label: 'General Settings',    file: 'SYCORE_MIDI_GENERAL_SETTINGS' },
-      // { id: 'midi-manager',    label: 'MIDI Manager',         file: 'SYCORE_MIDI MANAGER' },
-      // { id: 'midi-routing',    label: 'Routing',         file: 'SYCORE_MIDI_ROUTING' },
-      // { id: 'midi-performance',  label: 'Performance',         file: 'SYCORE_MIDI_PERFORMANCE' },
-      // { id: 'midi-mapping',      label: 'CC Mapping',         file: 'SYCORE_MIDI_MAPPING' },
-      // { id: 'midi-actions',      label: 'MIDI Actions',         file: 'SYCORE_MIDI_ACTIONS' },
-      // { id: 'midi-sync',    label: 'MIDI Sync',         file: 'SYCORE_MIDI_SYNC' },
-      // { id: 'midi-capture',    label: 'Piano Roll',         file: 'SYCORE_MIDI_CAPTURE' },
-      // { id: 'program-change',  label: 'Multi Sound',          file: 'SYCORE_DEVICE_PROGRAM_CHANGE' },
-      // { id: 'note-latch',      label: 'Note Latch',           file: 'SYCORE_NOTE_LATCH' },
-      // { id: 'arpeggiator',     label: 'Arpeggiator',          file: 'SYCORE_ARPEGGIATOR' },
-    ],
-  },
-  {
-    label: 'Audio',
-    color: 'text-emerald-400',
-    items: [
-      { id: 'audio-capture', label: 'Audio Capture',              file: 'SYCORE_AUDIO_CAPTURE' },
-      { id: 'backing-track', label: 'Backing Track Player',       file: 'SYCORE_BACKING_TRACK_PLAYER' },
-      { id: 'sampler',       label: 'Sampler',                    file: 'SYCORE_SAMPLER' , badge: 'Beta' },
-      { id: 'freesound-browser', label: 'Freesound.org Browser',  file: 'SYCORE_FREESOUND_BROWSER' },
-      { id: 'looper',        label: 'Audio Looper',               file: 'SYCORE_LOOPER', badge: 'Beta' },
-    ],
-  },
-
-  {
-    label: 'Live Performance',
-    color: 'text-pink-400',
-    items: [
-      { id: 'instrument-cockpit', label: 'DECK',  file: 'SYCORE_INSTRUMENT_COCKPIT' },
-      { id: 'live-timeline',  label: 'Live Timeline',         file: 'SYCORE_LIVE_TIMELINE' },
-      { id: 'loop-machine', label: 'Samples Machine',      file: 'SYCORE_LOOP_MACHINE' },
-      { id: 'live-pad',       label: 'Live Set',  file: 'SYCORE_LIVE_PERFORMANCE_PAD' },
-      { id: 'sequencer2',     label: 'Sequencer',          file: 'SYCORE_SEQUENCER' },
-      { id: 'sequencer-generate', label: 'Sequencer — Generate', file: 'SYCORE_SEQUENCER_GENERATE' },
-      { id: 'step-sequencer', label: 'Step Sequencer',        file: 'SYCORE_STEP_SEQUENCER' },
-      { id: 'chord-progression-sequencer', label: 'Chord Progression Sequencer', file: 'SYCORE_CHORD_PROG_SEQUENCER' },
-      { id: 'drum-machine', label: 'Drum Machine', file: 'SYCORE_DRUM_MACHINE' },
-      { id: 'midi-capture',    label: 'Piano Roll',         file: 'SYCORE_MIDI_CAPTURE' },
-      { id: 'arpeggiator', label: 'Arpeggiator', file: 'SYCORE_ARPEGGIATOR' },
-      { id: 'note-latch', label: 'Note Latch', file: 'SYCORE_NOTE_LATCH' },
-    ],
-  },
- 
 ]
 
 const ALL_ITEMS = CATEGORIES.flatMap(c => c.items)
@@ -134,7 +128,7 @@ const ALL_ITEMS = CATEGORIES.flatMap(c => c.items)
 const fileToId = Object.fromEntries(ALL_ITEMS.map(i => [i.file, i.id]))
 
 const props = defineProps({ initialId: { type: String, default: null } })
-const activeId  = ref(props.initialId && ALL_ITEMS.some(i => i.id === props.initialId) ? props.initialId : 'commercial')
+const activeId  = ref(props.initialId && ALL_ITEMS.some(i => i.id === props.initialId) ? props.initialId : 'manifesto')
 const contentEl = ref(null)
 
 const renderedHtml = computed(() => {

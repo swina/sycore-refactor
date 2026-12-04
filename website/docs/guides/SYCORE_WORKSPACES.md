@@ -12,12 +12,23 @@ The **workspace switch** is in the footer: **MIDI Flow | Studio | Arranger | Per
 
 | Workspace | What it does |
 |---|---|
-| **Desktop** | An empty desktop (was *Classic*): every panel closed (the Audio Mixer stays); open any app from the launcher and place it freely — its place there is kept. |
+| **Desktop** | Your own desktops (was *Classic*): open any app from the launcher, place and size it freely, then save the arrangement as a desktop and load it back whenever you want (below). The last desktop used comes back at start; with none, Desktop is empty (every panel closed, the Audio Mixer stays). |
 | **Performance** | The stage: the **song** (the Session Browser without its Slots pane), the Rig's controls with Play, the Rig (Launchpad layout) and the **Virtual Device** (bottom right) side by side — **Mixer** (Rig Controls, under Performance) opens the Audio Mixer floating over them; the Map · Live Instruments only while SY.CORE Link is connected. The players are not shown: the song drives them. Lighter visual effects (no blur, no transitions). |
 | **Arranger** | Building the song: the **Session Browser** alone, full screen, in EDIT (sections, lanes, clips, its Slots pane, Save presets, Preview); the engines play on behind it. |
 | **Sound Design** | The sound of each device. Left: the **sound devices** cabled in MIDI Flow (instruments and virtual instruments, with their image from MIDI Devices). A click opens its editor in the middle — **Roland S-1**: the Sound Engine; **Arturia MicroFreak**: the MicroFreak Editor; any other: the **Virtual Device**, large (face and sounds, the open bank's categories — a click sends the first preset — and the controls) — and takes **Multi Sound** (banks and presets, right) to it. The editor shown comes back next time. The Sound Folder, the Program Change drawer, the Sampler and Freesound stay open when opened here. |
 | **MIDI Flow** | The setup, what goes where: **MIDI Flow** large on the left (devices grouped as Instruments / Virtual Instruments / Controllers, the canvas, the apps A–Z on the right), **Projects** on the right — the projects and the MIDI Flow setups: a click shows what is in one, **Load** loads it. MIDI Devices, the Virtual Device, the Controller Designer, the MIDI Manager, Live Input, the controller profiles, the FM-1 and the MIDI Monitor stay open when opened here. |
 | **Studio** | Composing and trying parts: the players, the Rig's controls and the Rig side by side (tiled, no overlap), every other panel closed, lighter visual effects. **Play** here never starts the song: each row loops the slot picked on it, so every slot can be tried on its own. A capture pad (Rig › Captures, or the Launchpad's C1–C8) opens in **MIDI Capture**'s Piano Roll with a right-click (it floats over Studio and Performance). |
+
+### Desktop: your desktops
+
+In **Desktop**, the footer shows the desktop's menu next to the workspaces (**🖥 name ▴** and **💾**):
+
+- **💾 Save** — the apps open now, their places and sizes, into the current desktop (none yet: asks a name).
+- The menu: your desktops — a click loads one (its apps open where they were, the others close; from another workspace it switches to Desktop); **✎** rename, **🗑** delete (its apps stay open). **Save as…** saves a new one; **New** an empty desktop (every app closed, your desktops kept).
+- The **last desktop used** comes back at start and when you switch back to Desktop — as it was **saved** (changes not saved are not kept).
+- Places are kept as parts of the screen: a desktop fits a window of another size. The Audio Mixer and the apps open in the background for MIDI stay open.
+- **Play view / Edit** here too (as in Studio) on the Rig Controller, Drum Machine, Chord Prog, Sequencer, Session Browser and Audio Mixer: Play view folds the settings away (the Rig Controller: the Launchpad filling the panel) and lets the panel be made as small as in Studio; each one's choice is saved with the desktop.
+- **Rig Controls** — the central column of Studio and Performance (Transport / Clock, Performance, Now / Next, Play) — is an app of its own too: APPS › Performance Tools › **Rig Controls**. Open it, place it, save it with the desktop; outside Studio / Performance it has a title bar with **✕**.
 
 Switching never stops the music: the Drum Machine, Chord Prog and Sequencer play on whether their panels are open or not.
 
@@ -52,11 +63,11 @@ The focused row's **Density**, **Swing**, **Gate** and **Intensity** act on the 
 | **Gate** | 127 notes as long as written; lower shortens them, down to 10% | Drum, Seq, Bass, Seq Arp lane, Chord Prog — not the Arpeggiator |
 | **Intensity** | 127 as played; lower scales the velocity / CC 7 | every row (on the Arpeggiator: its rate) |
 
-Under Intensity, with **SEQ**, **BAS** or **ARP** picked, **Mod ON / OFF** — each lane its own (on by default, saved): **ON** the lane sends its **P1 / P2** CCs on every step (and, Main lane, to Map · Live Instruments); **OFF** it doesn't, so an external controller can drive those CCs on the instrument without being overwritten. Notes play as before. Right-click: MIDI Learn (`rig_seq_mod_<seq|bass|arp>`, a press toggles).
+Under Intensity, with **SEQ**, **BAS** or **ARP** picked, **Mod ON / OFF** — each lane its own (on by default, saved): **ON** the lane sends its **P1 / P2** CCs on every step — or, with **P1–P8 → Targets**, the table's CCs (and, Main lane, to Map · Live Instruments); **OFF** it doesn't, so an external controller can drive those CCs on the instrument without being overwritten. Notes play as before. Right-click: MIDI Learn (`rig_seq_mod_<seq|bass|arp>`, a press toggles).
 
 ### Capture clips in the Piano Roll
 
-Right-click a capture pad: its clip opens in MIDI Capture on its own bar grid, from its 1, with the notes **as played** (not yet quantized). **Q** with a grid (1/16 · 1/8 · 1/4) snaps the note-ons and ends; drag notes in time and pitch, change length and velocity, Ctrl+click adds, right-click a note: menu. **IN** / **OUT** (bar.beat.sixteenth) and **Apply length** set the clip's length in whole bars (IN 1.1.0, OUT 3.1.0 = 2 bars; OUT can go past the last note to lengthen it). **Save to C#** writes it back to the pad (the clip before is kept in Session takes › Capt); **Cancel** leaves it. The notes captured in MIDI Capture before come back after either.
+Right-click a capture pad: its clip opens in MIDI Capture on its own bar grid, from its 1, with the notes **as played** (not yet quantized). **Q** with a grid (1/16 · 1/8 · 1/4) snaps the note-ons and ends; drag notes in time and pitch, change length and velocity, Ctrl+click adds, right-click a note: menu. **IN** / **OUT** (bar.beat.sixteenth) and **Apply length** set the clip's length in whole bars (IN 1.1.0, OUT 3.1.0 = 2 bars; OUT can go past the last note to lengthen it). **Save to C#** writes it back to the pad (the clip before is kept in History › Capt); **Cancel** leaves it. The notes captured in MIDI Capture before come back after either.
 
 ### Capture clips follow the chords
 
