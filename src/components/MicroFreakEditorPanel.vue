@@ -218,6 +218,8 @@ async function loadFromSynth(no = presetNo.value) {
     if (gen === readGen) {
       activeReader = null
       reading.value = false
+      // the Slot field shows the current slot: back to it when the read didn't load the one asked for
+      if (queued === null && loaded.value) presetNo.value = loaded.value.preset
       if (queued !== null) { const q = queued; queued = null; loadFromSynth(q) }
     }
   }
@@ -229,7 +231,9 @@ async function loadFromSynth(no = presetNo.value) {
 // PC + 1). Two modes:
 //  'load'   — Load from the current bank: a Program Change loads that preset into the panel.
 //  'design' — Sound Design: the synth goes to its first Init slot (the panel copied there or the
-//             Init sound); a Program Change from elsewhere asks first (snapshot, then load).
+//             Init sound); a Program Change from elsewhere loads that preset too (Sound Design ends),
+//             asking first only when the panel holds changes not written yet (snapshot, then load).
+// Either way the editor has ONE current slot: the loaded preset (Slot field, Write, Auto).
 const LS_MODE = 'SYCORE_MF_EDITOR_MODE'
 const mode = ref((() => { try { return localStorage.getItem(userKey(LS_MODE)) === 'design' ? 'design' : 'load' } catch { return 'load' } })())
 watch(mode, v => { try { localStorage.setItem(userKey(LS_MODE), v) } catch {} })
@@ -247,7 +251,14 @@ let followTimer = 0
 let ownPc = null                    // the preset the editor itself sent (Sound Design): not a change from elsewhere
 /** Sound Design: a Program Change moved the synth to another preset: { preset, name, source, ch, saved } */
 const presetChanged = ref(null)
-function loadChanged() { const p = presetChanged.value?.preset; presetChanged.value = null; if (p) loadFromSynth(p) }
+function loadChanged() { const p = presetChanged.value?.preset; presetChanged.value = null; if (p) { leaveDesign(); loadFromSynth(p) } }
+/** Keep editing: the panel stays on its slot (Write / Auto go there), the synth plays another one. */
+function keepChanged() {
+  const c = presetChanged.value
+  presetChanged.value = null
+  if (c) trace(`The MicroFreak plays preset ${c.preset}; the editor stays on slot ${loaded.value?.preset ?? '—'} — Write / Auto go there.`)
+}
+function leaveDesign() { if (mode.value === 'design') { mode.value = 'load'; designSlot.value = null } }
 function snapshotChanged() { saveSnapshot(); if (presetChanged.value) presetChanged.value = { ...presetChanged.value, saved: true } }
 watch(loaded, l => { if (l && l.preset === presetChanged.value?.preset) presetChanged.value = null })
 watch(pcStates, (now, old) => {
@@ -256,10 +267,12 @@ watch(pcStates, (now, old) => {
   lastSource.value = { name: changed.name, ch: changed.ch }
   if (changed.preset === ownPc) { ownPc = null; return }
   if (changed.preset === loaded.value?.preset && !reading.value) { presetChanged.value = null; return }
-  if (mode.value === 'design') {
+  // changes not written yet (Matrix, LEDs, knobs): ask before the panel follows
+  if (editsCount.value > 0 || (mode.value === 'design' && writing.value)) {
     presetChanged.value = { preset: changed.preset, name: changed.soundName, source: changed.name, ch: changed.ch, saved: false }
     return
   }
+  leaveDesign()
   trace(`Program Change → preset ${changed.preset} (${changed.name}, CH ${changed.ch + 1})`)
   clearTimeout(followTimer)
   // a burst of PCs (browsing): read the last one
@@ -303,7 +316,6 @@ function openMultiSound() {
 watch(mfSlotLayout, (l, old) => {
   if (!l || l === old) return
   trace(`Bank synced: ${l.presets} presets — Sound Design and Write to slot use the Init slots (${writableText.value}).`)
-  if (!isWritableSlot(writeSlot.value)) writeSlot.value = firstWritable.value
 })
 
 /** The first slot named Init among the writable ones (from the last one found, wrapping round). */
@@ -334,7 +346,7 @@ function goToPreset(n, soundName) {
 }
 
 /**
- * A new sound on the first Init slot N, written there over SysEx; Write to slot follows N.
+ * A new sound on the first Init slot N, written there over SysEx; N becomes the current slot.
  *  'init'     — the Init sound read into the panel (written when you change something)
  *  'copy'     — the panel as it is (the loaded preset with your changes: knobs, Matrix, LEDs) written to N
  *  'generate' — the Init sound, then Generate (the character chosen), written to N
@@ -350,7 +362,6 @@ async function startDesign(how) {
   mode.value = 'design'
   designSlot.value = slot
   presetChanged.value = null
-  writeSlot.value = slot
   confirmedSlots.add(slot)                          // an Init slot: ours, no question
   if (how === 'copy') {
     const from = loaded.value?.matrix ? loaded.value : null
@@ -358,7 +369,8 @@ async function startDesign(how) {
     else writeName.value = `New ${slot}`
     trace(`Sound Design: copying ${from ? `preset ${from.preset} with your changes` : "the panel's knobs over the Init sound"} to slot ${slot}…`)
     // with a preset loaded: it is the base (Matrix / LEDs as edited); else the Init slot, every knob written
-    await writeToSlot(from ? {} : { source: slot })
+    // (the one write to another slot than the current one: the Init slot just found; it becomes the current slot)
+    await writeToSlot(from ? { target: slot } : { source: slot, target: slot })
     trace(`Sound Design on slot ${slot} — ${status.value}`)
     return
   }
@@ -381,9 +393,11 @@ async function startDesign(how) {
 // The loaded preset read whole (146 rows), its Mod Matrix set to the grid below, written to a
 // free slot (Init, from the bank Sync) as MIDI Control Center does, then read back and compared. Only the Matrix and the
 // name change: the rest is the stored preset as it is (not the panel's knobs).
-const LS_WRITE_SLOT = 'SYCORE_MF_EDITOR_WRITE_SLOT'
-const writeSlot = ref((() => { try { return Number(localStorage.getItem(userKey(LS_WRITE_SLOT))) || firstWritable.value } catch { return firstWritable.value } })())
-watch(writeSlot, v => { try { localStorage.setItem(userKey(LS_WRITE_SLOT), String(v)) } catch {} })
+// ONE current slot: the preset loaded in the editor (the toolbar's Slot field). Write and Auto go
+// only there — never to a slot typed elsewhere — and only if it is free (the bank Sync's Init slots,
+// or a preset made here); a preset of the bank is copied with Sound Design › Copy instead.
+const writeSlot = computed(() => loaded.value?.preset ?? null)
+const canWriteHere = computed(() => writeSlot.value !== null && isWritableSlot(writeSlot.value))
 const writeName = ref('')
 const writeMatrix = ref(null)       // [{ row, cells: [{ col, amount }] }], editable copy of loaded.matrix
 const writeSel = ref(null)          // SELECTORS' indices (LEDs, Amp Mod, Arp / Seq settings): editable copy of loaded.selectors
@@ -391,6 +405,8 @@ const writing = ref(false)
 let keepEdits = false               // loaded set by a write: the grid keeps edits made meanwhile
 watch(loaded, l => {
   if (keepEdits) { keepEdits = false; return }
+  clearTimeout(autoTimer)             // another slot now: nothing pending goes to it
+  writeAgain = false
   writeMatrix.value = l?.matrix ? l.matrix.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) })) : null
   writeSel.value = l?.selectors ? { ...l.selectors } : null
   writeName.value = l?.name ?? ''
@@ -444,8 +460,10 @@ function answerOverwrite(yes) {
 
 /** Auto switched on: the slot checked now (asked once if not Init), not in the middle of an edit. */
 async function armAuto() {
-  const slot = writeSlot.value | 0
-  if (!isWritableSlot(slot)) { autoWrite.value = false; trace(`Auto: slot ${slot} — only ${writableText.value} (the bank's Init slots).`); return }
+  const slot = writeSlot.value
+  if (slot === null) return
+  // a preset of the bank: Auto stays on but writes nothing here (paused until a free slot is current)
+  if (!isWritableSlot(slot)) { trace(`Auto paused: slot ${slot} is a preset of the bank (writable: ${writableText.value}). Sound Design › Copy makes it yours.`); return }
   if (confirmedSlots.has(slot) || !device.value) return
   const out = await microFreakOutput(device.value)
   if (!out) return
@@ -468,7 +486,7 @@ let writeAgain = false              // a change came while writing: write once m
 // acknowledged messages by a frame (2.7 s instead of 0.27). Written on release.
 let cellDragging = false
 function scheduleAuto(ms) {
-  if (!autoWrite.value || !editsCount.value || cellDragging) return
+  if (!autoWrite.value || !editsCount.value || cellDragging || !canWriteHere.value) return
   clearTimeout(autoTimer)
   autoTimer = setTimeout(() => writeToSlot({ auto: true }), ms)
 }
@@ -535,7 +553,8 @@ function describeBase(d) {
   return `base: preset ${d.preset}${d.cached ? ' (last written)' : ' (read)'}, ${d.rows.length} rows, sections ${p.sections.map(x => x.name).join(',') || 'none'}${p.error ? `, parse error: ${p.error}` : ''}, head ${head}`
 }
 
-async function writeToSlot({ auto = false, source = null } = {}) {
+/** target: only Sound Design's Copy, to the Init slot it just found; else the current slot. */
+async function writeToSlot({ auto = false, source = null, target = null } = {}) {
   diagBase = null
   // source: another preset as the base (Sound Design without a preset loaded): every knob written
   const src = source ? { preset: source, category: null } : loaded.value
@@ -543,8 +562,9 @@ async function writeToSlot({ auto = false, source = null } = {}) {
   if (auto && !editsCount.value) return             // already written (e.g. by Sound Design)
   if (writing.value) { if (auto) writeAgain = true; return }
   if (reading.value || finding.value) { if (auto) { clearTimeout(autoTimer); autoTimer = setTimeout(() => writeToSlot({ auto: true }), 300) } else trace('Busy with the synth: try again.'); return }
-  const slot = writeSlot.value | 0
-  if (!isWritableSlot(slot)) { trace(`Write: slot ${slot} — only ${writableText.value} (the bank's Init slots).`); return }
+  const slot = target ?? writeSlot.value
+  if (slot === null) return
+  if (!isWritableSlot(slot)) { trace(`Write: slot ${slot} is a preset of the bank — writable: ${writableText.value}. To keep your changes: Sound Design › Copy current preset (to the first Init slot).`); return }
   const name = cleanName(writeName.value)
   if (!name) { trace('Write: the name is empty.'); return }
   writing.value = true
@@ -711,8 +731,10 @@ onMounted(() => {
     <!-- Toolbar -->
     <div class="flex items-center gap-2 flex-wrap px-3 py-2 border-b border-neutral-800 shrink-0">
       <div class="flex items-center gap-1 bg-neutral-900 border border-neutral-800 rounded-lg px-2 py-1">
-        <span class="text-[9px] uppercase tracking-wider text-neutral-500">Preset</span>
-        <input v-model.number="presetNo" type="number" min="1" :max="PRESET_SLOTS" class="w-12 bg-transparent text-xs font-mono text-teal-300 focus:outline-none" />
+        <span class="text-[9px] uppercase tracking-wider text-neutral-500">Slot</span>
+        <input v-model.number="presetNo" type="number" min="1" :max="PRESET_SLOTS" @change="loadFromSynth()" @keydown.enter="$event.target.blur()"
+          title="The editor's current slot (the preset shown; Write / Auto go here). Change it: that slot is read from the synth."
+          class="w-12 bg-transparent text-xs font-mono text-teal-300 focus:outline-none" />
         <button @click="loadFromSynth()" :disabled="reading || !device" class="flex items-center gap-1 text-[10px] font-bold text-teal-300 hover:text-teal-200 disabled:opacity-40" title="Read the stored preset over SysEx and set the controls (nothing is sent)">
           <Loader2 v-if="reading" class="w-3 h-3 animate-spin" /><Download v-else class="w-3 h-3" /> Load from synth
         </button>
@@ -849,17 +871,19 @@ onMounted(() => {
             </div>
             <div class="flex items-center gap-1">
               <span class="text-[9px] text-neutral-500 w-8">Slot</span>
-              <input v-model.number="writeSlot" type="number" :min="firstWritable" :max="PRESET_SLOTS" class="w-14 bg-black border border-neutral-700 rounded px-1 py-0.5 text-[10px] font-mono text-teal-300 focus:outline-none" />
+              <span class="w-14 px-1 py-0.5 text-[10px] font-mono" :class="canWriteHere ? 'text-teal-300' : 'text-neutral-500 line-through'"
+                :title="canWriteHere ? `The current slot (toolbar): Write / Auto go here` : `Slot ${writeSlot} is a preset of the bank: not written. Sound Design › Copy current preset puts it on the first Init slot.`">{{ writeSlot }}</span>
               <label class="ml-1 flex items-center gap-1 text-[9px] cursor-pointer" :class="autoWrite ? 'text-amber-300' : 'text-neutral-500'"
                 title="Auto: every Matrix / LED change is written to the slot ~0.3 s after (on release when dragging), knob changes 1.5 s after you stop; the synth reloads the slot (no read-back). Filter amt is sent again over it as CC.">
                 <input v-model="autoWrite" type="checkbox" class="accent-amber-400 w-3 h-3" /> Auto
               </label>
-              <button @click="writeToSlot()" :disabled="writing || reading || !device || !isWritableSlot(writeSlot)"
+              <button @click="writeToSlot()" :disabled="writing || reading || !device || !canWriteHere"
                 class="ml-auto flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/90 hover:bg-amber-400 text-black text-[10px] font-bold disabled:opacity-40"
-                :title="`Write over SysEx to slot ${writeSlot} (only ${writableText}; a slot not named Init asks first), then read back and compare`">
+                :title="canWriteHere ? `Write over SysEx to the current slot ${writeSlot} (a slot not named Init asks first), then read back and compare` : `Slot ${writeSlot} is a preset of the bank (writable: ${writableText}) — Sound Design › Copy current preset makes it yours`">
                 <Loader2 v-if="writing" class="w-3 h-3 animate-spin" /><Upload v-else class="w-3 h-3" /> Write
               </button>
             </div>
+            <p v-if="!canWriteHere" class="text-[9px] text-neutral-500 mt-1 leading-snug">Slot {{ writeSlot }} is a preset of the bank: not written (Auto paused). To keep your changes: <b class="text-neutral-300">Sound Design › Copy current preset</b>.</p>
           </template>
           <p v-else-if="loaded?.empty" class="text-[10px] text-amber-300/90 leading-snug">Slot {{ loaded.preset }} is empty on the MicroFreak (the unit makes the Init sound itself). Once only: on the unit, <b>Save</b> it in the same slot with the name Init, then Load it again — SY.CORE keeps it as the Init template for every new preset.</p>
           <p v-else class="text-[10px] text-neutral-500">Load a preset from the synth to edit its Mod Matrix and write it to a free slot ({{ writableText }}).</p>
@@ -907,7 +931,7 @@ onMounted(() => {
           <SlidersHorizontal class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
           <div class="flex-1">
             <p class="text-[12px] text-neutral-100 font-bold">Sound Design</p>
-            <p class="text-[11px] text-neutral-400 mt-1">A new sound on the MicroFreak's first <span class="text-neutral-200">Init</span> slot. Write to slot follows it: knobs, Mod Matrix, LEDs and name are stored there with <span class="text-amber-300">Write</span> (or Auto).</p>
+            <p class="text-[11px] text-neutral-400 mt-1">A new sound on the MicroFreak's first <span class="text-neutral-200">Init</span> slot. It becomes the editor's current slot: knobs, Mod Matrix, LEDs and name are stored there with <span class="text-amber-300">Write</span> (or Auto).</p>
           </div>
           <button @click="designAsk = false" class="text-neutral-500 hover:text-white"><X class="w-3.5 h-3.5" /></button>
         </div>
@@ -929,7 +953,7 @@ onMounted(() => {
     </div>
 
     <!-- Sound Design: the synth's preset changed (a Program Change from Virtual Device, Multi Sound…) -->
-    <div v-if="presetChanged" class="absolute inset-0 z-40 flex items-center justify-center bg-black/50" @mousedown.self="presetChanged = null">
+    <div v-if="presetChanged" class="absolute inset-0 z-40 flex items-center justify-center bg-black/50" @mousedown.self="keepChanged">
       <div class="w-[380px] bg-neutral-900 border border-amber-500/40 rounded-xl shadow-2xl p-4">
         <div class="flex items-start gap-2 mb-3">
           <AlertTriangle class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
@@ -937,16 +961,16 @@ onMounted(() => {
             <p class="text-[12px] text-neutral-100 font-bold">Current Preset on the Hardware is changed.</p>
             <p class="text-[11px] font-mono text-teal-300 mt-1">Preset {{ presetChanged.preset }}<template v-if="presetChanged.name"> · {{ presetChanged.name }}</template></p>
             <p class="text-[10px] text-neutral-500">from {{ presetChanged.source }} · CH {{ presetChanged.ch + 1 }}</p>
-            <p class="text-[11px] text-neutral-400 mt-2">You are in Sound Design: keep the panel's sound first.</p>
+            <p class="text-[11px] text-neutral-400 mt-2">The editor has {{ editsCount }} change{{ editsCount === 1 ? '' : 's' }} on slot {{ loaded?.preset }} not written yet: keep them first (snapshot), or keep editing slot {{ loaded?.preset }}.</p>
           </div>
-          <button @click="presetChanged = null" class="text-neutral-500 hover:text-white"><X class="w-3.5 h-3.5" /></button>
+          <button @click="keepChanged" class="text-neutral-500 hover:text-white"><X class="w-3.5 h-3.5" /></button>
         </div>
         <div class="flex flex-col gap-2">
           <button @click="snapshotChanged" :disabled="presetChanged.saved" class="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-black text-[11px] font-bold disabled:opacity-60">
             <Save class="w-3 h-3" /> {{ presetChanged.saved ? 'Snapshot created' : '1. Create a snapshot' }}
           </button>
           <div class="flex justify-end gap-2">
-            <button @click="presetChanged = null" class="px-3 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-[11px]">Keep editing</button>
+            <button @click="keepChanged" class="px-3 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-[11px]">Keep editing</button>
             <button @click="loadChanged" :disabled="!device" class="flex items-center gap-1 px-3 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-teal-300 text-[11px] font-bold disabled:opacity-40">
               <Download class="w-3 h-3" /> Load from Synth
             </button>

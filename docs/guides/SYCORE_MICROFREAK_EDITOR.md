@@ -40,14 +40,13 @@ The ring tells you where a value comes from: **teal** = as stored in the preset,
 
 ## Reading a preset
 
-Type a number in **Preset** (1–512) and click **Load from synth**: the preset stored in that slot is read (about one second) and the knobs, Matrix and LEDs show it. Nothing is sent to the synth.
+The editor has **one current slot**: the toolbar's **Slot** field — the preset it shows, and the only slot **Write** and **Auto** go to. Type a number (1–512) and press Enter (or **Load from synth**): that slot is read (about one second) and the knobs, Matrix and LEDs show it. Nothing is sent to the synth.
 
 It reads what is **stored**, not edits made on the unit and not yet saved there.
 
-The **Bank / Sound Design** switch in the toolbar sets what happens when the synth changes preset:
+A Program Change to the MicroFreak from anywhere in SY.CORE (Multi Sound, Virtual Device, Live Timeline, Sequencer…) changes the current slot too: that preset is loaded into the editor. If the editor holds changes not written yet (knobs, Matrix, LEDs), it asks first: **Create a snapshot**, then **Load from Synth**, or **Keep editing** (the editor stays on its slot, the synth plays the other one). A preset loaded this way ends Sound Design.
 
-- **Bank** — a Program Change to the MicroFreak from anywhere in SY.CORE (Multi Sound, Virtual Device, Live Timeline, Sequencer…) loads that preset into the editor.
-- **Sound Design** — you are making a sound: a Program Change from elsewhere does not replace it. A notice offers to **Create a snapshot** first, then **Load from Synth** or **Keep editing**.
+A preset of the bank (not a free slot from its Sync) is never written: Write is off and Auto pauses there. To keep changes made to it, use **Sound Design › Copy current preset**: it goes to the first Init slot, which becomes the current slot.
 
 ## Mod Matrix and LEDs
 
@@ -70,7 +69,7 @@ It writes the loaded preset with **everything you changed** — the knobs you mo
 | Field | |
 |---|---|
 | **Name** | up to 22 characters (plain letters, digits, spaces, punctuation) |
-| **Slot** | only the bank's free slots, from its **Sync**: the slots after its presets and any slot named Init (a 128-preset bank: 129–512; the factory bank: 449–512). The card shows the range. The presets themselves are never written |
+| **Slot** | the current slot (toolbar), shown here, not typed. Written only if it is free from the bank's **Sync**: the slots after its presets and any slot named Init (a 128-preset bank: 129–512; the factory bank: 449–512). The presets themselves are never written |
 | **Write** | writes, then reads the slot back and compares: the status says **verified** or where it failed |
 | **Auto** | writes by itself after every change (see below) |
 
