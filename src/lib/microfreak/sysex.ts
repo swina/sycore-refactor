@@ -482,4 +482,88 @@ export function rowsWithSelectors(rows: Rows, sel: Partial<Record<SelectorKey, n
   return pack7(b)
 }
 
+// ── Matrix Assign 1–3: their destinations ───────────────────────────────────
+//
+// Section Mat, items Assign1..3: an int16 code = (section's position in the preset stream) × 256 +
+// (the parameter's position in that section). Decoded 2026-12-04 from preset 1 "Revert to Iron"
+// against what the unit shows: 0x0603 = EG2.Sustain ("Sustain"), 0x0F02 = Co6.LFO (the Matrix cell
+// "LFO > Assign 2"), 0x0005 = "VCO Par 3". VCO is the exception: Param3 is 3rd in the stream but 5
+// in the code — the firmware counts two entries before Param1, so Param1 = 3, Param2 = 4 (inferred).
+
+export const ASSIGN_KEYS = ['Assign1', 'Assign2', 'Assign3'] as const
+export type AssignKey = typeof ASSIGN_KEYS[number]
+
+const VCO_ASSIGN_INDEX: Record<string, number> = { Param1: 3, Param2: 4, Param3: 5 }
+
+/** A destination: its code, label, group, and whether its code was seen on the unit. */
+export interface AssignDest { code: number; label: string; group: string; checked: boolean }
+
+/** [section, param, label] offered as destinations (besides the Matrix cells). */
+const ASSIGN_PARAMS: [string, string, string, string][] = [
+  ['VCO', 'Param1', 'Oscillator', 'Wave (Par 1)'], ['VCO', 'Param2', 'Oscillator', 'Timbre (Par 2)'], ['VCO', 'Param3', 'Oscillator', 'Shape (Par 3)'],
+  ['VCF', 'Cutoff', 'Filter', 'Cutoff'], ['VCF', 'Reso', 'Filter', 'Resonance'],
+  ['EG1', 'RiseLvl', 'Cycling Env', 'Rise'], ['EG1', 'FallLvl', 'Cycling Env', 'Fall'], ['EG1', 'Hold', 'Cycling Env', 'Hold / Sustain'], ['EG1', 'Amount', 'Cycling Env', 'Amount'],
+  ['EG2', 'Attack', 'Envelope', 'Attack'], ['EG2', 'DecRel', 'Envelope', 'Decay / Release'], ['EG2', 'Sustain', 'Envelope', 'Sustain'],
+  ['LFO', 'Rate', 'LFO', 'LFO Rate'],
+  ['Arp', 'Rate', 'Arp / Seq', 'Arp / Seq Rate'],
+  ['Kbd', 'Glide', 'Keyboard', 'Glide'],
+]
+const ASSIGN_CHECKED = new Set([0x0005, 0x0603, 0x0f02])
+
+/** The code of section.param in this preset's stream (null: not there). */
+export function assignCode(p: MfPreset, section: string, param: string): number | null {
+  const si = p.sections.findIndex(s => s.name === section)
+  if (si < 0) return null
+  const pi = section === 'VCO' ? (VCO_ASSIGN_INDEX[param] ?? -1) : p.sections[si].params.findIndex(x => x.name === param)
+  return pi < 0 ? null : si * 256 + pi
+}
+
+/** Every destination offered: the panel's parameters, then each Matrix cell ("LFO › Assign 2"). */
+export function assignDestinations(p: MfPreset): AssignDest[] {
+  const out: AssignDest[] = []
+  for (const [sec, name, group, label] of ASSIGN_PARAMS) {
+    const code = assignCode(p, sec, name)
+    if (code !== null && (sec === 'VCO' || findParam(p, sec, name))) out.push({ code, label, group, checked: ASSIGN_CHECKED.has(code) })
+  }
+  for (const [row, rowLabel] of Object.entries(MATRIX_ROWS)) {
+    const s = p.sections.find(x => x.name === row)
+    for (const prm of s?.params ?? []) {
+      const code = assignCode(p, row, prm.name)
+      if (code !== null) out.push({ code, label: `${MATRIX_COLS[prm.name] ?? prm.name} › ${rowLabel}`, group: 'Matrix amount', checked: ASSIGN_CHECKED.has(code) })
+    }
+  }
+  return out
+}
+
+/** What a code points to: a known destination's label, else section.param from the stream, else hex. */
+export function assignLabel(p: MfPreset, code: number | null): string {
+  if (code === null) return '—'
+  const d = assignDestinations(p).find(x => x.code === code)
+  if (d) return d.label
+  const s = p.sections[code >> 8]
+  const prm = s?.params[code & 0xff]
+  return s ? `${s.name}.${prm?.name ?? `#${code & 0xff}`}` : `0x${(code & 0xffff).toString(16).padStart(4, '0')}`
+}
+
+/** Assign 1–3's codes in a preset (null: not in it). */
+export function assignCodes(p: MfPreset): Record<AssignKey, number | null> {
+  const out = {} as Record<AssignKey, number | null>
+  for (const k of ASSIGN_KEYS) out[k] = findParam(p, 'Mat', k)?.value ?? null
+  return out
+}
+
+/** The rows with Assign 1–3 set to these codes (unchanged ones left as stored). */
+export function rowsWithAssigns(rows: Rows, codes: Partial<Record<AssignKey, number | null>>): Rows {
+  const b = unpack7(rows)
+  const p = parsePresetStream(b)
+  for (const [k, code] of Object.entries(codes) as [AssignKey, number | null][]) {
+    if (code == null) continue
+    const cur = findParam(p, 'Mat', k)
+    if (!cur) throw new Error(`Mat.${k} not in the preset`)
+    if (cur.value === code) continue
+    setParamValue(b, 'Mat', k, code)
+  }
+  return pack7(b)
+}
+
 export const hex = (a: ArrayLike<number>) => Array.from(a, b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ')

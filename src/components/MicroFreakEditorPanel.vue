@@ -15,7 +15,7 @@ import { useMidiStore } from '@/stores/useMidiStore'
 import { midiService } from '@/core/midi/midi-service'
 import { userKey } from '@/lib/userKey'
 import { soundDesignPort } from '@/lib/sound-design'
-import { isEmptyDump, unpack7, parsePresetStream, decodeRows, CHUNKS_PARAMS, CHUNKS_FULL, PRESET_SLOTS, NAME_MAX, modMatrix, rowsWithMatrix, rowsWithSelectors, selectorIndices, cleanName, isWritableSlot as writableIn, firstWritableSlot, writableLabel, findParam, bankEntry, bankWithPreset } from '@/lib/microfreak/sysex'
+import { isEmptyDump, unpack7, parsePresetStream, decodeRows, CHUNKS_PARAMS, CHUNKS_FULL, PRESET_SLOTS, NAME_MAX, modMatrix, rowsWithMatrix, rowsWithSelectors, selectorIndices, assignCodes, assignDestinations, rowsWithAssigns, ASSIGN_KEYS, cleanName, isWritableSlot as writableIn, firstWritableSlot, writableLabel, findParam, bankEntry, bankWithPreset } from '@/lib/microfreak/sysex'
 import { useUserBanksStore } from '@/stores/useUserBanksStore'
 import { mfSlotLayout, syncPrompt } from '@/lib/microfreak/layout'
 import { dispatch } from '@/types/events'
@@ -207,7 +207,7 @@ async function loadFromSynth(no = presetNo.value) {
     history.value = [...history.value.slice(-49), values.value]
     values.value = r.values
     fromDump.value = new Set(r.fromDump)
-    loaded.value = { preset: p.preset, name: p.name, category: p.category, info: synthOnlyInfo(dump), matrix: modMatrix(dump), selectors: selectorIndices(dump) }
+    loaded.value = { preset: p.preset, name: p.name, category: p.category, info: synthOnlyInfo(dump), matrix: modMatrix(dump), selectors: selectorIndices(dump), assigns: assignCodes(dump), assignDests: assignDestinations(dump) }
     trace(shown !== p.rows
       ? `Loaded ${p.preset} "${p.name}" — an empty slot: the controls show the Init template (nothing sent).`
       : `Loaded ${p.preset} "${p.name}" (${p.rows.length} chunks) — the controls show the stored preset (nothing sent).`)
@@ -401,6 +401,7 @@ const canWriteHere = computed(() => writeSlot.value !== null && isWritableSlot(w
 const writeName = ref('')
 const writeMatrix = ref(null)       // [{ row, cells: [{ col, amount }] }], editable copy of loaded.matrix
 const writeSel = ref(null)          // SELECTORS' indices (LEDs, Amp Mod, Arp / Seq settings): editable copy of loaded.selectors
+const writeAssign = ref(null)       // Matrix Assign 1–3 destinations (codes): editable copy of loaded.assigns
 const writing = ref(false)
 let keepEdits = false               // loaded set by a write: the grid keeps edits made meanwhile
 watch(loaded, l => {
@@ -409,6 +410,7 @@ watch(loaded, l => {
   writeAgain = false
   writeMatrix.value = l?.matrix ? l.matrix.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) })) : null
   writeSel.value = l?.selectors ? { ...l.selectors } : null
+  writeAssign.value = l?.assigns ? { ...l.assigns } : null
   writeName.value = l?.name ?? ''
 })
 const matrixChanged = (r, c) => {
@@ -422,6 +424,18 @@ function setCell(c, v) {
 
 /** From the Panel view's LEDs: a selector's index. */
 function setSelector(key, index) { if (writeSel.value) writeSel.value = { ...writeSel.value, [key]: index } }
+/** Matrix Assign 1–3: a destination (code), written with Write / Auto. */
+function setAssign(key, code) { if (writeAssign.value) writeAssign.value = { ...writeAssign.value, [key]: Number(code) } }
+const assignGroups = computed(() => {
+  const g = new Map()
+  for (const d of loaded.value?.assignDests ?? []) { if (!g.has(d.group)) g.set(d.group, []); g.get(d.group).push(d) }
+  return [...g].map(([group, dests]) => ({ group, dests }))
+})
+/** A destination's name (a code not offered: shown as found in the preset). */
+const assignName = code => loaded.value?.assignDests?.find(d => d.code === code)?.label ?? (code == null ? '—' : `0x${(code & 0xffff).toString(16).padStart(4, '0')}`)
+const assignKnown = code => !!loaded.value?.assignDests?.some(d => d.code === code)
+/** For the Panel view's Matrix headers: Assign 1–3 → { name, changed }. */
+const assignInfo = computed(() => ASSIGN_KEYS.map(k => ({ name: assignName(writeAssign.value?.[k] ?? loaded.value?.assigns?.[k]), changed: !!writeAssign.value && writeAssign.value[k] !== loaded.value?.assigns?.[k] })))
 /** The knobs moved since the preset was read / written (those the preset has a place for). */
 const changedKnobs = () => WRITABLE_PARAMS.filter(p => !fromDump.value.has(p.id)).map(p => p.id)
 /** Matrix cells + LEDs changed (written ~0.3 s after, with Auto). */
@@ -431,6 +445,7 @@ const panelEdits = computed(() => {
   let n = 0
   for (const r of writeMatrix.value ?? []) for (const c of r.cells) if (l.matrix?.find(x => x.row === r.row)?.cells.find(x => x.col === c.col)?.amount !== c.amount) n++
   for (const [k, v] of Object.entries(writeSel.value ?? {})) if (l.selectors?.[k] !== v) n++
+  for (const [k, v] of Object.entries(writeAssign.value ?? {})) if (l.assigns?.[k] !== v) n++
   return n
 })
 /** Everything Write would change: Matrix, LEDs, knobs. */
@@ -490,7 +505,7 @@ function scheduleAuto(ms) {
   clearTimeout(autoTimer)
   autoTimer = setTimeout(() => writeToSlot({ auto: true }), ms)
 }
-watch([writeMatrix, writeSel], () => scheduleAuto(300), { deep: true })
+watch([writeMatrix, writeSel, writeAssign], () => scheduleAuto(300), { deep: true })
 // knobs: already heard as CC — stored after a longer pause (a write reloads the slot: the sound restarts)
 watch(values, () => scheduleAuto(1500))
 function onCellDrag(on) {
@@ -597,6 +612,7 @@ async function writeToSlot({ auto = false, source = null, target = null } = {}) 
     const knobValues = { ...values.value }
     let rows = rowsWithValues(base, knobValues, knobs)
     if (!source) rows = rowsWithSelectors(rowsWithMatrix(rows, writeMatrix.value.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) }))), { ...(writeSel.value ?? {}) })
+    if (!source && writeAssign.value) rows = rowsWithAssigns(rows, { ...writeAssign.value })
     const preset = { name, category, rows }
     const verify = !auto
     let r = await reader.writePreset(slot - 1, preset, { overwrite: confirmedSlots.has(slot), verify, layout: mfSlotLayout.value })
@@ -639,7 +655,7 @@ async function writeToSlot({ auto = false, source = null, target = null } = {}) 
     addToBankLists(done.slot, done.name, done.category, findParam(dump, 'VCO', 'Type')?.index ?? null)
     keepEdits = !source
     designSlot.value = mode.value === 'design' ? done.slot : designSlot.value
-    loaded.value = { preset: done.slot, name: done.name, category: done.category, info: synthOnlyInfo(dump), matrix: modMatrix(dump), selectors: selectorIndices(dump) }
+    loaded.value = { preset: done.slot, name: done.name, category: done.category, info: synthOnlyInfo(dump), matrix: modMatrix(dump), selectors: selectorIndices(dump), assigns: assignCodes(dump), assignDests: assignDestinations(dump) }
     presetNo.value = done.slot
   }
   if (writeAgain) { writeAgain = false; if (autoWrite.value && editsCount.value) writeToSlot({ auto: true }) }
@@ -797,7 +813,7 @@ onMounted(() => {
     <!-- Body -->
     <div class="flex-1 min-h-0 flex overflow-hidden">
       <div v-if="view === 'panel'" class="flex-1 min-w-0 overflow-y-auto custom-scrollbar p-3">
-        <MicroFreakHardwarePanel :values="values" :from-dump="fromDump" :locked="locked" :loaded="loaded" :matrix-edit="writeMatrix" :sel-edit="writeSel"
+        <MicroFreakHardwarePanel :values="values" :from-dump="fromDump" :locked="locked" :loaded="loaded" :matrix-edit="writeMatrix" :sel-edit="writeSel" :assign-info="assignInfo"
           @set="(p, v) => setParam(p, v)" @lock="toggleLock" @cell="setMatrixCell" @sel="setSelector" @cell-drag="onCellDrag" @clean-matrix="cleanMatrix()" />
       </div>
       <div v-else class="flex-1 min-w-0 overflow-y-auto custom-scrollbar p-3 grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); align-content: start;">
@@ -865,6 +881,20 @@ onMounted(() => {
                 </td>
               </tr>
             </table>
+            <div v-if="writeAssign" class="mb-2 flex flex-col gap-0.5">
+              <div v-for="(k, i) in ASSIGN_KEYS" :key="k" class="flex items-center gap-1">
+                <span class="text-[9px] text-neutral-500 w-12 shrink-0">Assign {{ i + 1 }}</span>
+                <select :value="writeAssign[k]" @change="setAssign(k, $event.target.value)"
+                  :title="`Assign ${i + 1}: the destination of the Matrix's Assign ${i + 1} row (on the unit: hold Assign, move a control). ? = code inferred, not yet seen on the unit`"
+                  class="flex-1 min-w-0 bg-black border rounded px-1 py-0.5 text-[10px] focus:outline-none"
+                  :class="writeAssign[k] !== loaded.assigns?.[k] ? 'border-amber-500/70 text-amber-300' : 'border-neutral-700 text-teal-300'">
+                  <option v-if="!assignKnown(writeAssign[k])" :value="writeAssign[k]">{{ assignName(writeAssign[k]) }} (as stored)</option>
+                  <optgroup v-for="g in assignGroups" :key="g.group" :label="g.group">
+                    <option v-for="d in g.dests" :key="d.code" :value="d.code">{{ d.label }}{{ d.checked ? '' : ' ?' }}</option>
+                  </optgroup>
+                </select>
+              </div>
+            </div>
             <div class="flex items-center gap-1 mb-1">
               <span class="text-[9px] text-neutral-500 w-8">Name</span>
               <input v-model="writeName" :maxlength="NAME_MAX" class="flex-1 min-w-0 bg-black border border-neutral-700 rounded px-1 py-0.5 text-[10px] text-neutral-200 focus:outline-none" />

@@ -17,6 +17,8 @@ const props = defineProps({
   matrixEdit: { type: Array, default: null },
   /** The LEDs being edited for Write to slot: { filterType, cycMode, lfoShape } indices; null: read-only. */
   selEdit: { type: Object, default: null },
+  /** Matrix Assign 1–3's destinations: [{ name, changed }] (empty: no preset loaded). */
+  assignInfo: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['set', 'lock', 'cell', 'sel', 'cell-drag', 'clean-matrix'])
 
@@ -56,6 +58,8 @@ const matrix = computed(() => {
   if (!m) return null
   return M_SRC.map(src => ({ src, cells: M_DST.map(dst => amountIn(m, dst, src)) }))
 })
+/** The Assign column `di` (Assign 1–3 are the last three destinations): its destination, if a preset is loaded. */
+const assignOf = di => (props.loaded && di >= M_DST.length - 3 ? props.assignInfo[di - (M_DST.length - 3)] ?? null : null)
 const matrixUsed = computed(() => !!matrix.value?.some(r => r.cells.some(a => a)))
 const cellChanged = (src, i) => !!props.matrixEdit && amountIn(props.matrixEdit, M_DST[i], src) !== amountIn(props.loaded?.matrix, M_DST[i], src)
 const editingCell = ref(null)       // `${src}|${i}`: the cell typed into
@@ -153,7 +157,10 @@ const rows = {
                 <button v-if="matrixEdit" class="mf-mclean" :disabled="!matrixUsed" @click="emit('clean-matrix')"
                   title="Clean Matrix: every amount to 0 (written with Write to slot, or Auto)">CLEAN</button>
                 <span v-else />
-                <span v-for="d in M_DST" :key="d" class="text-[9px] text-neutral-300 text-center leading-none pb-1 whitespace-nowrap">{{ d }}</span>
+                <span v-for="(d, di) in M_DST" :key="d" class="text-[9px] text-neutral-300 text-center leading-none pb-1 whitespace-nowrap"
+                  :title="assignOf(di) ? `${d} → ${assignOf(di).name} (destination: set it in Write to slot)` : d">
+                  {{ d }}<span v-if="assignOf(di)" class="block text-[8px] truncate max-w-[40px] mx-auto pt-px" :class="assignOf(di).changed ? 'text-amber-300' : 'text-sky-300/80'">{{ assignOf(di).name }}</span>
+                </span>
                 <template v-for="r in (matrix ?? M_SRC.map(src => ({ src, cells: M_DST.map(() => 0) })))" :key="r.src">
                   <span class="text-[10px] text-neutral-300 leading-[14px] whitespace-nowrap">{{ r.src }}</span>
                   <span v-for="(a, i) in r.cells" :key="i" class="flex justify-center">

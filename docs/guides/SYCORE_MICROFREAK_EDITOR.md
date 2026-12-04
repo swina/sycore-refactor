@@ -60,6 +60,10 @@ The Matrix, the filter / Cycling Env / LFO selectors, Amp Mod and the Arp / Seq 
 
 Still to check on the unit: that Amp Mod is the preset's `EG2.Mode`, how Arp and Seq on combine (two settings in the preset, `Arp.Enable` and `Arp.SeqOn`), the order of the directions, and the exact Length / Gate scales. The **sequence's steps** (notes and modulation) are not edited yet.
 
+### Assign 1–3: their destinations
+
+The Matrix's last three columns, **Assign 1–3**, modulate whatever you assign them to (on the unit: hold **Assign** and move a control). In the **Write to slot** card each Assign has a menu with its destination — oscillator Par 1–3, filter, Cycling Env, Envelope, LFO / Arp rate, Glide, or another Matrix amount (e.g. *LFO › Assign 2*) — written like the Matrix (Write / Auto). The Panel view shows it under each Assign header (amber: changed). Destinations marked **?** follow the decoded pattern but were not yet checked on the unit: if one lands on another control, report it.
+
 ## Writing to the synth — Write to slot
 
 The **Write to slot** card is in the side pane (in the Panel view, unfold it with the ◂ ▸ bar on the right). Its first line shows the bank's layout from the last Sync; **Clean Matrix** (also **CLEAN** in the Panel view's Matrix corner) sets every Matrix amount to 0, written like any Matrix edit.
