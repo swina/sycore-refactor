@@ -22,7 +22,7 @@ import { dispatch } from '@/types/events'
 import { createMicroFreakReader, microFreakOutput } from '@/lib/microfreak/reader'
 import {
   ED_PARAMS, ED_SECTIONS, CHARACTERS, defaultValues, valuesFromPreset, synthOnlyInfo, categoryOf,
-  randomSound, mutate, ccMessages, typeToCc, ccToType, oscOptions, presetFromPcState, rowsWithValues, WRITABLE_PARAMS,
+  randomSound, mutate, randomMatrix, mutateMatrix, ccMessages, typeToCc, ccToType, oscOptions, presetFromPcState, rowsWithValues, WRITABLE_PARAMS,
 } from '@/lib/microfreak/editor'
 
 const uiStore = useUiStore()
@@ -122,6 +122,13 @@ function sendAll() {
 function undo() {
   const prev = history.value.at(-1)
   if (!prev) return
+  // a Generate / Mutate that also changed the Matrix (and Assign destinations): that back too
+  const m = matrixUndo.at(-1)
+  if (m && m.at === history.value.length) {
+    matrixUndo = matrixUndo.slice(0, -1)
+    if (writeMatrix.value) writeMatrix.value = m.matrix
+    if (writeAssign.value && m.assigns) writeAssign.value = m.assigns
+  }
   history.value = history.value.slice(0, -1)
   unmarkChanged(values.value, prev)
   const msgs = ccMessages(prev, channel.value, values.value)
@@ -458,6 +465,7 @@ watch(loaded, l => {
   if (keepEdits) { keepEdits = false; return }
   clearTimeout(autoTimer)             // another slot now: nothing pending goes to it
   writeAgain = false
+  matrixUndo = []                     // another preset: its Matrix is not undone into it
   writeMatrix.value = l?.matrix ? l.matrix.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) })) : null
   writeSel.value = l?.selectors ? { ...l.selectors } : null
   writeAssign.value = l?.assigns ? { ...l.assigns } : null
@@ -714,13 +722,46 @@ async function writeToSlot({ auto = false, source = null, target = null } = {}) 
 // ── Generator ──────────────────────────────────────────────────────────────
 const character = ref('Pad')
 const amount = ref(0.2)
-// Generate moves only the knobs (CC): the Matrix stays the previous sound's unless cleaned with it
-const LS_GEN_CLEAN = 'SYCORE_MF_EDITOR_GEN_CLEAN_MATRIX'
-const genCleanMatrix = ref((() => { try { return localStorage.getItem(userKey(LS_GEN_CLEAN)) === '1' } catch { return false } })())
-watch(genCleanMatrix, v => { try { localStorage.setItem(userKey(LS_GEN_CLEAN), v ? '1' : '0') } catch {} })
+// What Generate does to the Mod Matrix (no CC: heard once written — Write, Auto, Sound Design):
+//  'keep'     — the previous sound's Matrix stays
+//  'clean'    — every amount to 0
+//  'generate' — a Matrix for the character (lib/microfreak/editor.ts randomMatrix), Assign
+//               destinations for the Assign rows it uses; Mutate moves it too
+const LS_GEN_MATRIX = 'SYCORE_MF_EDITOR_GEN_MATRIX'
+const LS_GEN_CLEAN = 'SYCORE_MF_EDITOR_GEN_CLEAN_MATRIX'   // before: the "clean Matrix" checkbox
+const genMatrix = ref((() => {
+  try {
+    const v = localStorage.getItem(userKey(LS_GEN_MATRIX))
+    if (v === 'keep' || v === 'clean' || v === 'generate') return v
+    return localStorage.getItem(userKey(LS_GEN_CLEAN)) === '1' ? 'clean' : 'generate'
+  } catch { return 'generate' }
+})())
+watch(genMatrix, v => { try { localStorage.setItem(userKey(LS_GEN_MATRIX), v) } catch {} })
+// Undo of a Generate / Mutate that changed the Matrix: { at: history length after it, matrix, assigns }
+let matrixUndo = []
+const cloneMatrix = m => m.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) }))
+function rememberMatrix(before) { matrixUndo = [...matrixUndo.slice(-49), { at: history.value.length, ...before }] }
+
 function generate() {
+  const before = writeMatrix.value ? { matrix: cloneMatrix(writeMatrix.value), assigns: writeAssign.value ? { ...writeAssign.value } : null } : null
   apply(randomSound(character.value, values.value), `New ${character.value}`)
-  if (genCleanMatrix.value && cleanMatrix(true)) status.value += ' Matrix cleaned.'
+  if (genMatrix.value === 'clean') { if (cleanMatrix(true)) { rememberMatrix(before); status.value += ' Matrix cleaned.' } return }
+  if (genMatrix.value !== 'generate') return
+  if (!writeMatrix.value) { status.value += ' Matrix: load a preset (or Sound Design) — it is written with the preset.'; return }
+  const g = randomMatrix(character.value, writeMatrix.value)
+  writeMatrix.value = g.matrix
+  const named = []
+  if (writeAssign.value) {
+    const next = { ...writeAssign.value }
+    g.assigns.forEach((label, i) => {
+      const d = label && loaded.value?.assignDests?.find(x => x.label === label)
+      if (d) { next[ASSIGN_KEYS[i]] = d.code; named.push(`A${i + 1} → ${d.label}`) }
+    })
+    writeAssign.value = next
+  }
+  rememberMatrix(before)
+  const on = g.matrix.flatMap(r => r.cells.filter(c => c.amount)).length
+  status.value += ` Matrix: ${on} cell${on === 1 ? '' : 's'}${named.length ? ` (${named.join(', ')})` : ''} — ${autoWrite.value && canWriteHere.value ? 'Auto writes it' : 'heard once written (Write)'}.`
 }
 
 /** Clean Matrix: every amount to 0 (written with Write, or Auto). False: nothing to clean / no preset loaded. */
@@ -731,7 +772,16 @@ function cleanMatrix(quiet = false) {
   if (!quiet) trace(n ? `Matrix cleaned (${n} amounts to 0) — ${autoWrite.value ? 'Auto writes it' : 'Write stores it'}.` : 'The Matrix is already clean.')
   return n > 0
 }
-function doMutate() { apply(mutate(values.value, amount.value, Math.random, locked.value), `Mutate ${Math.round(amount.value * 100)}%`) }
+function doMutate() {
+  const before = writeMatrix.value ? { matrix: cloneMatrix(writeMatrix.value), assigns: writeAssign.value ? { ...writeAssign.value } : null } : null
+  apply(mutate(values.value, amount.value, Math.random, locked.value), `Mutate ${Math.round(amount.value * 100)}%`)
+  // Matrix: generate — it moves with the knobs
+  if (genMatrix.value === 'generate' && writeMatrix.value) {
+    writeMatrix.value = mutateMatrix(writeMatrix.value, amount.value)
+    rememberMatrix(before)
+    status.value += ' Matrix moved too.'
+  }
+}
 
 // ── Snapshots (SY.CORE) ────────────────────────────────────────────────────
 const LS_SNAPS = 'SYCORE_MF_EDITOR_SNAPSHOTS'
@@ -798,12 +848,12 @@ onMounted(() => {
     <div class="flex items-center gap-2 flex-wrap px-3 py-2 border-b border-neutral-800 shrink-0">
       <div class="flex items-center gap-1 bg-neutral-900 border border-neutral-800 rounded-lg px-2 py-1">
         <span class="text-[9px] uppercase tracking-wider text-neutral-500">Slot</span>
-        <button @click="stepPreset(-1)" :disabled="!device" class="px-1 text-[12px] font-bold text-teal-300 hover:text-teal-200 disabled:opacity-30"
+        <button v-if="view !== 'panel'" @click="stepPreset(-1)" :disabled="!device" class="px-1 text-[12px] font-bold text-teal-300 hover:text-teal-200 disabled:opacity-30"
           title="Previous preset: the MicroFreak goes there (Program Change) and the editor reads it">−</button>
         <input v-model.number="presetNo" type="number" min="1" :max="PRESET_SLOTS" @change="typedPreset" @keydown.enter="$event.target.blur()"
           title="The editor's current slot (the preset shown; Write / Auto go here). Change it: the MicroFreak goes there and the editor reads it."
           class="w-10 bg-transparent text-xs font-mono text-teal-300 text-center focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
-        <button @click="stepPreset(1)" :disabled="!device" class="px-1 text-[12px] font-bold text-teal-300 hover:text-teal-200 disabled:opacity-30"
+        <button v-if="view !== 'panel'" @click="stepPreset(1)" :disabled="!device" class="px-1 text-[12px] font-bold text-teal-300 hover:text-teal-200 disabled:opacity-30"
           title="Next preset: the MicroFreak goes there (Program Change) and the editor reads it">+</button>
         <span v-if="loaded?.name" class="max-w-[110px] truncate text-[10px] text-neutral-400" :title="loaded.name">{{ loaded.name }}</span>
         <button @click="loadFromSynth()" :disabled="reading || !device" class="flex items-center gap-1 text-[10px] font-bold text-teal-300 hover:text-teal-200 disabled:opacity-40" title="Read the stored preset over SysEx and set the controls (nothing is sent)">
@@ -830,9 +880,14 @@ onMounted(() => {
         <button @click="generate" class="flex items-center gap-1 text-[10px] font-bold text-amber-300 hover:text-amber-200" title="A new sound of this character">
           <Dices class="w-3 h-3" /> Generate
         </button>
-        <label class="flex items-center gap-1 text-[9px] cursor-pointer" :class="genCleanMatrix ? 'text-amber-300' : 'text-neutral-500'"
-          title="Generate also cleans the Mod Matrix (every amount to 0); off: the Matrix stays the previous sound's">
-          <input v-model="genCleanMatrix" type="checkbox" class="accent-amber-400 w-3 h-3" /> clean Matrix
+        <label class="flex items-center gap-1 text-[9px] text-neutral-500"
+          title="What Generate does to the Mod Matrix — keep: the previous sound's stays; clean: every amount to 0; generate: a Matrix for the character (and Assign destinations), Mutate moves it too. The Matrix has no CC: heard once written (Write, Auto, Sound Design)">
+          Matrix
+          <select v-model="genMatrix" class="bg-transparent text-[10px] focus:outline-none" :class="genMatrix === 'keep' ? 'text-neutral-400' : 'text-amber-300'">
+            <option value="keep" class="bg-black">keep</option>
+            <option value="clean" class="bg-black">clean</option>
+            <option value="generate" class="bg-black">generate</option>
+          </select>
         </label>
       </div>
       <div class="flex items-center gap-1 bg-neutral-900 border border-neutral-800 rounded-lg px-2 py-1">
@@ -845,7 +900,7 @@ onMounted(() => {
       <button @click="undo" :disabled="!history.length" class="flex items-center gap-1 px-2 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-[10px] disabled:opacity-40">
         <Undo2 class="w-3 h-3" /> Undo
       </button>
-      <div class="flex items-center gap-1 bg-neutral-900 border rounded-lg px-2 py-1" :class="octave ? 'border-sky-500/60' : 'border-neutral-800'"
+      <div v-if="view !== 'panel'" class="flex items-center gap-1 bg-neutral-900 border rounded-lg px-2 py-1" :class="octave ? 'border-sky-500/60' : 'border-neutral-800'"
         title="Octave: the notes SY.CORE sends to this MicroFreak move by octaves (the unit's own Octave buttons move only its keyboard, not MIDI In). Stays on when the editor is closed, until the app reloads.">
         <span class="text-[9px] uppercase tracking-wider text-neutral-500">Oct</span>
         <button @click="setOctave(octave - 1)" :disabled="!device || octave <= -OCT_MAX" class="px-1 text-[11px] font-bold text-sky-300 hover:text-sky-200 disabled:opacity-30">−</button>
@@ -869,7 +924,8 @@ onMounted(() => {
     <div class="flex-1 min-h-0 flex overflow-hidden">
       <div v-if="view === 'panel'" class="flex-1 min-w-0 overflow-y-auto custom-scrollbar p-3">
         <MicroFreakHardwarePanel :values="values" :from-dump="fromDump" :locked="locked" :loaded="loaded" :matrix-edit="writeMatrix" :sel-edit="writeSel" :assign-info="assignInfo"
-          @set="(p, v) => setParam(p, v)" @lock="toggleLock" @cell="setMatrixCell" @sel="setSelector" @cell-drag="onCellDrag" @clean-matrix="cleanMatrix()" />
+          @set="(p, v) => setParam(p, v)" @lock="toggleLock" @cell="setMatrixCell" @sel="setSelector" @cell-drag="onCellDrag" @clean-matrix="cleanMatrix()"
+          :octave="octave" :oct-max="OCT_MAX" :can-play="!!device" @octave="setOctave" @step="stepPreset" />
       </div>
       <div v-else class="flex-1 min-w-0 overflow-y-auto custom-scrollbar p-3 grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); align-content: start;">
         <section v-for="sec in sections" :key="sec.name" class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">

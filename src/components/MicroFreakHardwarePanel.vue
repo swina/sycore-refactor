@@ -19,8 +19,13 @@ const props = defineProps({
   selEdit: { type: Object, default: null },
   /** Matrix Assign 1–3's destinations: [{ name, changed }] (empty: no preset loaded). */
   assignInfo: { type: Array, default: () => [] },
+  /** Octave shift of the notes sent to the MicroFreak (−octMax..octMax), as the unit's Octave buttons. */
+  octave: { type: Number, default: 0 },
+  octMax: { type: Number, default: 3 },
+  /** A MicroFreak to play (Preset − / +, Octave enabled). */
+  canPlay: { type: Boolean, default: false },
 })
-const emit = defineEmits(['set', 'lock', 'cell', 'sel', 'cell-drag', 'clean-matrix'])
+const emit = defineEmits(['set', 'lock', 'cell', 'sel', 'cell-drag', 'clean-matrix', 'octave', 'step'])
 
 const P = Object.fromEntries(ED_PARAMS.map(p => [p.id, p]))
 const ring = id => (props.fromDump.has(id) ? '#2dd4bf' : '#f59e0b')
@@ -187,7 +192,13 @@ const rows = {
               </div>
             </div>
           </div>
-          <div class="flex items-center gap-6">
+          <div class="flex items-center gap-2">
+            <!-- Preset − / + : the synth to the previous / next slot (Program Change), read into the editor -->
+            <div class="flex flex-col gap-1.5 items-center">
+              <button class="mf-btn" :disabled="!canPlay" title="Next preset (+): the MicroFreak goes there and the editor reads it" @click="emit('step', 1)">+</button>
+              <span class="text-[8px] tracking-widest text-neutral-500">PRESET</span>
+              <button class="mf-btn" :disabled="!canPlay" title="Previous preset (−): the MicroFreak goes there and the editor reads it" @click="emit('step', -1)">−</button>
+            </div>
             <div class="mf-display">
               <template v-if="touched">
                 <div class="text-[9px] leading-tight text-sky-300/70 uppercase tracking-widest truncate">{{ touched.sec }}</div>
@@ -265,6 +276,18 @@ const rows = {
               <div class="mf-knob" :class="{ 'mf-off': rateMode('arpSync') === 'free' }">
                 <HwKnob :model-value="values.arp_sync" :size="36" cap="dark" :ring="ring('arp_sync')" :title="`Rate (sync) — CC ${P.arp_sync.cc}`" @update:model-value="v => set('arp_sync', v)" />
                 <span class="mf-label">Sync</span>
+              </div>
+              <!-- Octave, right of the Arp as on the unit: moves the notes SY.CORE sends (the unit's own buttons don't move MIDI In) -->
+              <div class="flex flex-col items-center gap-1 self-center"
+                title="Octave: the notes SY.CORE sends to this MicroFreak move by octaves (the unit's own Octave buttons move only its keyboard, not MIDI In). Stays on with the editor closed, until the app reloads.">
+                <div class="flex gap-1.5">
+                  <button class="mf-btn" :disabled="!canPlay || octave <= -octMax" @click="emit('octave', octave - 1)">−</button>
+                  <button class="mf-btn" :disabled="!canPlay || octave >= octMax" @click="emit('octave', octave + 1)">+</button>
+                </div>
+                <div class="flex gap-[3px]" @click="canPlay && emit('octave', 0)" :class="{ 'cursor-pointer': canPlay }">
+                  <span v-for="o in octMax * 2 + 1" :key="o" class="mf-oct-led" :class="{ on: o - 1 - octMax === octave, zero: o - 1 === octMax }" />
+                </div>
+                <span class="mf-label">Oct {{ octave > 0 ? `+${octave}` : octave }}</span>
               </div>
             </div>
           </div>
@@ -375,6 +398,17 @@ button.mf-label:hover { color: #fff; }
 .mf-led.on { background: #38bdf8; box-shadow: 0 0 6px #38bdf8; }
 .mf-led.on.changed { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
 .mf-pick { cursor: pointer; }
+/* small round hardware buttons (Preset − / +, Octave) */
+.mf-btn {
+  width: 22px; height: 18px; border-radius: 4px; font-size: 12px; font-weight: 700; line-height: 1;
+  color: #e5e5e5; background: linear-gradient(#52525b, #27272a); border: 1px solid #18181b; box-shadow: 0 1px 0 #71717a inset;
+}
+.mf-btn:hover:not(:disabled) { color: #5eead4; }
+.mf-btn:active:not(:disabled) { background: linear-gradient(#27272a, #3f3f46); }
+.mf-btn:disabled { opacity: 0.35; cursor: default; }
+.mf-oct-led { width: 5px; height: 5px; border-radius: 9999px; background: #3f3f46; }
+.mf-oct-led.zero { background: #52525b; }
+.mf-oct-led.on { background: #38bdf8; box-shadow: 0 0 4px #38bdf8; }
 .mf-sync { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10px; color: #d4d4d4; align-self: center; }
 .mf-off { opacity: 0.35; }
 .mf-off:hover { opacity: 0.7; }

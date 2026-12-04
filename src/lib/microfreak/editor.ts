@@ -180,6 +180,105 @@ export function mutate(values: EdValues, amount: number, rng: Rng = Math.random,
   return v
 }
 
+// ── Mod Matrix generator ────────────────────────────────────────────────────
+// The Matrix by character: a few cells that suit it (random Matrices sound bad — too many cells,
+// pitch drifting), Pitch always small but in Free. Assign rows used get a destination that suits
+// the character. Labels: rows = destinations (Pitch … Assign 3), columns = sources, as modMatrix.
+
+export type Matrix = { row: string; cells: { col: string; amount: number }[] }[]
+type Sign = 1 | -1 | 0           // 0: either sign
+/** [source, destination, min %, max %, probability (1 = always), sign] */
+type CellRule = [string, string, number, number, number, Sign?]
+interface MatrixRecipe { cells: CellRule[]; max: number; assigns: string[] }
+
+const MATRIX_RECIPES: Record<Exclude<Character, 'Free'>, MatrixRecipe> = {
+  Bass: {
+    max: 3, assigns: ['Resonance', 'Glide', 'Decay / Release', 'LFO Rate'],
+    cells: [['Env', 'Cutoff', 20, 50, 1], ['Press', 'Cutoff', 10, 30, 0.5], ['Cyc Env', 'Timbre', 10, 35, 0.35],
+      ['Key/Arp', 'Cutoff', 10, 30, 0.3], ['LFO', 'Wave', 5, 20, 0.25, 0], ['Press', 'Assign 1', 15, 40, 0.3]],
+  },
+  Pad: {
+    max: 5, assigns: ['LFO Rate', 'Resonance', 'Shape (Par 3)', 'Cutoff'],
+    cells: [['LFO', 'Timbre', 10, 30, 1, 0], ['Press', 'Cutoff', 15, 40, 0.6], ['LFO', 'Wave', 8, 25, 0.5, 0], ['Cyc Env', 'Timbre', 10, 35, 0.4],
+      ['LFO', 'Assign 1', 10, 30, 0.4, 0], ['Env', 'Cutoff', 5, 25, 0.3], ['Press', 'Assign 2', 10, 35, 0.3]],
+  },
+  Lead: {
+    max: 4, assigns: ['LFO Rate', 'Resonance', 'Glide', 'Shape (Par 3)'],
+    cells: [['Press', 'Pitch', 3, 8, 1], ['Key/Arp', 'Cutoff', 15, 40, 0.6], ['Env', 'Cutoff', 15, 40, 0.5], ['Press', 'Cutoff', 10, 30, 0.4],
+      ['LFO', 'Pitch', 2, 6, 0.35, 0], ['LFO', 'Timbre', 5, 20, 0.3, 0], ['Press', 'Assign 1', 10, 30, 0.3]],
+  },
+  Pluck: {
+    max: 4, assigns: ['Resonance', 'Decay / Release', 'Hold / Sustain'],
+    cells: [['Cyc Env', 'Cutoff', 25, 60, 1], ['Cyc Env', 'Timbre', 20, 50, 0.6], ['Env', 'Wave', 10, 35, 0.5],
+      ['Key/Arp', 'Cutoff', 10, 30, 0.4], ['Press', 'Timbre', 5, 20, 0.25], ['Env', 'Assign 1', 15, 40, 0.25]],
+  },
+}
+/** Destinations Free picks Assign targets from (labels as assignDestinations). */
+const FREE_ASSIGNS = ['Wave (Par 1)', 'Timbre (Par 2)', 'Shape (Par 3)', 'Cutoff', 'Resonance', 'Attack', 'Decay / Release', 'Sustain', 'LFO Rate', 'Glide']
+
+const between = (rng: Rng, lo: number, hi: number) => Math.round(lo + rng() * (hi - lo))
+const signed = (rng: Rng, v: number, sign: Sign = 1) => (sign === 0 ? (rng() < 0.5 ? -v : v) : sign * v)
+const blankLike = (m: Matrix): Matrix => m.map(r => ({ row: r.row, cells: r.cells.map(c => ({ col: c.col, amount: 0 })) }))
+
+/**
+ * A new Matrix for `character`, shaped like `shape` (its rows / columns), every other cell 0;
+ * `assigns`: Assign 1–3's destination labels for the Assign rows it uses (null: leave as stored).
+ */
+export function randomMatrix(character: Character, shape: Matrix, rng: Rng = Math.random): { matrix: Matrix; assigns: (string | null)[] } {
+  const m = blankLike(shape)
+  const set = (src: string, dst: string, v: number) => {
+    const c = m.find(r => r.row === dst)?.cells.find(x => x.col === src)
+    if (c) c.amount = Math.max(-100, Math.min(100, v))
+  }
+  const assigns: (string | null)[] = [null, null, null]
+  const used = (): string[] => m.filter(r => /^Assign/.test(r.row) && r.cells.some(c => c.amount)).map(r => r.row)
+  let pool: string[]
+  if (character === 'Free') {
+    const cells = m.flatMap(r => r.cells.map(c => [c.col, r.row] as const))
+    const n = between(rng, 3, 6)
+    for (let k = 0; k < n && cells.length; k++) {
+      const [src, dst] = cells.splice(Math.floor(rng() * cells.length), 1)[0]
+      set(src, dst, signed(rng, dst === 'Pitch' ? between(rng, 2, 15) : between(rng, 10, 60), 0))
+    }
+    pool = [...FREE_ASSIGNS]
+  } else {
+    const r = MATRIX_RECIPES[character]
+    let on = 0
+    for (const [src, dst, lo, hi, p, sign] of r.cells) {
+      if (on >= r.max) break
+      if (p < 1 && rng() >= p) continue
+      set(src, dst, signed(rng, between(rng, lo, hi), sign ?? 1))
+      on++
+    }
+    pool = [...r.assigns]
+  }
+  for (const row of used()) {
+    const i = Number(row.slice(-1)) - 1
+    if (i >= 0 && i < 3 && pool.length) assigns[i] = pool.splice(Math.floor(rng() * pool.length), 1)[0]
+  }
+  return { matrix: m, assigns }
+}
+
+/**
+ * `matrix` moved by up to ±amount (0..1): each cell on by up to amount × 50 % (Pitch × 10 %),
+ * now and then one cell off or a new one on (small). Never above ±100.
+ */
+export function mutateMatrix(matrix: Matrix, amount: number, rng: Rng = Math.random): Matrix {
+  const m: Matrix = matrix.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) }))
+  const clampPct = (v: number) => Math.max(-100, Math.min(100, Math.round(v)))
+  const on = m.flatMap(r => r.cells.filter(c => c.amount).map(c => ({ r, c })))
+  for (const { r, c } of on) c.amount = clampPct(c.amount + (rng() * 2 - 1) * amount * (r.row === 'Pitch' ? 10 : 50)) || (c.amount > 0 ? 1 : -1)
+  if (on.length > 1 && rng() < amount * 0.3) on[Math.floor(rng() * on.length)].c.amount = 0
+  if (rng() < amount * 0.3) {
+    const off = m.flatMap(r => r.cells.filter(c => !c.amount).map(c => ({ r, c })))
+    if (off.length) {
+      const { r, c } = off[Math.floor(rng() * off.length)]
+      c.amount = signed(rng, r.row === 'Pitch' ? between(rng, 2, 5) : between(rng, 5, 25), 0)
+    }
+  }
+  return m
+}
+
 /** The CC messages that turn `prev` into `next` (all of `next` when there is no prev): the oscillator first. */
 export function ccMessages(next: EdValues, ch: number, prev?: EdValues): number[][] {
   const out: number[][] = []

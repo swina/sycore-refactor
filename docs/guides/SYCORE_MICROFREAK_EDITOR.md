@@ -14,7 +14,7 @@ Open it from the launcher, *Sound Design › MicroFreak Editor*.
 
 ## Octave
 
-The unit's own **Octave** buttons move only its keyboard: notes arriving over MIDI play as sent. The toolbar's **Oct − 0 +** (±3) moves every note SY.CORE sends to the MicroFreak's port — from any app (Sequencer, Chord Prog, keyboards through MIDI Flow…). A note sounding when you change it ends on its own pitch (nothing hangs). Click the number to go back to 0. It stays on with the editor closed, until the app reloads.
+The unit's own **Octave** buttons move only its keyboard: notes arriving over MIDI play as sent. **Oct − / +** (±3) — in the Panel view right of the Arp / Seq knobs, as on the unit, with LEDs; in the Sections view in the toolbar — moves every note SY.CORE sends to the MicroFreak's port — from any app (Sequencer, Chord Prog, keyboards through MIDI Flow…). A note sounding when you change it ends on its own pitch (nothing hangs). Click the LEDs (Panel) or the number (toolbar) to go back to 0. It stays on with the editor closed, until the app reloads.
 
 ## The two views
 
@@ -40,7 +40,7 @@ The ring tells you where a value comes from: **teal** = as stored in the preset,
 
 ## Reading a preset
 
-The editor has **one current slot**: the toolbar's **Slot** field — the preset it shows, and the only slot **Write** and **Auto** go to. Type a number (1–512) and press Enter, or step with **−** / **+** around it: the MicroFreak goes to that slot (Program Change — no need for Multi Sound) and the slot is read (about one second) and the knobs, Matrix and LEDs show it. Nothing is sent to the synth.
+The editor has **one current slot**: the toolbar's **Slot** field — the preset it shows, and the only slot **Write** and **Auto** go to. Type a number (1–512) and press Enter, or step with **Preset + / −** (Panel view: the two buttons left of the display; Sections view: around the field): the MicroFreak goes to that slot (Program Change — no need for Multi Sound) and the slot is read (about one second) and the knobs, Matrix and LEDs show it. Nothing is sent to the synth.
 
 It reads what is **stored**, not edits made on the unit and not yet saved there.
 
@@ -131,7 +131,7 @@ SY.CORE reads that Init sound and keeps it as the **Init template**: from then o
 - **Undo** — the previous sound (up to 50 steps).
 - **Send all** — sends every knob's CC to the synth (e.g. after it changed preset on its own).
 
-They change the knobs only (CC): with Auto on they are stored after the pause; otherwise **Write**. Generate keeps the previous sound's Mod Matrix, unless **clean Matrix** (next to Generate) is ticked: then the Matrix goes to 0 with each new sound.
+They change the knobs only (CC): with Auto on they are stored after the pause; otherwise **Write**. **Matrix** next to Generate says what happens to the Mod Matrix: **keep** (the previous sound's stays), **clean** (every amount to 0) or **generate** (the default): a Matrix that suits the character — a few cells, e.g. Env → Cutoff for a Bass, a slow LFO on Timbre for a Pad, a little Press → Pitch vibrato for a Lead, Cyc Env → Cutoff for a Pluck, anything for Free — and a destination for each Assign row it uses. With generate, **Mutate** moves the Matrix too, and **Undo** brings it back. The Matrix has no CC: you hear it once it is written (Write, Auto, or Sound Design › Generate, which writes at once).
 
 ## Snapshots
 
