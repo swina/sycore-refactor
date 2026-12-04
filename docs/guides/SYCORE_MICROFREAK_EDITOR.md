@@ -40,7 +40,7 @@ The ring tells you where a value comes from: **teal** = as stored in the preset,
 
 ## Reading a preset
 
-The editor has **one current slot**: the toolbar's **Slot** field — the preset it shows, and the only slot **Write** and **Auto** go to. Type a number (1–512) and press Enter (or **Load from synth**): that slot is read (about one second) and the knobs, Matrix and LEDs show it. Nothing is sent to the synth.
+The editor has **one current slot**: the toolbar's **Slot** field — the preset it shows, and the only slot **Write** and **Auto** go to. Type a number (1–512) and press Enter, or step with **−** / **+** around it: the MicroFreak goes to that slot (Program Change — no need for Multi Sound) and the slot is read (about one second) and the knobs, Matrix and LEDs show it. Nothing is sent to the synth.
 
 It reads what is **stored**, not edits made on the unit and not yet saved there.
 

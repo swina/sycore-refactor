@@ -251,12 +251,62 @@ let followTimer = 0
 let ownPc = null                    // the preset the editor itself sent (Sound Design): not a change from elsewhere
 /** Sound Design: a Program Change moved the synth to another preset: { preset, name, source, ch, saved } */
 const presetChanged = ref(null)
-function loadChanged() { const p = presetChanged.value?.preset; presetChanged.value = null; if (p) { leaveDesign(); loadFromSynth(p) } }
+function loadChanged() {
+  const c = presetChanged.value
+  presetChanged.value = null
+  if (!c?.preset) return
+  if (c.own) { selectPreset(c.preset); return }      // the editor's − / +: the synth goes there now
+  leaveDesign()
+  loadFromSynth(c.preset)
+}
+
+// ── Preset − / + : the synth to the previous / next slot, without Multi Sound ──
+/** The slot's name in the MicroFreak's bank lists (Multi Sound), '' if not listed. */
+function bankNameOf(n) {
+  for (const s of pcSources.value) for (const b of userBanksStore.getBanksForDevice(s.name)) {
+    const p = b.presets?.find(x => x?.program === n)
+    if (p?.name) return p.name
+  }
+  return ''
+}
+let stepTimer = 0
+/** Slot n (1..512) on the synth now (bank select + PC, recorded as Multi Sound does); read into the editor once the clicks stop. */
+function selectPreset(n) {
+  if (!device.value) { trace('No MicroFreak device.'); return }
+  leaveDesign()
+  presetChanged.value = null
+  const name = bankNameOf(n)
+  goToPreset(n, name)
+  presetNo.value = n
+  status.value = `Preset ${n}${name ? ` · ${name}` : ''} — sent to the MicroFreak, reading…`
+  clearTimeout(followTimer)
+  clearTimeout(stepTimer)
+  stepTimer = setTimeout(() => loadFromSynth(n), 300)
+}
+function stepPreset(d) {
+  const cur = presetNo.value || loaded.value?.preset || 1
+  requestPreset(((cur - 1 + d + PRESET_SLOTS * 2) % PRESET_SLOTS) + 1)
+}
+/** The Slot field typed into: that slot, on the synth too. */
+function typedPreset() {
+  const n = Math.max(1, Math.min(PRESET_SLOTS, presetNo.value | 0))
+  if (n === loaded.value?.preset) { presetNo.value = n; return }
+  requestPreset(n)
+}
+function requestPreset(n) {
+  // changes not written yet: ask first (same notice as a Program Change from elsewhere)
+  if (editsCount.value > 0) {
+    presetNo.value = loaded.value?.preset ?? presetNo.value
+    presetChanged.value = { preset: n, name: bankNameOf(n) || null, source: 'Editor', ch: channel.value, saved: false, own: true }
+    return
+  }
+  selectPreset(n)
+}
 /** Keep editing: the panel stays on its slot (Write / Auto go there), the synth plays another one. */
 function keepChanged() {
   const c = presetChanged.value
   presetChanged.value = null
-  if (c) trace(`The MicroFreak plays preset ${c.preset}; the editor stays on slot ${loaded.value?.preset ?? '—'} — Write / Auto go there.`)
+  if (c && !c.own) trace(`The MicroFreak plays preset ${c.preset}; the editor stays on slot ${loaded.value?.preset ?? '—'} — Write / Auto go there.`)
 }
 function leaveDesign() { if (mode.value === 'design') { mode.value = 'load'; designSlot.value = null } }
 function snapshotChanged() { saveSnapshot(); if (presetChanged.value) presetChanged.value = { ...presetChanged.value, saved: true } }
@@ -711,7 +761,7 @@ const sections = computed(() => ED_SECTIONS.map(name => ({ name, params: ED_PARA
 const oscList = oscOptions()
 const oscIndex = computed(() => ccToType(values.value.type))
 
-onUnmounted(() => { if (raf) cancelAnimationFrame(raf); clearTimeout(followTimer); clearTimeout(autoTimer); queued = null; activeReader?.stop() })
+onUnmounted(() => { if (raf) cancelAnimationFrame(raf); clearTimeout(followTimer); clearTimeout(stepTimer); clearTimeout(autoTimer); queued = null; activeReader?.stop() })
 onMounted(() => {
   if (uiStore.isMicroFreakEditorOpen) bringToFront()
   // opened on a MicroFreak already playing a preset: load it
@@ -748,9 +798,14 @@ onMounted(() => {
     <div class="flex items-center gap-2 flex-wrap px-3 py-2 border-b border-neutral-800 shrink-0">
       <div class="flex items-center gap-1 bg-neutral-900 border border-neutral-800 rounded-lg px-2 py-1">
         <span class="text-[9px] uppercase tracking-wider text-neutral-500">Slot</span>
-        <input v-model.number="presetNo" type="number" min="1" :max="PRESET_SLOTS" @change="loadFromSynth()" @keydown.enter="$event.target.blur()"
-          title="The editor's current slot (the preset shown; Write / Auto go here). Change it: that slot is read from the synth."
-          class="w-12 bg-transparent text-xs font-mono text-teal-300 focus:outline-none" />
+        <button @click="stepPreset(-1)" :disabled="!device" class="px-1 text-[12px] font-bold text-teal-300 hover:text-teal-200 disabled:opacity-30"
+          title="Previous preset: the MicroFreak goes there (Program Change) and the editor reads it">−</button>
+        <input v-model.number="presetNo" type="number" min="1" :max="PRESET_SLOTS" @change="typedPreset" @keydown.enter="$event.target.blur()"
+          title="The editor's current slot (the preset shown; Write / Auto go here). Change it: the MicroFreak goes there and the editor reads it."
+          class="w-10 bg-transparent text-xs font-mono text-teal-300 text-center focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
+        <button @click="stepPreset(1)" :disabled="!device" class="px-1 text-[12px] font-bold text-teal-300 hover:text-teal-200 disabled:opacity-30"
+          title="Next preset: the MicroFreak goes there (Program Change) and the editor reads it">+</button>
+        <span v-if="loaded?.name" class="max-w-[110px] truncate text-[10px] text-neutral-400" :title="loaded.name">{{ loaded.name }}</span>
         <button @click="loadFromSynth()" :disabled="reading || !device" class="flex items-center gap-1 text-[10px] font-bold text-teal-300 hover:text-teal-200 disabled:opacity-40" title="Read the stored preset over SysEx and set the controls (nothing is sent)">
           <Loader2 v-if="reading" class="w-3 h-3 animate-spin" /><Download v-else class="w-3 h-3" /> Load from synth
         </button>
@@ -988,9 +1043,9 @@ onMounted(() => {
         <div class="flex items-start gap-2 mb-3">
           <AlertTriangle class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
           <div class="flex-1">
-            <p class="text-[12px] text-neutral-100 font-bold">Current Preset on the Hardware is changed.</p>
+            <p class="text-[12px] text-neutral-100 font-bold">{{ presetChanged.own ? `Go to preset ${presetChanged.preset}?` : 'Current Preset on the Hardware is changed.' }}</p>
             <p class="text-[11px] font-mono text-teal-300 mt-1">Preset {{ presetChanged.preset }}<template v-if="presetChanged.name"> · {{ presetChanged.name }}</template></p>
-            <p class="text-[10px] text-neutral-500">from {{ presetChanged.source }} · CH {{ presetChanged.ch + 1 }}</p>
+            <p v-if="!presetChanged.own" class="text-[10px] text-neutral-500">from {{ presetChanged.source }} · CH {{ presetChanged.ch + 1 }}</p>
             <p class="text-[11px] text-neutral-400 mt-2">The editor has {{ editsCount }} change{{ editsCount === 1 ? '' : 's' }} on slot {{ loaded?.preset }} not written yet: keep them first (snapshot), or keep editing slot {{ loaded?.preset }}.</p>
           </div>
           <button @click="keepChanged" class="text-neutral-500 hover:text-white"><X class="w-3.5 h-3.5" /></button>
