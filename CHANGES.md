@@ -4,6 +4,8 @@ A running log of new features added to SY.CORE, newest first.
 
 ## 2026-12-04
 
+- **MicroFreak Editor: display and title** (branch `feat/scenario-workspaces`): the Panel view's display is taller (84 px) with tighter lines, and the value line smaller, so a Matrix cell's Source › Target › Value no longer overlaps; the panel's title is on two lines — **MICROFREAK** (bold) / EDITOR. `MicroFreakHardwarePanel.vue`.
+
 - **MicroFreak Editor: Preset − / +** (branch `feat/scenario-workspaces`): − and + around the toolbar's Slot field step through the MicroFreak's presets without Multi Sound — the synth goes there at once (bank select + Program Change, recorded as Multi Sound does, its name from the bank list), the editor reads it when the clicks stop (fast browsing). Typing a slot now sends the synth there too (editor and synth on the same slot). With changes not written yet it asks first (Snapshot / Load / Keep editing). The loaded preset's name is shown next to the field. `MicroFreakEditorPanel.vue`.
 
 - **MicroFreak Editor: Matrix cells on the display** (branch `feat/scenario-workspaces`): in the Panel view, clicking (or dragging, or typing into) a Mod Matrix cell shows it on the display as on the unit — Source › Target › Value (e.g. *Press* / *Assign 1 · Shape (Par 3)* / *+38%*), Assign columns with their destination; also on a read-only Matrix. `MicroFreakHardwarePanel.vue`.

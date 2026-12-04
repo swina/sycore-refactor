@@ -160,7 +160,7 @@ const rows = {
         <!-- Top: logo + display -->
         <div class="flex items-center justify-between px-6 pt-3 h-[112px]">
           <div class="flex items-center gap-8">
-            <div class="text-[12px] tracking-[0.35em] text-neutral-500 font-bold">MICROFREAK · EDITOR</div>
+            <div class="flex flex-col leading-tight tracking-[0.35em] text-neutral-500"><span class="text-[13px] font-black text-neutral-400">MICROFREAK</span><span class="text-[11px] font-normal">EDITOR</span></div>
             <div class="mf-knob">
               <HwKnob :model-value="values.glide" :size="46" cap="dark" :ring="ring('glide')" :title="`Glide — CC ${P.glide.cc}`" @update:model-value="v => set('glide', v)" />
               <button class="mf-label" :class="{ 'text-rose-300': locked.has('glide') }" @click="emit('lock', 'glide')" title="Lock for Mutate"><Lock v-if="locked.has('glide')" class="w-2.5 h-2.5" />Glide</button>
@@ -190,9 +190,9 @@ const rows = {
           <div class="flex items-center gap-6">
             <div class="mf-display">
               <template v-if="touched">
-                <div class="text-[9px] text-sky-300/70 uppercase tracking-widest">{{ touched.sec }}</div>
-                <div class="text-[13px] font-bold truncate" :title="touched.label">{{ touched.label }}</div>
-                <div class="text-[15px] font-mono">{{ touched.value }}</div>
+                <div class="text-[9px] leading-tight text-sky-300/70 uppercase tracking-widest truncate">{{ touched.sec }}</div>
+                <div class="text-[13px] leading-tight font-bold truncate my-0.5" :title="touched.label">{{ touched.label }}</div>
+                <div class="text-[12px] leading-tight font-mono text-sky-200">{{ touched.value }}</div>
               </template>
               <template v-else-if="loaded">
                 <div class="text-[9px] text-sky-300/70 uppercase tracking-widest">{{ categoryOf(loaded.category) }} · {{ loaded.preset }}</div>
@@ -391,7 +391,7 @@ button.mf-label:hover { color: #fff; }
 .mf-mclean:disabled { color: #525252; border-color: #262626; cursor: default; }
 .mf-mcell-input { width: 34px; background: #000; color: #fcd34d; outline: 1px solid #f59e0b; border: 0; padding: 0; }
 .mf-display {
-  width: 190px; height: 64px; padding: 6px 10px;
+  width: 200px; height: 84px; padding: 8px 10px;
   background: #0b1a33; border: 2px solid #111; border-radius: 4px;
   color: #e0f2fe; box-shadow: inset 0 0 12px #0008, 0 0 0 1px #3f3f46;
   display: flex; flex-direction: column; justify-content: center; overflow: hidden;
