@@ -228,6 +228,25 @@ export function bankFromScan(scan: ScanRow[]): BankEntry[] {
   })
 }
 
+/** A bank list's entry for slot `preset` (1..512), as bankFromScan numbers it. */
+export function bankEntry(preset: number, name: string, category: number | null, osc: number | null): BankEntry {
+  const bank = Math.floor((preset - 1) / 128)
+  return { category: categoryName(category), no: preset, name, osc: osc === null ? null : oscTypeName(osc), msb: bank, lsb: 0, bank, program: preset }
+}
+
+/**
+ * A bank list with slot `entry.program` set to `entry` (a preset written from the editor): the
+ * entry on that slot replaced (its position `no` kept), else added in slot order.
+ */
+export function bankWithPreset<T extends { program: number; no?: number }>(presets: T[], entry: BankEntry): (T | BankEntry)[] {
+  const i = presets.findIndex(p => p.program === entry.program)
+  if (i >= 0) return presets.map((p, k) => (k === i ? { ...entry, no: p.no ?? entry.no } : p))
+  const at = presets.findIndex(p => p.program > entry.program)
+  const out: (T | BankEntry)[] = [...presets]
+  out.splice(at < 0 ? out.length : at, 0, entry)
+  return out
+}
+
 export interface MicroFreakDump {
   preset: number          // 1..512, as on the synth
   name: string | null

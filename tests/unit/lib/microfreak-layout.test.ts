@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { slotLayoutFromScan, isWritableSlot, firstWritableSlot, writableLabel, PRESET_SLOTS, type ScanRow } from '@/lib/microfreak/sysex'
+import { slotLayoutFromScan, isWritableSlot, firstWritableSlot, writableLabel, bankFromScan, bankWithPreset, bankEntry, PRESET_SLOTS, type ScanRow } from '@/lib/microfreak/sysex'
 
 /** A 512-slot scan: `presets` named presets, then Init; `extraInits`: Init slots among the presets. */
 function scan(presets: number, extraInits: number[] = []): ScanRow[] {
@@ -53,5 +53,21 @@ describe('MicroFreak slot layout from a bank Sync', () => {
     expect(isWritableSlot(449)).toBe(true)
     expect(isWritableSlot(200)).toBe(false)
     expect(firstWritableSlot(null)).toBe(449)
+  })
+})
+
+describe('MicroFreak bank list: a written preset added', () => {
+  it('appends a new slot after the bank, in slot order, numbered as the scan', () => {
+    const out = bankWithPreset(bankFromScan(scan(448)), bankEntry(450, 'My Pad', 3, 1))
+    expect(out).toHaveLength(449)
+    expect(out.at(-1)).toMatchObject({ no: 450, name: 'My Pad', program: 450, msb: 3, bank: 3, lsb: 0 })
+    const out2 = bankWithPreset(out, bankEntry(449, 'Bass 1', 0, 1))
+    expect(out2.slice(-2).map(p => p.program)).toEqual([449, 450])
+  })
+
+  it('replaces the entry already on that slot, keeping its position', () => {
+    const out = bankWithPreset([{ no: 1, program: 1, name: 'A' }, { no: 2, program: 450, name: 'Old' }], bankEntry(450, 'New', 0, null))
+    expect(out).toHaveLength(2)
+    expect(out[1]).toMatchObject({ no: 2, program: 450, name: 'New' })
   })
 })

@@ -15,7 +15,8 @@ import { useMidiStore } from '@/stores/useMidiStore'
 import { midiService } from '@/core/midi/midi-service'
 import { userKey } from '@/lib/userKey'
 import { soundDesignPort } from '@/lib/sound-design'
-import { isEmptyDump, unpack7, parsePresetStream, decodeRows, CHUNKS_PARAMS, CHUNKS_FULL, PRESET_SLOTS, NAME_MAX, modMatrix, rowsWithMatrix, rowsWithSelectors, selectorIndices, cleanName, isWritableSlot as writableIn, firstWritableSlot, writableLabel } from '@/lib/microfreak/sysex'
+import { isEmptyDump, unpack7, parsePresetStream, decodeRows, CHUNKS_PARAMS, CHUNKS_FULL, PRESET_SLOTS, NAME_MAX, modMatrix, rowsWithMatrix, rowsWithSelectors, selectorIndices, cleanName, isWritableSlot as writableIn, firstWritableSlot, writableLabel, findParam, bankEntry, bankWithPreset } from '@/lib/microfreak/sysex'
+import { useUserBanksStore } from '@/stores/useUserBanksStore'
 import { mfSlotLayout, syncPrompt } from '@/lib/microfreak/layout'
 import { dispatch } from '@/types/events'
 import { createMicroFreakReader, microFreakOutput } from '@/lib/microfreak/reader'
@@ -26,6 +27,7 @@ import {
 
 const uiStore = useUiStore()
 const midiStore = useMidiStore()
+const userBanksStore = useUserBanksStore()
 
 const { panelStyle, onDragStart, onResizeStart, isMinimized, toggleMinimize, bringToFront, maximize } = useDraggableResizable({
   storageKey: 'SYCORE_POS_MICROFREAK_EDITOR',
@@ -499,6 +501,31 @@ function keepInitTemplate(rows) {
 const emptySlotMessage = n =>
   `Slot ${n} is empty on the MicroFreak (the unit makes the Init sound itself, no data to start from). Once only: on the unit select slot ${n}, press Save and store it in the same slot with the name Init — then try again: SY.CORE keeps it as the Init template.`
 
+// ── The written preset in the bank lists (Multi Sound, Virtual Device) ──
+// The MicroFreak's bank lists (Scan synth / .mfprojz, on every MicroFreak registration) get the
+// slot written: its entry replaced (same slot), else added in slot order. Multi Sound and the
+// Virtual Device browse that list.
+const MF_BANK_SOURCES = ['mfprojz', undefined]
+function addToBankLists(slot, name, category, osc) {
+  const regs = midiStore.routingConfig?.registrations ?? {}
+  const names = new Set([
+    ...Object.values(regs).filter(r => r?.pcTemplate === 'mfprojz').map(r => r.name),
+    ...pcSources.value.map(s => s.name).filter(n => regs[n]),
+  ])
+  const entry = bankEntry(slot, name, category, osc)
+  let banks = 0
+  for (const dev of names) {
+    for (const b of userBanksStore.getBanksForDevice(dev)) {
+      if (!MF_BANK_SOURCES.includes(b.source) || !b.presets?.every(p => Number.isInteger(p?.program) && p.program <= PRESET_SLOTS)) continue
+      const prev = b.presets.find(p => p.program === slot)
+      if (prev && prev.name === entry.name && prev.category === entry.category && prev.osc === entry.osc) continue
+      b.presets = bankWithPreset(b.presets, entry)
+      banks++
+    }
+  }
+  if (banks) status.value += ` Added to ${banks} bank list${banks > 1 ? 's' : ''} (Multi Sound).`
+}
+
 let diagBase = null                 // the base of the last write: described when it fails
 /** What a preset's data looks like: rows, sections, the parser's error, the first unpacked bytes. */
 function describeBase(d) {
@@ -589,6 +616,7 @@ async function writeToSlot({ auto = false, source = null } = {}) {
     const ch = channel.value
     send(ED_PARAMS.filter(p => !fromDump.value.has(p.id)).map(p => [0xb0 | ch, p.cc, values.value[p.id]]))
     const dump = decodeRows(done.rows)
+    addToBankLists(done.slot, done.name, done.category, findParam(dump, 'VCO', 'Type')?.index ?? null)
     keepEdits = !source
     designSlot.value = mode.value === 'design' ? done.slot : designSlot.value
     loaded.value = { preset: done.slot, name: done.name, category: done.category, info: synthOnlyInfo(dump), matrix: modMatrix(dump), selectors: selectorIndices(dump) }

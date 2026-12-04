@@ -79,6 +79,7 @@ What happens:
 1. The preset is written as MIDI Control Center does (about a quarter of a second).
 2. The synth goes to that slot and plays it.
 3. Filter Amt is sent again over it as CC.
+4. The preset is added to the MicroFreak's bank list in **Multi Sound** (and so in the **Virtual Device**): name, category, oscillator on its slot — replaced if the slot was already listed. It needs a bank there (Scan synth or .mfprojz).
 
 **Overwriting.** A slot named **Init** is free: it is written without a question. A slot with another name asks first, in the editor's own dialog (*Overwrite slot N?*). Once you say yes, that slot is not asked about again until you reload the app.
 
