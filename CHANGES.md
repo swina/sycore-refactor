@@ -2,6 +2,10 @@
  
 A running log of new features added to SY.CORE, newest first.
 
+## 2026-12-05
+
+- **MicroFreak Editor: the panel fits the window both ways** (branch `feat/scenario-workspaces`): the hardware panel scaled on the window's width only, so a wide window made it taller than the body and hid the status line. Now it scales to fit width and height (keeping its proportions, up to 1.6×, down to 0.5× — below that the body scrolls): resize the window horizontally or vertically and the status line stays in view. `MicroFreakHardwarePanel.vue`.
+
 ## 2026-12-04
 
 - **Website restructured around what SY.CORE is** (branch `feat/scenario-workspaces`, not deployed): the home page follows `docs/notes/SY.CORE_Studio_Ecosystem.pptx` and the Manifesto instead of a module catalogue — hero *the intelligent conductor for your studio and stage* (SY.CORE drives the gear you have), Traditional vs SY.CORE, **SYS.01 Unified control** (MIDI Flow, Keyboard Split, Rig Controls / P1–P8, MIDI Learn, one clock), **SYS.02 Fluid arrangement** (lanes × sections, Songs, History), **GEN**, **SYS.03 Creative continuity** (Studio → Performance, Launchpad pages), **Instrument by instrument** (MicroFreak Editor, S-1 Sound Engine, Multi Sound, softsynths), the six workspaces, Works with your DAW, **And also** (audio tools, DECK, Live Set, Live Timeline, Sampler, Looper), local-first, free & open, Manifesto. Concept slides as webp in `website/public/help/concept/`. Guides synced to `docs/guides` (MicroFreak Editor and Manifesto added); the Guides panel regrouped the same way (Start here, Your rig, Arrange & GEN, Instruments, Ableton Live, And also, System), opening on the Manifesto. Footer no longer says "All rights reserved" (MIT). `website/src/App.vue`, `website/src/components/GuidesPanel.vue`, `website/docs/guides/`.

@@ -138,13 +138,17 @@ function spiceDown(e) {
   addEventListener('mouseup', up)
 }
 
-// the panel is drawn at 980 px and scaled to the window's width
+// the panel is drawn at W×H and scaled to fit the window (width and height), so the
+// editor's status line stays in view; below 0.5 the body scrolls instead
 const W = 1020, H = 560
 const host = ref(null)
 const scale = ref(1)
 let ro = null
 onMounted(() => {
-  ro = new ResizeObserver(([e]) => { scale.value = Math.min(1.6, e.contentRect.width / W) })
+  ro = new ResizeObserver(([e]) => {
+    const { width, height } = e.contentRect
+    scale.value = Math.max(0.5, Math.min(1.6, width / W, height > 0 ? height / H : Infinity))
+  })
   ro.observe(host.value)
 })
 onUnmounted(() => { ro?.disconnect(); clearTimeout(touchTimer) })
@@ -159,7 +163,7 @@ const rows = {
 </script>
 
 <template>
-  <div ref="host" class="w-full">
+  <div ref="host" class="w-full h-full">
     <div :style="{ width: `${W * scale}px`, height: `${H * scale}px` }" class="mx-auto">
       <div class="mf-panel origin-top-left" :style="{ width: `${W}px`, height: `${H}px`, transform: `scale(${scale})` }">
         <!-- Top: logo + display -->
