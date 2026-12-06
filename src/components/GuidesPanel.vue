@@ -116,6 +116,7 @@ const CATEGORIES = [
       { id: 'arpeggiator', label: 'Arpeggiator', file: 'SYCORE_ARPEGGIATOR' },
       { id: 'note-latch', label: 'Note Latch', file: 'SYCORE_NOTE_LATCH' },
       { id: 'keyboard-split', label: 'Keyboard Split', file: 'SYCORE_KEYBOARD_SPLIT' },
+      { id: 'chord-root', label: 'Chord Root', file: 'SYCORE_CHORD_ROOT' },
     ],
   },
  

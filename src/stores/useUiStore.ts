@@ -21,6 +21,7 @@ export interface PanelVisibility {
   isArpOpen: boolean
   isNoteLatchOpen: boolean
   isKeyboardSplitOpen: boolean
+  isChordRootOpen: boolean
   isSequencer2Open: boolean
   isMidiPortOpen: boolean
   isMidiMappingOpen: boolean
@@ -125,6 +126,7 @@ export const useUiStore = defineStore('ui', () => {
   const isArpOpen          = ref(false)
   const isNoteLatchOpen    = ref(false)
   const isKeyboardSplitOpen = ref(false)
+  const isChordRootOpen = ref(false)
   // Additional Note Latch instance panels (source keys NOTE_LATCH:1, ...),
   // keyed by their source key. The base instance still uses isNoteLatchOpen.
   const noteLatchOpen = ref<Record<string, boolean>>({})
@@ -469,6 +471,7 @@ export const useUiStore = defineStore('ui', () => {
     isArpOpen.value          = false
     isNoteLatchOpen.value    = false
     isKeyboardSplitOpen.value = false
+    isChordRootOpen.value = false
     noteLatchOpen.value = {}
     isSequencer2Open.value   = false
     isMidiPortOpen.value     = false
@@ -559,6 +562,7 @@ export const useUiStore = defineStore('ui', () => {
     arp: isArpOpen,
     'note-latch': isNoteLatchOpen,
     'keyboard-split': isKeyboardSplitOpen,
+    'chord-root': isChordRootOpen,
     sequencer2: isSequencer2Open,
     favorites: isFavoritesOpen,
     profile: isProfileOpen,
@@ -794,7 +798,7 @@ export const useUiStore = defineStore('ui', () => {
   return {
     isAppInitializing,
     isHistoryOpen, isTypesOpen, isKeyboardOpen, isSequencerOpen, isSequencerModalOpen,
-    isArpOpen, isNoteLatchOpen, isKeyboardSplitOpen, noteLatchOpen, isSequencer2Open, isMidiPortOpen, isMidiMappingOpen, isProfileOpen,
+    isArpOpen, isNoteLatchOpen, isKeyboardSplitOpen, isChordRootOpen, noteLatchOpen, isSequencer2Open, isMidiPortOpen, isMidiMappingOpen, isProfileOpen,
     isAuthModalOpen, isAdminPanelOpen, isPushNotificationsOpen, isModuleManagerOpen, isHelpOpen, isManualOpen,
     isSupportOpen, isVisualizerOpen, isCaptureOpen, isAudioCaptureOpen, isRoutingOpen,
     isBackingTrackOpen, isTracksPlayerOpen, isLiveSetOpen, isAppMidiMapperOpen,

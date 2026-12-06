@@ -137,6 +137,8 @@ export enum MidiSource {
   LIVE_PERF = 'LIVE_PERF',
   /** Keyboard Split (lib/keyboard-split.ts): a controller's note ranges → MIDI channels. */
   KEYBOARD_SPLIT = 'KEYBOARD_SPLIT',
+  /** Chord Root (lib/chord-root.ts): the chord held on its IN → its root as a bass note. */
+  CHORD_ROOT = 'CHORD_ROOT',
 }
 
 /** Optional note-range gate on a device→app input route (the "keyboard split" filter).

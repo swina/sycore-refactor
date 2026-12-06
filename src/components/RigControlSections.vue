@@ -2,7 +2,7 @@
 // The Rig Controller's controls (Transport / Clock, Performance, Safety, Controller template), one
 // section per `only`. The state and actions are the Rig engine's (core/engines/rig.js): shown in the
 // Rig panel's layout and in the Rig Controls panel (Performance), either open without the other.
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { undo } from '@/lib/rig-controller'
 import { transposeParam } from '@/lib/rig-actions'
 import { HARMONY_LANES, HARMONY_LANE_LABEL } from '@/lib/capture-harmony'
@@ -11,6 +11,9 @@ import { rigFollowPlay } from '@/lib/rig-live'
 import { useRigEngine } from '@/core/engines/rig'
 import { useUiStore } from '@/stores/useUiStore'
 import { useSessionTakesStore } from '@/stores/useSessionTakesStore'
+import { useMidiStore } from '@/stores/useMidiStore'
+import { chordRootInFlow } from '@/lib/chord-root'
+import ChordRootControls from '@/components/ChordRootControls.vue'
 
 defineProps({ only: { type: String, required: true } }) // transport | template | performance | safety
 const {
@@ -31,6 +34,9 @@ const tplFile = ref(null)
 const KNOB_APP_SHORT = { drum: 'DR', chord: 'CHR', seq: 'SEQ', bass: 'BAS', arp: 'ARP' }
 const uiStore = useUiStore()
 const takes = useSessionTakesStore()
+// CHR picked and Chord Root cabled in MIDI Flow: its controls (compact) under the knobs
+const midiStore = useMidiStore()
+const showChordRoot = computed(() => chordRootInFlow(midiStore.routingMatrix, midiStore.inputRouting))
 </script>
 
 <template>
@@ -137,6 +143,11 @@ const takes = useSessionTakesStore()
                :title="knobTitle(k[1]) || (knobParam(focused, k[1]) ? 'Right-click: MIDI Learn' : '')"
                @contextmenu="knobMenu($event, focused, k[1])" />
         <span class="w-9 text-right font-mono text-neutral-300">{{ knobValue(k[1]) }}</span>
+      </div>
+      <!-- Chord Root (MIDI Flow app): the Chord Prog's chords → their root as bass -->
+      <div v-if="focused.id === 'chord' && showChordRoot" class="pt-1 space-y-1">
+        <h3 class="text-[10px] font-bold uppercase tracking-widest text-neutral-500" title="Chord Root (MIDI Flow): the chord on its IN → its root as a bass note on its OUT">Chord Root</h3>
+        <ChordRootControls compact />
       </div>
       <!-- Mod (Seq, Bass, Arp: each its own): the lane's P1 / P2 CCs out on / off — off leaves them to an
            external controller -->
