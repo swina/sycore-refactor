@@ -11,6 +11,7 @@ import MacOsButtons from '@/components/ui/MacOsButtons.vue'
 import { useGlobalTransportControls } from '@/composables/useGlobalTransportControls'
 import { splitTheme, extractChords, extractMelody, themeBars } from '@/lib/theme-extract'
 import { applyThemeChords, applyThemeMelody } from '@/lib/theme-apply'
+import { SEQ_LANES, SEQ_LANE_CFG } from '@/lib/seq-lanes'
 import { noteLabel } from '@/lib/chord-detector'
 import { editNotesToClip, quantizeEditNotes, clipsToMidi } from '@/lib/rig-captures'
 import { MODE_SCALES } from '@/lib/chord-key'
@@ -48,6 +49,7 @@ const themeRec = ref(false)     // recording, the transport started by the first
 /** Split note between chords (below) and melody (from it up); null = automatic. */
 const themeSplit = ref(null)
 const themeMsg = ref('')
+const themeMelodyLane = ref('main')        // the Sequencer lane it goes to: Main / Bass / Arp
 const themeMelodyTarget = ref('active')   // 'active': from the active bank on · 'new': the empty banks (NEW SLOT)
 const SPLIT_CHOICES = [null, 48, 52, 55, 57, 60, 62, 64, 65, 67, 72]
 
@@ -1086,12 +1088,17 @@ function themeToSequencer() {
   const { t, bars } = themeSource()
   if (!themeParts.value.melody.length) { themeMsg.value = 'No melody found (single notes, or from the split up)'; return }
   const isNew = themeMelodyTarget.value === 'new'
-  const r = applyThemeMelody(extractMelody(themeParts.value.melody, { t0: t, bpm: props.bpm, bars }), themeMelodyTarget.value)
+  const lane = themeMelodyLane.value
+  // up to 4 bars (64 steps, the Sequencer's most) in one bank; longer: more banks, chained
+  const mel = extractMelody(themeParts.value.melody, { t0: t, bpm: props.bpm, bars, barsPerBank: 4 })
+  const r = applyThemeMelody(mel, themeMelodyTarget.value, lane)
+  const droppedBars = mel.slice(r.banks.length).reduce((a, b) => a + b.length / 16, 0)
+  const laneName = `Seq ${SEQ_LANE_CFG[lane].label}`
   const names = 'ABCDEFGH'
-  if (!r.banks.length) { themeMsg.value = isNew ? 'Sequencer: no empty bank (A–H) — nothing written. Clear one, or write over the active bank.' : 'Sequencer: nothing written'; return }
-  themeMsg.value = `Sequencer: ${isNew ? 'new ' : ''}bank${r.banks.length > 1 ? 's' : ''} ${r.banks.map(i => names[i]).join(' ')}`
+  if (!r.banks.length) { themeMsg.value = isNew ? `${laneName}: no empty bank (A–H) — nothing written. Clear one, or write over the active bank.` : `${laneName}: nothing written`; return }
+  themeMsg.value = `${laneName}: ${isNew ? 'new ' : ''}bank${r.banks.length > 1 ? 's' : ''} ${r.banks.map((i, k) => `${names[i]} (${mel[k].length} steps)`).join(' ')}`
     + (isNew ? ' (now active)' : '') + (r.banks.length > 1 ? ' (chain set)' : '')
-    + (r.dropped ? ` — ${r.dropped} bars dropped (${isNew ? 'no more empty banks' : '8 banks max'})` : '')
+    + (droppedBars ? ` — ${droppedBars} bar${droppedBars > 1 ? 's' : ''} dropped (${isNew ? 'no more empty banks' : 'up to bank H'})` : '')
 }
 
 /** A clip open: its length from IN to OUT (whole bars, at least 1) — the notes from IN to OUT kept,
@@ -1519,6 +1526,10 @@ onUnmounted(() => {
           <button @click="themeToChordProg" :disabled="!themeParts.chord.length"
             class="px-3 py-1 rounded-lg text-[9px] font-bold uppercase tracking-widest bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 disabled:opacity-40 disabled:cursor-not-allowed"
             title="The chords into the Chord Prog's active slot: one per bar, two when it changes at half bar (a Session take: the slot can be restored)">Chords → Chord Prog</button>
+          <select v-model="themeMelodyLane" class="bg-black border border-neutral-800 text-purple-300 text-[10px] font-mono rounded px-1.5 py-0.5 outline-none"
+            title="The Sequencer lane the melody goes to: Main, Bass or Arp (each has its own banks A–H)">
+            <option v-for="l in SEQ_LANES" :key="l" :value="l">Seq {{ SEQ_LANE_CFG[l].label }}</option>
+          </select>
           <select v-model="themeMelodyTarget" class="bg-black border border-neutral-800 text-purple-300 text-[10px] font-mono rounded px-1.5 py-0.5 outline-none"
             title="Where the melody goes — Active bank: from the active bank on (it is replaced; a Session take restores it) · NEW SLOT: the empty banks (no active step), the first made active; nothing replaced">
             <option value="active">Active bank</option>
@@ -1526,7 +1537,7 @@ onUnmounted(() => {
           </select>
           <button @click="themeToSequencer" :disabled="!themeParts.melody.length"
             class="px-3 py-1 rounded-lg text-[9px] font-bold uppercase tracking-widest bg-purple-500/20 text-purple-300 border border-purple-500/40 hover:bg-purple-500/30 disabled:opacity-40 disabled:cursor-not-allowed"
-            title="The melody into the Sequencer: a bar per bank from the active one, at 1/16 (Session takes: the banks can be restored)">Melody → Sequencer</button>
+            title="The melody into the chosen Sequencer lane at 1/16: up to 4 bars (64 steps) in one bank, longer over more banks chained (Session takes: the banks can be restored)">Melody → Seq {{ SEQ_LANE_CFG[themeMelodyLane].label }}</button>
           <span v-if="themeMsg" class="text-[10px] font-mono text-amber-200/80 truncate min-w-0">{{ themeMsg }}</span>
         </div>
 

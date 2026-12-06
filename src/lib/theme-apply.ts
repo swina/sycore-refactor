@@ -2,13 +2,14 @@
  * theme-apply.ts — a theme's extracted patterns (lib/theme-extract.ts) written into the apps, each
  * journaled as a Session take (the slot / bank it replaces can be restored).
  *   chords → the Chord Prog's active slot (up to 16 steps)
- *   melody → the Sequencer's banks from the active one (a bar each, up to the last bank), or with
+ *   melody → a Sequencer lane's (Main / Bass / Arp) banks from the active one (up to 4 bars = 64 steps each, up to the last bank), or with
  *            NEW SLOT the empty banks (no active step), the first of them made active; with more
  *            than one bar, the chain is set to them (Chain itself left as it is)
  */
-import { journaled } from '@/lib/session-takes'
+import { journaled, laneTakeApp } from '@/lib/session-takes'
 import { useChordProgStore, DEFAULT_CHORD_STEP, type ChordStep } from '@/stores/useChordProgStore'
-import { useStepSequencerStore, BANK_COUNT, CHAIN_COUNT } from '@/stores/useStepSequencerStore'
+import { useSeqLaneStore, BANK_COUNT, CHAIN_COUNT } from '@/stores/useStepSequencerStore'
+import { laneEvent, type SeqLane } from '@/lib/seq-lanes'
 import { beatsToDuration, type ThemeChord, type SeqStepOut } from '@/lib/theme-extract'
 
 export function applyThemeChords(chords: ThemeChord[]): { steps: number; dropped: number } {
@@ -37,13 +38,13 @@ export function melodyTargets(banks: { steps?: { active?: boolean }[] }[], from:
   return all.slice(0, Math.max(0, count))
 }
 
-export function applyThemeMelody(banks: SeqStepOut[][], target: MelodyTarget = 'active'): { banks: number[]; dropped: number } {
-  const seq = useStepSequencerStore()
+export function applyThemeMelody(banks: SeqStepOut[][], target: MelodyTarget = 'active', lane: SeqLane = 'main'): { banks: number[]; dropped: number } {
+  const seq = useSeqLaneStore(lane)
   const to = melodyTargets(seq.banks.slice(0, BANK_COUNT), seq.activeBankIndex, banks.length, target)
   const written: number[] = []
   to.forEach((i, k) => {
-    journaled('seq', i, () => {
-      seq.banks[i] = { ...seq.banks[i], steps: banks[k].map(s => ({ ...s })), numSteps: 16, basePatternLength: 16 }
+    journaled(laneTakeApp(lane), i, () => {
+      seq.banks[i] = { ...seq.banks[i], steps: banks[k].map(s => ({ ...s })), numSteps: banks[k].length, basePatternLength: banks[k].length }
       seq.banks = [...seq.banks]
     }, { note: 'melody from the theme', style: 'Theme melody' })
     written.push(i)
@@ -52,6 +53,6 @@ export function applyThemeMelody(banks: SeqStepOut[][], target: MelodyTarget = '
   // a new slot: it becomes the active bank (what the Sequencer shows and plays)
   if (target === 'new' && written.length) seq.setActiveBank(written[0])
   // the Sequencer plays its working copy of the active bank: reload it
-  if (written.length) window.dispatchEvent(new CustomEvent('seq-banks-reloaded'))
+  if (written.length) window.dispatchEvent(new CustomEvent(laneEvent(lane, 'banks-reloaded')))
   return { banks: written, dropped: banks.length - written.length }
 }

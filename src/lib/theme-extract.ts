@@ -114,8 +114,10 @@ export function beatsToDuration(beats: number): string {
   return ({ 2: '2n', 4: '1m', 8: '2m', 16: '4m', 32: '8m' } as Record<number, string>)[beats] ?? '1m'
 }
 
-/** The melody as Sequencer banks: one bar each (16 sixteenths), from the theme's first bar. */
-export function extractMelody(notes: ThemeNote[], opts: { t0: number; bpm: number; bars: number }): SeqStepOut[][] {
+/** The melody as Sequencer banks at 1/16, from the theme's first bar: a bank every `barsPerBank` bars
+ *  (default 1; 4 = up to 64 steps, the Sequencer's most), the last one only as long as the bars left.
+ *  A long note is tied up to its bank's end. */
+export function extractMelody(notes: ThemeNote[], opts: { t0: number; bpm: number; bars: number; barsPerBank?: number }): SeqStepOut[][] {
   const sixteenth = 60000 / (opts.bpm > 0 ? opts.bpm : 120) / 4
   const total = opts.bars * 16
   const cells: (ThemeNote | null)[] = Array(total).fill(null)
@@ -125,14 +127,16 @@ export function extractMelody(notes: ThemeNote[], opts: { t0: number; bpm: numbe
     if (!cells[i] || n.pitch > cells[i]!.pitch) cells[i] = n
   }
   const banks: SeqStepOut[][] = []
-  for (let bar = 0; bar < opts.bars; bar++) {
-    banks.push(Array.from({ length: 16 }, (_, k) => {
+  const per = Math.max(1, Math.min(4, Math.floor(opts.barsPerBank ?? 1)))
+  for (let bar = 0; bar < opts.bars; bar += per) {
+    const len = Math.min(per, opts.bars - bar) * 16
+    banks.push(Array.from({ length: len }, (_, k) => {
       const n = cells[bar * 16 + k]
       if (!n) return { active: false, notes: [60], velocity: 100, gate: 75, tieSteps: 0, param1Value: 64, param2Value: 64, edited: false }
-      const len = Math.max(1, Math.round(n.duration / sixteenth))
+      const steps = Math.max(1, Math.round(n.duration / sixteenth))
       return {
-        active: true, notes: [n.pitch], velocity: n.velocity, gate: len > 1 ? 90 : Math.min(100, Math.max(10, Math.round(n.duration / sixteenth * 100))),
-        tieSteps: Math.min(len - 1, 15 - k), param1Value: 64, param2Value: 64, edited: true, explicitNotes: true,
+        active: true, notes: [n.pitch], velocity: n.velocity, gate: steps > 1 ? 90 : Math.min(100, Math.max(10, Math.round(n.duration / sixteenth * 100))),
+        tieSteps: Math.min(steps - 1, len - 1 - k), param1Value: 64, param2Value: 64, edited: true, explicitNotes: true,
       }
     }))
   }

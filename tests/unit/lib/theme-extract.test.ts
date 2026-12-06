@@ -52,6 +52,14 @@ describe('theme: melody', () => {
     expect(banks[0][1].active).toBe(false)
     expect(banks[1][1]).toMatchObject({ active: true, notes: [76] })
   })
+  it('up to 4 bars in one bank (64 steps), longer over more banks; a tie crosses the bar line', () => {
+    // 120 BPM: a 1/16 = 125 ms, a bar = 2000 ms
+    const two = extractMelody([n(60, 1875, 500)], { t0: 0, bpm: BPM, bars: 2, barsPerBank: 4 })
+    expect(two.map(b => b.length)).toEqual([32])
+    expect(two[0][15]).toMatchObject({ active: true, notes: [60], tieSteps: 3 })   // over the bar line
+    const six = extractMelody([n(62, 0, 100)], { t0: 0, bpm: BPM, bars: 6, barsPerBank: 4 })
+    expect(six.map(b => b.length)).toEqual([64, 32])
+  })
   it('two notes on one step: the highest', () => {
     const [b] = extractMelody([n(67, 0, 100), n(71, 10, 100)], { t0: 0, bpm: BPM, bars: 1 })
     expect(b[0].notes).toEqual([71])
