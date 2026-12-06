@@ -38,15 +38,17 @@ export function stepIn<T>(list: T[], current: T, dir: number): T | undefined {
 //                            type (a press switches TYPE All / Category), category (the CATEGORY
 //                            knob: the CC value picks a category of the open bank) — on the
 //                            active instrument
+//   vdp_device_next / _prev  the combo's virtual instrument: a press steps to the next / previous one
+//   vdp_device               the combo itself: a button / note steps to the next one, a knob picks by value
 //   vdp_slot_<n>:<device>    saved sound slot n (1-8) of the selected channel (a press recalls it)
 // Actions learned before they were per instance (vdp_<action>:<device>) read as vdp_<action>.
-export type VdpAction = 'preset_next' | 'preset_prev' | 'ch_next' | 'ch_prev' | 'type' | 'category'
+export type VdpAction = 'preset_next' | 'preset_prev' | 'ch_next' | 'ch_prev' | 'type' | 'category' | 'device_next' | 'device_prev' | 'device'
 export type VdpParam =
   | { kind: 'cc'; device: string; cc: number }
   | { kind: VdpAction }
   | { kind: 'slot'; device: string; slot: number }   // 0-based
 
-const VDP_ACTIONS: readonly VdpAction[] = ['preset_next', 'preset_prev', 'ch_next', 'ch_prev', 'type', 'category']
+const VDP_ACTIONS: readonly VdpAction[] = ['preset_next', 'preset_prev', 'ch_next', 'ch_prev', 'type', 'category', 'device_next', 'device_prev', 'device']
 
 export const vdpCcParam = (device: string, cc: number) => `vdp_cc:${device}:${cc}`
 export const vdpActionParam = (action: VdpAction) => `vdp_${action}`

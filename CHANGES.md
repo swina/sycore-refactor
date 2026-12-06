@@ -16,6 +16,12 @@ A running log of new features added to SY.CORE, newest first.
 
 ## 2026-12-05
 
+- **Virtual Device: Category is a button on the display** (branch `feat/scenario-workspaces`): in TYPE Category the dial under the display is gone; the display's Category line becomes a button with the category's name (and 3/12) — a click goes to the next category of the open bank (its first preset is sent), right-click: MIDI Learn as before (a button steps, a knob picks by value). The Sounds pads move up under the display. `VirtualDeviceView.vue`.
+
+- **Virtual Device: Device ▼ / ▲ with MIDI Learn** (branch `feat/scenario-workspaces`): two buttons next to the virtual-instrument combo step to the previous / next instrument (wraps). Right-click: MIDI Learn, once for the Virtual Device instance (`vdp_device_prev` / `vdp_device_next`); a momentary button steps on its press only, a note on Note On. The combo itself is learnable too (right-click, `vdp_device`): a button / note steps to the next instrument, a knob picks one by its value. `lib/virtual-device.ts`, `useVirtualDeviceStore.ts` (`stepDevice`, `setDeviceFromCc`), `useMidiCCListener.js`, `VirtualDeviceView.vue`, tests.
+
+- **Virtual Device: the 8 sound slots on the face** (branch `feat/scenario-workspaces`): after the Category selector, the selected channel's 8 saved sounds as pads on the device face (name, LED on the selected one). Click selects and recalls (as the Sounds pads); right-click: MIDI Learn, with the same params as the Sounds pads, so a mapping drives both. Saving and deleting stay in the Sounds section. `VirtualDeviceView.vue`.
+
 - **MicroFreak Editor: the panel fits the window both ways** (branch `feat/scenario-workspaces`): the hardware panel scaled on the window's width only, so a wide window made it taller than the body and hid the status line. Now it scales to fit width and height (keeping its proportions, up to 1.6×, down to 0.5× — below that the body scrolls): resize the window horizontally or vertically and the status line stays in view. `MicroFreakHardwarePanel.vue`.
 
 ## 2026-12-04

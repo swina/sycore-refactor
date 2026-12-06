@@ -137,6 +137,20 @@ export const useVirtualDeviceStore = defineStore('virtualDevice', () => {
     dispatch('device-pc-select', { deviceName: device, channel: ch + 1 })
   }
 
+  /** The combo's virtual instrument: the next / previous one (wraps). */
+  function stepDevice(dir: number) {
+    const next = stepIn(devices.value, activeDevice.value, dir)
+    if (next != null && next !== activeDevice.value) selectedDevice.value = next
+  }
+
+  /** The combo learned on a knob: the CC value (0..127) spread over the virtual instruments. */
+  function setDeviceFromCc(value: number) {
+    const n = devices.value.length
+    if (!n) return
+    const next = devices.value[Math.min(n - 1, Math.floor((value / 128) * n))]
+    if (next !== activeDevice.value) selectedDevice.value = next
+  }
+
   function stepChannel(device: string, dir: number) {
     const next = stepIn(channels(device), channel(device), dir)
     if (next != null) setChannel(device, next)
@@ -369,7 +383,7 @@ export const useVirtualDeviceStore = defineStore('virtualDevice', () => {
   }
 
   return {
-    selectedDevice, ccValues, sounds, browseScope, devices, activeDevice, lastRecalledId, recallSlot, soundAt,
+    selectedDevice, ccValues, sounds, browseScope, devices, activeDevice, lastRecalledId, recallSlot, soundAt, stepDevice, setDeviceFromCc,
     selectedSlot, selectedSlotOf, selectSlot, lcdThemeId, lcdThemes, lcdThemeOf, setLcdTheme,
     ccTable, isCcMapped, bankOf, channels, channel, setChannel, stepChannel, presetState, stepPreset,
     toggleBrowseScope, categories, categoryIndex, selectCategory, stepCategory, setCategoryFromCc,

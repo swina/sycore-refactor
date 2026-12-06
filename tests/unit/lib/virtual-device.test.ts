@@ -44,6 +44,7 @@ describe('MIDI Learn params', () => {
     expect(parseVdpParam(vdpActionParam('type'))).toEqual({ kind: 'type' })
     expect(parseVdpParam(vdpActionParam('category'))).toEqual({ kind: 'category' })
     expect(parseVdpParam(vdpActionParam('ch_prev'))).toEqual({ kind: 'ch_prev' })
+    expect(parseVdpParam(vdpActionParam('device_next'))).toEqual({ kind: 'device_next' })
     // learned per instrument before: same action, on the active instrument
     expect(parseVdpParam('vdp_ch_prev:Emu X3')).toEqual({ kind: 'ch_prev' })
     expect(parseVdpParam(vdpSlotParam(7, 'Emu:X3'))).toEqual({ kind: 'slot', device: 'Emu:X3', slot: 7 })

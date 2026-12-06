@@ -187,10 +187,24 @@ function openCcTable() {
             :class="themeId === t.id ? 'border-white ring-1 ring-white/60' : 'border-neutral-600'"
             :style="{ background: `linear-gradient(135deg, ${t.bg[0]} 50%, ${t.text} 50%)` }" />
         </div>
-        <select v-if="deviceOptions.length && !showCategories" :value="device" @change="e => vd.selectedDevice = e.target.value"
-          class="bg-neutral-900 border border-white/10 rounded px-2 py-1 text-[11px] text-white font-mono max-w-[200px]" title="Virtual instrument">
-          <option v-for="d in deviceOptions" :key="d" :value="d">{{ d }}</option>
-        </select>
+        <div v-if="deviceOptions.length && !showCategories" class="flex items-center gap-0.5">
+          <button v-for="b in [['device_prev', -1, 'Previous'], ['device_next', 1, 'Next']]" :key="b[0]"
+            class="relative p-1 rounded hover:bg-white/10 text-neutral-400 hover:text-white disabled:opacity-30"
+            :disabled="vd.devices.length < 2" :title="`${b[2]} virtual instrument (right-click: MIDI Learn)`"
+            @click="vd.stepDevice(b[1])"
+            @contextmenu.prevent="learnMenu($event, vdpActionParam(b[0]), `Device ${b[1] < 0 ? '▼' : '▲'}`, true)">
+            <component :is="b[1] < 0 ? ChevronDown : ChevronUp" class="w-3.5 h-3.5" />
+            <span v-if="learnMark(vdpActionParam(b[0]))" class="absolute top-0 right-0 w-1.5 h-1.5 rounded-full" :class="learnMark(vdpActionParam(b[0]))" />
+          </button>
+          <div class="relative" @contextmenu.prevent="learnMenu($event, vdpActionParam('device'), 'Device', true)">
+            <select :value="device" @change="e => vd.selectedDevice = e.target.value"
+              class="bg-neutral-900 border border-white/10 rounded px-2 py-1 text-[11px] text-white font-mono max-w-[200px]"
+              title="Virtual instrument (right-click: MIDI Learn — a button steps to the next one, a knob picks by value)">
+              <option v-for="d in deviceOptions" :key="d" :value="d">{{ d }}</option>
+            </select>
+            <span v-if="learnMark(vdpActionParam('device'))" class="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full pointer-events-none" :class="learnMark(vdpActionParam('device'))" />
+          </div>
+        </div>
         <button class="p-1.5 rounded hover:bg-white/10 text-neutral-400 hover:text-white" title="Open in Program Change"
           @click="device && dispatch('device-pc-open', { deviceName: device })">
           <Music2 class="w-3.5 h-3.5" />
@@ -251,9 +265,21 @@ function openCcTable() {
           <div class="text-2xl leading-tight mt-0.5 truncate" :class="preset?.soundName ? '' : 'text-(--lcd-text)/40'">
             {{ preset?.soundName ?? 'No preset' }}
           </div>
+          <!-- Category: in TYPE Category a button on the display — a click goes to the next category of
+               the open bank (its first preset is sent); right-click: MIDI Learn (button steps, knob picks) -->
           <div class="flex justify-between items-end text-[10px] min-h-[1em]">
             <span class="text-[8px] uppercase tracking-widest text-(--lcd-text)/40">Category</span>
-            <span>{{ preset?.category || '' }}<template v-if="vd.browseScope === 'category' && categoryCount"> · {{ categoryCount }}</template></span>
+            <button v-if="vd.browseScope === 'category'"
+              class="relative flex items-center gap-1 -mr-1 px-1 rounded border border-(--lcd-text)/40 hover:border-(--lcd-bright) hover:text-(--lcd-bright) disabled:opacity-40"
+              :disabled="!categoryList.length"
+              :title="categoryList.length ? 'Next category — its first preset is sent (right-click: MIDI Learn)' : 'No categories in the open bank'"
+              @click="vd.stepCategory(device, 1)"
+              @contextmenu.prevent="learnMenu($event, vdpActionParam('category'), 'Category', true)">
+              {{ preset?.category || (categoryList.length ? categoryList[categoryIdx] : 'none in the open bank') }}<template v-if="categoryCount"> · {{ categoryCount }}</template>
+              <ChevronRight class="w-3 h-3" />
+              <span v-if="learnMark(vdpActionParam('category'))" class="absolute -top-1 -right-1 w-1.5 h-1.5 rounded-full" :class="learnMark(vdpActionParam('category'))" />
+            </button>
+            <span v-else>{{ preset?.category || '' }}</span>
           </div>
           <!-- track key · Chord Prog chord · tempo (like the toolbar) -->
           <div class="grid grid-cols-3 items-end text-base leading-tight mt-1 pt-0.5 border-t border-(--lcd-text)/20">
@@ -269,18 +295,26 @@ function openCcTable() {
           </div>
         </div>
 
-        <!-- TYPE Category: a knob through the open bank's categories (sends each one's first preset) -->
-        <div v-if="vd.browseScope === 'category'" class="flex items-center gap-2 mt-1.5 px-1 text-[9px] font-black uppercase tracking-widest text-neutral-800">
-          <div class="relative" :title="categoryList.length ? 'Category: turn to pick one — its first preset is sent (right-click: MIDI Learn)' : 'No categories in the open bank'"
-            @contextmenu.prevent="learnMenu($event, vdpActionParam('category'), 'Category', true)">
-            <KnobDial :model-value="categoryIdx" :min="0" :max="Math.max(1, categoryList.length - 1)" :step="1" :size="30"
-              :show-value="false" :color="theme.accent" @change="v => v !== categoryIdx && vd.selectCategory(device, v)" />
-            <span v-if="learnMark(vdpActionParam('category'))" class="absolute top-0 right-0 w-1.5 h-1.5 rounded-full" :class="learnMark(vdpActionParam('category'))" />
+        <!-- Sounds: the channel's 8 saved slots as pads on the face (click: select & recall; right-click:
+             MIDI Learn — the same params as the Sounds pads below, so one mapping drives both) -->
+        <div class="flex items-center gap-2 mt-1.5 px-1">
+          <span class="text-[9px] font-black uppercase tracking-widest text-neutral-800 shrink-0">Sounds</span>
+          <div class="flex-1 grid grid-cols-8 gap-1 min-w-0">
+            <button v-for="(s, i) in soundSlots" :key="'face-' + (s?.id ?? i)"
+              class="relative flex flex-col items-center min-w-0 rounded-md px-1 pt-1 pb-0.5 border shadow transition-colors"
+              :class="selectedSlot === i
+                ? 'bg-gradient-to-b from-neutral-600 to-neutral-800 border-neutral-900 text-neutral-50'
+                : 'bg-gradient-to-b from-neutral-400 to-neutral-600 border-neutral-700 text-neutral-900 hover:from-neutral-300'"
+              :title="s ? `Slot ${i + 1}: ${s.name} — recall on CH ${channel + 1} (right-click: MIDI Learn)` : `Slot ${i + 1}: empty — select it to save here (right-click: MIDI Learn)`"
+              @click="onSlotClick(i, s)"
+              @contextmenu.prevent="learnMenu($event, vdpSlotParam(i, device), `Sound slot ${i + 1}`)">
+              <span class="w-1.5 h-1.5 rounded-full mb-0.5"
+                :class="selectedSlot === i ? 'bg-(--lcd-bright) shadow-[0_0_4px_var(--lcd-bright)]' : (s ? 'bg-neutral-800/70' : 'bg-neutral-700/30')"
+                :style="{ '--lcd-bright': theme.bright }" />
+              <span class="text-[9px] font-mono leading-tight truncate w-full text-center" :class="s ? '' : 'opacity-50'">{{ s ? s.name : i + 1 }}</span>
+              <span v-if="slotMark(i)" class="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full" :class="slotMark(i)" />
+            </button>
           </div>
-          Category
-          <span class="font-mono normal-case tracking-normal text-[10px] text-neutral-900 truncate">
-            {{ categoryList.length ? categoryList[categoryIdx] : 'none in the open bank' }}
-          </span>
         </div>
       </div>
 

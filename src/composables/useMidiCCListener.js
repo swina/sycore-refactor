@@ -302,6 +302,18 @@ export function applyParamValue(fieldName, val, fromNote = false, stores = {}) {
     if (!p) return
     const vd = stores.vdStore ?? useVirtualDeviceStore()
     if (p.kind === 'cc') { vd.setCc(p.device, p.cc, val); return }
+    // the combo learned itself: a button / note steps to the next instrument, a knob picks by value
+    if (p.kind === 'device') {
+      const mode = fromNote ? 'button' : categoryMode.classify(fieldName, val)
+      if (mode === 'knob') vd.setDeviceFromCc(val)
+      else if (mode === 'button' && buttonEdges.fires(fieldName, val, fromNote, performance.now())) vd.stepDevice(1)
+      return
+    }
+    // the combo's virtual instrument: a press steps (momentary fires on its press only)
+    if (p.kind === 'device_next' || p.kind === 'device_prev') {
+      if (buttonEdges.fires(fieldName, val, fromNote, performance.now())) vd.stepDevice(p.kind === 'device_next' ? 1 : -1)
+      return
+    }
     const device = p.kind === 'slot' ? p.device : vd.activeDevice
     if (!device && p.kind !== 'type') return
     if (p.kind === 'category') {

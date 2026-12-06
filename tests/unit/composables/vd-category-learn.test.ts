@@ -16,6 +16,8 @@ function fakeVd() {
     setCategoryFromCc: (d: string, v: number) => calls.push(`${d === 'X3' ? '' : d}cc${v}`),
     stepPreset: (d: string, dir: number) => calls.push(`${d}:preset${dir}`),
     stepChannel: (d: string, dir: number) => calls.push(`${d}:ch${dir}`),
+    stepDevice: (dir: number) => calls.push(`device${dir}`),
+    setDeviceFromCc: (v: number) => calls.push(`devcc${v}`),
   }
 }
 
@@ -63,5 +65,22 @@ describe('MIDI Learn → Virtual Device CATEGORY (vdp_category)', () => {
     vd.activeDevice = 'Y'
     applyParamValue('vdp_preset_prev', 0, true, stubs(vd))
     expect(vd.calls).toEqual(['X3:preset1', 'X3:ch-1', 'Y:preset-1'])
+  })
+
+  it('Device ▼▲ (momentary) steps the virtual instrument on the press only; a note on Note On', () => {
+    const vd = fakeVd()
+    for (const v of [127, 0, 127, 0]) applyParamValue('vdp_device_next', v, false, stubs(vd))
+    applyParamValue('vdp_device_prev', 100, true, stubs(vd))
+    expect(vd.calls).toEqual(['device1', 'device1', 'device-1'])
+  })
+
+  it('the Device combo: a button steps, a knob picks by value', () => {
+    const vd = fakeVd()
+    for (const v of [127, 0]) applyParamValue('vdp_device', v, false, stubs(vd))
+    applyParamValue('vdp_device', 60, true, stubs(vd))
+    expect(vd.calls).toEqual(['device1', 'device1'])
+    const knob = fakeVd()
+    for (const v of [30, 31, 32]) applyParamValue('vdp_device', v, false, stubs(knob))
+    expect(knob.calls.length).toBe(3)
   })
 })
