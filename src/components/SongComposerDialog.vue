@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileInvite from '@/components/ProfileInvite.vue'
 // Song Composer (lib/song-composer.ts): key + mode + style + tempo → a song plan, written by the AI
 // or Built-in (lib/song-gen.ts: no AI — a form, sections that belong together, Drums / Sequencer
 // selectable) → the plan is shown (sections, form, issues) → Load puts it into Chord Prog (slots +
@@ -205,6 +206,7 @@ const sectionName = (id: string) => plan.value?.sections.find(s => s.id === id)?
         <div v-if="!builtin && !aiStore.isConfigured" class="bg-amber-900/20 border border-amber-800/50 rounded-lg p-3 text-sm text-amber-300">
           AI Agent not configured. Open AI Agent settings to set up a provider and model.
         </div>
+        <ProfileInvite v-if="!builtin && !aiStore.apiKey" what="your AI key" @go="emit('close')" />
 
         <!-- input: Built-in -->
         <div v-if="builtin" class="space-y-3">

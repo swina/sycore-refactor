@@ -1,4 +1,5 @@
 <script setup>
+import ProfileInvite from '@/components/ProfileInvite.vue'
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useDraggableResizable } from '@/composables/useDraggableResizable'
 import MacOsButtons from '@/components/ui/MacOsButtons.vue'
@@ -530,7 +531,9 @@ onUnmounted(() => {
               Add yours in your profile settings.
             </p>
           </div>
+          <ProfileInvite what="your Freesound key" class="max-w-[320px]" @go="uiStore.isFreesoundBrowserOpen = false" />
           <button
+            v-if="!authStore.isGuest && !authStore.keysLocked"
             @click="uiStore.isFreesoundBrowserOpen = false; uiStore.isProfileOpen = true"
             class="px-4 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 text-[10px] font-black uppercase tracking-widest hover:bg-amber-500/20 transition-colors"
           >

@@ -112,13 +112,13 @@ async function loadStarterPresets() {
         <!-- Step 1: Login / Register form -->
         <template v-else>
           <div class="text-center mb-6">
-            <h2 class="text-xl font-black text-white mb-2 tracking-tight">
-              {{ isLogin ? 'Welcome Back' : 'Create Profile' }}
+ <h2 class="text-xl font-black text-white mb-2 tracking-tight">
+              {{ isLogin ? 'Personal profile' : 'Create a personal profile' }}
             </h2>
             <p class="text-sm text-neutral-400">
-              {{ isLogin ? 'Sign in to your profile' : 'Sign up for a new profile' }}
+              Optional — only for notifications, your Freesound key and your AI key.
             </p>
-          
+
           </div>
 
           <div v-if="error" class="mb-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-500 text-xs font-bold">
@@ -189,9 +189,11 @@ async function loadStarterPresets() {
             >
               {{ isLogin ? 'Create a Profile' : 'Sign In Instead' }}
             </button>
-            <div class="text-xs text-neutral-400 bg-rose-800 p-1 rounded-lg mb-1 border border-rose-200 text-center">
-                To create a profile is only necessary in order to protect your data and preferences locally. No data is ever sent to a server or published anywhere.<div>If you choose to subscribe to notifications, you will receive updates about new features and improvements. </div>
-              </div>
+            <div class="text-[11px] text-neutral-400 bg-neutral-950 p-2 rounded-lg border border-neutral-800 text-left space-y-1">
+              <div>SY.CORE works fully without a profile: your work (patterns, banks, MIDI Flow, devices…) belongs to this computer either way.</div>
+              <div>Why a profile: other people may use this computer. Your keys are <b class="text-neutral-200">encrypted with your password</b>, so nobody else using SY.CORE here can read or use them. Forgot the password? Only the keys are lost — you enter them again.</div>
+              <div>Nothing is sent to a server; with notifications on, you get updates about new features.</div>
+            </div>
           </div>
         </template>
       </div>

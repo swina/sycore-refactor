@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileInvite from '@/components/ProfileInvite.vue'
 import { ref, computed, onMounted } from 'vue'
 import { X, Sparkles, Check, AlertTriangle, Loader2 } from 'lucide-vue-next'
 import { useAiAgentStore } from '@/stores/useAiAgentStore'
@@ -125,6 +126,7 @@ onMounted(async () => {
         </div>
 
         <div class="space-y-3">
+          <ProfileInvite what="your AI key" />
           <label class="text-xs font-black uppercase tracking-widest text-neutral-400">API Key</label>
           <input
             v-model="apiKeyInput"

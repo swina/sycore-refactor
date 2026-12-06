@@ -111,6 +111,7 @@ Creative continuity: You can switch from composition (STUDIO DEV) to execution (
 | Guide | Description |
 |-------|-------------|
 | [Module Manager & AI Settings](./SYCORE_MODULE_MANAGER.md) | Configure which modules are enabled in the UI and set up AI providers for generative features |
+| [Personal profile](./SYCORE_PERSONAL_PROFILE.md) | SY.CORE works without registration; an optional profile only for notifications, the Freesound key and the AI key — encrypted with its password |
 | [User Session — Backup & Restore](./SYCORE_SESSION_MANAGER.md) | Export your full user data set (presets, Chord Progressions, MIDI Flow routing, Controller Designer & Mixer configs, mappings, settings) to a single JSON file and restore it later |
 
 ---

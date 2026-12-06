@@ -54,6 +54,7 @@ const CATEGORIES = [
     color: 'text-amber-400',
     items: [
       { id: 'module-manager', label: 'Module Manager & AI Settings', file: 'SYCORE_MODULE_MANAGER' },
+      { id: 'personal-profile', label: 'Personal profile (optional)', file: 'SYCORE_PERSONAL_PROFILE' },
       { id: 'session',        label: 'User Session — Backup & Restore', file: 'SYCORE_SESSION_MANAGER' },
     ],
   },

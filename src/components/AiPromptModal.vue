@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProfileInvite from '@/components/ProfileInvite.vue'
 import { ref, computed } from 'vue'
 import { X, Sparkles, Loader2, Check, RotateCcw, Clock, History } from 'lucide-vue-next'
 import { useAiAgentStore } from '@/stores/useAiAgentStore'
@@ -150,6 +151,7 @@ function handleDiscard() {
         <div v-else-if="!aiStore.isConfigured" class="bg-amber-900/20 border border-amber-800/50 rounded-lg p-3 text-sm text-amber-300">
           AI Agent not configured. Open AI Agent settings to set up a provider and model.
         </div>
+        <ProfileInvite v-if="!aiStore.apiKey" what="your AI key" @go="emit('close')" />
 
         <template v-if="!hasResult">
           <!-- Last prompt indicator -->
