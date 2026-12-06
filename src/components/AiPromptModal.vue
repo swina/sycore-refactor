@@ -3,7 +3,7 @@ import { ref, computed } from 'vue'
 import { X, Sparkles, Loader2, Check, RotateCcw, Clock, History } from 'lucide-vue-next'
 import { useAiAgentStore } from '@/stores/useAiAgentStore'
 import { sendAiPrompt } from '@/lib/ai-service'
-import { userKey } from '@/lib/userKey'
+import { personalKey } from '@/lib/userKey'
 
 const props = defineProps<{
   systemPrompt: string
@@ -44,7 +44,7 @@ const appId = computed(() => props.appKey || defaultAppKey())
 
 function loadLastPrompt() {
   try {
-    return localStorage.getItem(userKey(`${LS_LAST_PROMPT}_${appId.value}`)) ?? ''
+    return localStorage.getItem(personalKey(`${LS_LAST_PROMPT}_${appId.value}`)) ?? ''
   } catch { return '' }
 }
 
@@ -55,7 +55,7 @@ function persistLastPrompt() {
   if (!text) return
   lastPrompt.value = text
   try {
-    localStorage.setItem(userKey(`${LS_LAST_PROMPT}_${appId.value}`), text)
+    localStorage.setItem(personalKey(`${LS_LAST_PROMPT}_${appId.value}`), text)
   } catch {}
 }
 

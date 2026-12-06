@@ -449,10 +449,10 @@ onUnmounted(() => {
         <button
           v-if="authStore.user"
           @click="uiStore.isProfileOpen = true"
-          title="Profile"
+          :title="authStore.isGuest ? 'Guest — Personal profile (optional): notifications, Freesound and AI keys' : `Profile — ${authStore.user.email}`"
           class="w-8 h-8 flex items-center justify-center hover:bg-synth-neon/40 rounded-full transition-all active:scale-90"
         >
-          <User class="w-5 h-5 text-synth-neon" />
+          <User class="w-5 h-5" :class="authStore.isGuest ? 'text-neutral-500' : 'text-synth-neon'" />
         </button>
       </div>
 

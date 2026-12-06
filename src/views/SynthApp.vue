@@ -168,11 +168,11 @@ const { restoreSubscription, isSubscribed, subscribe } = usePushNotifications()
 const { minimizedModals } = useMinimizedModals()
 
 
-// Init push notifications for any logged-in user — prompts for browser
+// Init push notifications for a personal profile (not the guest) — prompts for browser
 // permission on first visit so they're added to the subscriber list; only
 // the superadmin can actually broadcast to it (see AdminPanel.vue / sendPush).
 onMounted(async () => {
-  if (authStore.user && !IS_DEMO) {
+  if (authStore.user && !authStore.isGuest && !IS_DEMO) {
     await restoreSubscription()
     if (!isSubscribed.value) await subscribe()
   }

@@ -4,14 +4,14 @@ import { useAuthStore } from './useAuthStore'
 import { getProvider, AI_PROVIDERS } from '@/constants/ai-providers'
 import { testConnection } from '@/lib/ai-service'
 import { db, getDoc, setDoc, doc } from '@/lib/idb'
-import { userKey } from '@/lib/userKey'
+import { personalKey } from '@/lib/userKey'
 
-const LS_CONFIG_KEY = userKey('SYCORE_AI_CONFIG')
-const LS_API_KEY = userKey('SYCORE_AI_API_KEY')
+// personal (open-access): the profile's, read at use time
+const lsConfigKey = () => personalKey('SYCORE_AI_CONFIG')
 
 function loadFromLS(): { selectedProvider: string; model: string; endpoint: string; apiKey: string } | null {
   try {
-    const raw = localStorage.getItem(LS_CONFIG_KEY)
+    const raw = localStorage.getItem(lsConfigKey())
     if (raw) return JSON.parse(raw)
   } catch {}
   return null
@@ -19,7 +19,7 @@ function loadFromLS(): { selectedProvider: string; model: string; endpoint: stri
 
 function saveToLS(data: { selectedProvider: string; model: string; endpoint: string; apiKey: string }) {
   try {
-    localStorage.setItem(LS_CONFIG_KEY, JSON.stringify(data))
+    localStorage.setItem(lsConfigKey(), JSON.stringify(data))
   } catch {}
 }
 

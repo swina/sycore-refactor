@@ -7,6 +7,7 @@
  * from '@/lib/idb' continue to work unchanged.
  */
 
+import { WORK_UID } from '@/lib/work-uid';
 import { openDb, addListener, removeListener, notifyListeners } from './connection';
 
 // ---------------------------------------------------------------------------
@@ -66,7 +67,8 @@ function parsePath(segments: PathSegments): { store: string; key: string } {
     return { store, key };
   }
   if (segments.length === 4) {
-    const [, uid, collectionName, docId] = segments;
+    // users/<uid>/<collection>/<id>: work data, the computer's whoever is logged in (lib/work-uid.ts)
+    const [, , collectionName, docId] = segments;
     const storeMap: Record<string, string> = {
       presets: 'user_presets',
       playlists: 'user_playlists',
@@ -79,7 +81,7 @@ function parsePath(segments: PathSegments): { store: string; key: string } {
     };
     const store = storeMap[collectionName];
     if (!store) throw new Error(`Unsupported sub-collection: ${collectionName}`);
-    return { store, key: `${uid}__${docId}` };
+    return { store, key: `${WORK_UID}__${docId}` };
   }
   throw new Error(`Invalid path segments: ${segments.join('/')}`);
 }
@@ -232,8 +234,7 @@ export async function getDocs(target: CollectionReference | Query): Promise<Quer
 
   // Filter by user if it's a sub-collection
   if (colRef._segments.length === 3) {
-    const uid = colRef._segments[1];
-    all = all.filter((r: any) => r.id?.startsWith(`${uid}__`));
+    all = all.filter((r: any) => r.id?.startsWith(`${WORK_UID}__`));
   }
 
   const docs = all.map((raw: any) => {
@@ -325,7 +326,8 @@ export async function deleteDocs(refs: DocumentReference[]): Promise<void> {
   notifyListeners(store);
 }
 
-export async function clearCollectionRange(store: string, prefix: string): Promise<void> {
+export async function clearCollectionRange(store: string, _uid: string): Promise<void> {
+  const prefix = WORK_UID;   // callers pass the user's uid: the work data is the computer's (lib/work-uid.ts)
   console.log(`[IDB] Clearing range in ${store} with prefix: ${prefix}`);
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {

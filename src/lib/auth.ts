@@ -7,6 +7,7 @@
 
 import { db as idb, setDoc, getDoc, getDocs, doc, collection } from './idb';
 import { IS_DEMO, demoGuestUser } from './demo';
+import { WORK_UID } from './work-uid';
 
 // ---------------------------------------------------------------------------
 // Types (mirrors FirebaseUser shape)
@@ -49,6 +50,26 @@ function notify(user: LocalUser | null) {
   _listeners.forEach(fn => fn(user));
 }
 
+// ---------------------------------------------------------------------------
+// Guest: SY.CORE opens with no login. The personal profile (this local login) is only for what is
+// personal — notifications, the Freesound and AI keys — so nobody else using this computer uses them.
+// ---------------------------------------------------------------------------
+// 'anon': the prefix userKey() already gives when nobody is logged in (lib/userKey.ts) — one place for the guest's data
+export const GUEST_UID = WORK_UID;
+export function guestUser(): LocalUser {
+  return {
+    uid: GUEST_UID,
+    email: '',
+    emailVerified: false,
+    isAnonymous: true,
+    displayName: 'Guest',
+    providerData: [{ providerId: 'guest', displayName: 'Guest', email: '' }],
+  };
+}
+/** The demo build keeps its own guest (its data under 'demo-guest'). Not stored as a session. */
+const defaultGuest = (): LocalUser => (IS_DEMO ? demoGuestUser() : guestUser());
+export const isGuestUser = (u: LocalUser | null | undefined) => !!u?.isAnonymous;
+
 // Restore session from localStorage on module load
 (function restoreSession() {
   try {
@@ -58,16 +79,14 @@ function notify(user: LocalUser | null) {
       _currentUser = u;
       // Defer notification to next tick so listeners can be added first
       setTimeout(() => notify(_currentUser), 0);
-    } else if (IS_DEMO) {
-      // demo build: no login — a guest session, kept like a real one
-      _currentUser = demoGuestUser();
-      localStorage.setItem(SESSION_KEY, JSON.stringify(_currentUser));
-      setTimeout(() => notify(_currentUser), 0);
     } else {
-      setTimeout(() => notify(null), 0);
+      // no login: the guest (docs/plans/open-access.md phase 1) — the whole app, no profile
+      _currentUser = defaultGuest();
+      setTimeout(() => notify(_currentUser), 0);
     }
   } catch (_) {
-    setTimeout(() => notify(null), 0);
+    _currentUser = defaultGuest();
+    setTimeout(() => notify(_currentUser), 0);
   }
 })();
 
@@ -78,9 +97,10 @@ export const auth = {
   get currentUser(): LocalUser | null { return _currentUser; },
 
   signOut(): Promise<void> {
-    _currentUser = null;
+    // back to the guest: the app goes on, without the profile's personal things
+    _currentUser = defaultGuest();
     localStorage.removeItem(SESSION_KEY);
-    notify(null);
+    notify(_currentUser);
     return Promise.resolve();
   }
 };

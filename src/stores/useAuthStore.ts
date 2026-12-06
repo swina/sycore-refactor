@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { auth, onAuthStateChanged, type LocalUser } from '@/lib/auth'
+import { auth, onAuthStateChanged, isGuestUser, type LocalUser } from '@/lib/auth'
 import { db, getDoc, getDocs, collection, query, doc, setDoc } from '@/lib/idb'
 import { DEFAULT_ROLES_CONFIG, type RoleConfig } from '@/lib/roles'
 import type { UserProfile, UserRole } from '@/types/user'
@@ -13,16 +13,31 @@ export const useAuthStore = defineStore('auth', () => {
   const loadingAuth = ref(true)
 
   const isAdmin = computed(() => user.value?.email === ADMIN_EMAIL)
+  /** No personal profile: the whole app, no notifications / Freesound / AI keys (docs/plans/open-access.md). */
+  const isGuest = computed(() => isGuestUser(user.value))
 
+  // Role limits (lib/roles.ts) only in a build that asks for them (VITE_ROLE_LIMITS=1, a future hosted
+  // edition): the local app is the whole app for everyone, guest included (open-access D2).
+  const ROLE_LIMITS = import.meta.env.VITE_ROLE_LIMITS === '1'
   function getLimits(role?: UserRole): RoleConfig {
-    const r = role || profile.value?.role || 'demo'
     const rolesConfig = DEFAULT_ROLES_CONFIG
+    if (!ROLE_LIMITS) return rolesConfig.producer
+    const r = role || profile.value?.role || 'demo'
     return rolesConfig[r as keyof typeof rolesConfig] || rolesConfig.demo
   }
 
   async function loadProfile(firebaseUser: LocalUser | null): Promise<void> {
     if (!firebaseUser) {
       profile.value = null
+      loadingAuth.value = false
+      return
+    }
+    if (isGuestUser(firebaseUser)) {
+      // the guest's profile lives in memory: never written to 'users' (so it never becomes the first user / admin)
+      profile.value = {
+        uid: firebaseUser.uid, id: firebaseUser.uid, email: '', role: 'producer' as UserRole,
+        createdAt: new Date().toISOString(), generationsCount: 0,
+      }
       loadingAuth.value = false
       return
     }
@@ -65,7 +80,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function saveFreesoundApiKey(key: string): Promise<void> {
-    if (!user.value) return
+    if (!user.value || isGuest.value) return
     const trimmed = (key || '').trim()
     const userRef = doc(db, 'users', user.value.uid)
     await setDoc(userRef, { freesoundApiKey: trimmed } as any, { merge: true })
@@ -73,7 +88,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function saveAiApiKey(key: string): Promise<void> {
-    if (!user.value) return
+    if (!user.value || isGuest.value) return
     const trimmed = (key || '').trim()
     const userRef = doc(db, 'users', user.value.uid)
     await setDoc(userRef, { aiApiKey: trimmed } as any, { merge: true })
@@ -81,14 +96,14 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function logout(): Promise<void> {
-    await auth.signOut()
-    user.value    = null
-    profile.value = null
+    await auth.signOut()                 // back to the guest (onAuthStateChanged sets it)
+    user.value = auth.currentUser
+    await loadProfile(auth.currentUser)
   }
 
   return {
     user, profile, loadingAuth,
-    isAdmin,
+    isAdmin, isGuest,
     getLimits, init, logout, saveFreesoundApiKey, saveAiApiKey,
   }
 })

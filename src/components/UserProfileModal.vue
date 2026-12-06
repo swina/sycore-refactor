@@ -3,13 +3,17 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Copy, Eye, EyeOff, Check, Bell } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { useUiStore } from '@/stores/useUiStore'
 import { usePushNotifications } from '@/composables/usePushNotifications'
 import ModalShell from '@/components/ui/ModalShell.vue'
 import SyButton from '@/components/ui/SyButton.vue'
+import ProfileDataImport from '@/components/ProfileDataImport.vue'
 
 const emit = defineEmits(['close'])
 
 const authStore = useAuthStore()
+const uiStore   = useUiStore()
+function openLogin() { emit('close'); uiStore.isAuthModalOpen = true }
 const router    = useRouter()
 const copied = ref(false)
 
@@ -45,9 +49,27 @@ function logout() {
 </script>
 
 <template>
-  <ModalShell title="User Profile" z-class="z-[640]" @close="emit('close')">
+  <ModalShell :title="authStore.isGuest ? 'Personal profile' : 'User Profile'" z-class="z-[640]" @close="emit('close')">
 
-    <div class="p-6 space-y-6">
+    <!-- Guest: the whole app works; a personal profile only for what is personal -->
+    <div v-if="authStore.isGuest" class="p-6 space-y-4">
+      <p class="text-sm text-neutral-200">You are using SY.CORE as a <b class="text-synth-neon">guest</b>: the whole app works, no registration needed.</p>
+      <div class="space-y-1">
+        <div class="text-xs font-mono text-neutral-500 uppercase tracking-widest">A personal profile (optional) is only for</div>
+        <ul class="text-[12px] text-neutral-300 list-disc pl-5 space-y-0.5">
+          <li>notifications</li>
+          <li>your <span class="text-cyan-400">freesound.org</span> API key (Freesound Browser)</li>
+          <li>your AI provider key (AI features)</li>
+        </ul>
+      </div>
+      <p class="text-[11px] font-mono text-neutral-500 leading-relaxed">
+        Why a profile: other people may use this computer. Your keys stay in your profile, so nobody else using SY.CORE here can use them.
+      </p>
+      <SyButton variant="primary" size="lg" class="w-full" @click="openLogin">Create profile / Log in</SyButton>
+      <ProfileDataImport />
+    </div>
+
+    <div v-else class="p-6 space-y-6">
 
       <div v-if="authStore.user" class="space-y-2">
         <div class="text-xs font-mono text-neutral-500 uppercase tracking-widest">Email</div>
@@ -138,11 +160,14 @@ function logout() {
         </div>
       </div>
 
+      <ProfileDataImport />
+
     </div>
 
     <template #footer>
-      <div class="p-4 border-t border-neutral-900 bg-neutral-900/50">
+      <div v-if="!authStore.isGuest" class="p-4 border-t border-neutral-900 bg-neutral-900/50 space-y-1">
         <SyButton variant="danger" size="lg" class="w-full" @click="logout">Logout</SyButton>
+        <p class="text-[10px] font-mono text-neutral-500 text-center">Your work stays on this computer; only your keys and notifications go with the profile.</p>
       </div>
     </template>
 

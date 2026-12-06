@@ -1,3 +1,5 @@
+// first: the work data's localStorage moved to the computer's (open access, lib/data-v2.ts) before any store reads it
+import './lib/data-v2-boot'
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
@@ -5,6 +7,7 @@ import { useConfigStore } from './stores/useConfigStore'
 import { useAuthStore } from './stores/useAuthStore'
 import { useUiStore } from './stores/useUiStore'
 import { runStartupMigrations } from './lib/idb'
+import { migrateIdbData } from './lib/data-v2'
 import { dispatch } from '@/types/events'
 import { readStoredTheme, applyTheme } from '@/lib/theme'
 import { IS_DEMO, seedDemoRouting } from '@/lib/demo'
@@ -99,8 +102,10 @@ window.addEventListener('midi-flow-ready', enterLastWorkspace)
 
 // Initialize critical stores asynchronously
 console.log('[Main] Starting store initialization...')
-configStore.init().then(() => {
+configStore.init().then(async () => {
   console.log('[Main] ConfigStore ready.')
+  // the work data's IndexedDB records moved (once) before the stores load them — they wait for the user
+  await migrateIdbData().catch(err => console.error('[data-v2] IndexedDB migration failed', err))
   authStore.init()
   uiStore.isAppInitializing = false
   openStartupPanels()

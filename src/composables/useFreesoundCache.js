@@ -1,6 +1,7 @@
 import { ref, readonly } from 'vue'
 import { idbCachePut, idbCacheGet, idbCacheDelete, idbCacheGetAllKeys, idbCacheGetAll } from '@/lib/idb'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { WORK_UID } from '@/lib/work-uid'
 
 // Per-uid state — reset when user changes.
 const _state = {
@@ -11,7 +12,8 @@ const _state = {
   initPromise: null,
 }
 
-function _pre(uid) { return uid ? `${uid}__` : 'anon__' }
+// the downloaded sounds are the computer's (lib/work-uid.ts), whoever is logged in
+function _pre() { return `${WORK_UID}__` }
 function _idbKey(uid, id) { return `${_pre(uid)}${id}` }
 
 function ensureInit(uid) {
