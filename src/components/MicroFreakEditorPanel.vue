@@ -22,6 +22,8 @@ import { BUNDLED_INIT_TEMPLATE } from '@/lib/microfreak/init-template'
 import { createBgScan } from '@/lib/microfreak/bg-scan'
 import ModalShell from '@/components/ui/ModalShell.vue'
 import MicroFreakBackupDialog from '@/components/MicroFreakBackupDialog.vue'
+import MicroFreakWelcome from '@/components/MicroFreakWelcome.vue'
+import { presetName } from '@/lib/microfreak/names'
 import { rememberMySlot } from '@/lib/microfreak/backup'
 import { dispatch } from '@/types/events'
 import { createMicroFreakReader, microFreakOutput } from '@/lib/microfreak/reader'
@@ -481,7 +483,22 @@ const bgProgress = ref(null)        // { done, total } while the background read
 // the first read in a modal that says what it is doing; hidden → the toolbar's Bank N/512… goes on
 const syncModal = ref(false)
 const syncModalHidden = ref(false)
-watch(bgProgress, p => { if (p && !syncModalHidden.value) syncModal.value = true })
+// the first-start card (MicroFreakWelcome, onboarding M5): once per browser; while it shows, it tells the bank
+// read itself (no modal over it)
+const LS_WELCOME = 'SYCORE_MF_WELCOME_DONE'
+const welcome = ref((() => { try { return localStorage.getItem(LS_WELCOME) !== '1' } catch { return false } })())
+function closeWelcome() { welcome.value = false; try { localStorage.setItem(LS_WELCOME, '1') } catch {} }
+const sysexOk = ref(midiService.isSysExEnabled())
+let sysexPoll = 0
+watch(welcome, on => { clearInterval(sysexPoll); if (on) sysexPoll = setInterval(() => { sysexOk.value = midiService.isSysExEnabled() }, 1000) }, { immediate: true })
+onUnmounted(() => clearInterval(sysexPoll))
+async function welcomeAllowSysex() { sysexOk.value = await midiService.enableSysEx() }
+function welcomeGenerate() {
+  character.value = 'Pad'
+  closeWelcome()
+  startDesign('generate')
+}
+watch(bgProgress, p => { if (p && !syncModalHidden.value && !welcome.value) syncModal.value = true })
 function hideSyncModal() { syncModal.value = false; syncModalHidden.value = true }
 const bgScan = createBgScan({
   async makeReader() {
@@ -594,8 +611,7 @@ async function startDesign(how) {
   await loadFromSynth(slot)
   if (loaded.value?.preset !== slot || loaded.value.empty) return
   if (how === 'generate') {
-    writeName.value = `${character.value} ${slot}`
-    generate()
+    generate()                                   // names it too (presetName), category from the character
     await writeToSlot()
     trace(`Sound Design on slot ${slot} — a new ${character.value}, written. Generate / Mutate / edit: Write (or Auto) stores it.`)
   } else {
@@ -617,6 +633,8 @@ const writeName = ref('')
 const writeMatrix = ref(null)       // [{ row, cells: [{ col, amount }] }], editable copy of loaded.matrix
 const writeSel = ref(null)          // SELECTORS' indices (LEDs, Amp Mod, Arp / Seq settings): editable copy of loaded.selectors
 const writeAssign = ref(null)       // Matrix Assign 1–3 destinations (codes): editable copy of loaded.assigns
+// a name typed by the user is kept; else Generate names the sound (lib/microfreak/names.ts)
+const nameTyped = ref(false)
 const writeCategory = ref(null)     // category byte written with the name: the loaded preset's, Generate's character, or picked
 const writing = ref(false)
 let keepEdits = false               // loaded set by a write: the grid keeps edits made meanwhile
@@ -630,6 +648,7 @@ watch(loaded, l => {
   writeAssign.value = l?.assigns ? { ...l.assigns } : null
   writeName.value = cleanName(l?.name ?? '')
   writeCategory.value = l?.category ?? null
+  nameTyped.value = false
 })
 const matrixChanged = (r, c) => {
   const o = loaded.value?.matrix?.find(x => x.row === r.row)?.cells.find(x => x.col === c.col)
@@ -939,6 +958,8 @@ function generate() {
   // the category it is written with: the character's (Free: left as it is)
   const cat = categoryForCharacter(character.value)
   if (cat != null) writeCategory.value = cat
+  // a name that fits it ("Velvet Pad", "Sub Rumble"…), unless you typed one
+  if (!nameTyped.value) writeName.value = presetName(character.value)
   // the LEDs (Cycling Env mode, LFO shape, filter type), Paraphonic and Preset volume of the character —
   // only those the loaded preset holds; written with the preset (Write / Auto / Sound Design)
   if (writeSel.value) {
@@ -1175,7 +1196,7 @@ onMounted(() => {
           </div>
           <div class="flex items-center gap-1 mb-1">
             <span class="text-[9px] text-neutral-500 w-8">Name</span>
-            <input v-model="writeName" :maxlength="NAME_MAX" :title="`The preset's name: up to ${NAME_MAX} characters (what the MicroFreak keeps), letters, digits and symbols — no accents`" class="flex-1 min-w-0 bg-black border border-neutral-700 rounded px-1 py-0.5 text-[10px] text-neutral-200 focus:outline-none" />
+            <input v-model="writeName" @input="nameTyped = true" :maxlength="NAME_MAX" :title="`The preset's name: up to ${NAME_MAX} characters (what the MicroFreak keeps), letters, digits and symbols — no accents`" class="flex-1 min-w-0 bg-black border border-neutral-700 rounded px-1 py-0.5 text-[10px] text-neutral-200 focus:outline-none" />
             <span class="text-[8px] font-mono shrink-0" :class="writeName.length >= NAME_MAX ? 'text-amber-400' : 'text-neutral-600'">{{ writeName.length }}/{{ NAME_MAX }}</span>
           </div>
           <div class="flex items-center gap-1 mb-1">
@@ -1281,7 +1302,8 @@ onMounted(() => {
         <MicroFreakHardwarePanel :values="values" :from-dump="fromDump" :locked="locked" :loaded="loaded" :matrix-edit="writeMatrix" :sel-edit="writeSel" :assign-info="assignInfo"
           @set="(p, v) => setParam(p, v)" @lock="toggleLock" @cell="setMatrixCell" @sel="setSelector" @cell-drag="onCellDrag" @clean-matrix="cleanMatrix()"
           :octave="octave" :oct-max="OCT_MAX" :can-play="!!device" @octave="setOctave" @step="stepPreset" @snapshot="saveSnapshot"
-          :category="categoryInfo" @category="stepCategory" />
+          :category="categoryInfo" @category="stepCategory"
+          :pending="loaded && !loaded.empty && (cleanName(writeName) !== (loaded.name ?? '') || (writeCategory ?? null) !== (loaded.category ?? null)) ? { name: cleanName(writeName), category: writeCategory } : null" />
       </div>
 
     <!-- Write to slot: overwrite a slot not named Init? -->
@@ -1370,6 +1392,9 @@ onMounted(() => {
     <div @mousedown.stop="e => onResizeStart(e, 'w')" class="absolute top-3 bottom-3 left-0 w-1 cursor-w-resize z-50" />
     <div @mousedown.stop="e => onResizeStart(e, 'se')" class="absolute bottom-0 right-0 w-3 h-3 cursor-se-resize z-50" />
   </div>
+  <!-- First start (once per browser): the three checks and Generate a Pad, in a modal -->
+  <MicroFreakWelcome v-if="welcome && uiStore.isMicroFreakEditorOpen" :found="!!devices.length" :sysex="sysexOk" :bank="mfSlotLayout" :reading="bgProgress"
+    :busy="reading || writing || finding" @allow-sysex="welcomeAllowSysex" @generate="welcomeGenerate" @close="closeWelcome" />
   <MicroFreakBackupDialog v-if="backupOpen" :device="device" :layout="mfSlotLayout" @close="backupOpen = false" @busy="b => backupBusy = b" @added="onBackupAdded" />
   <ModalShell v-if="syncModal" title="MicroFreak · reading the bank" size="md" z-class="z-[650]" @close="hideSyncModal">
     <div class="p-5 space-y-3 text-[12px] text-neutral-300">

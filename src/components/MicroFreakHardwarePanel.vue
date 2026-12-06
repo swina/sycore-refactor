@@ -29,6 +29,8 @@ const props = defineProps({
   canPlay: { type: Boolean, default: false },
   /** Category browsing: { name, pos, total, count } of the current preset (null: no bank list with categories). */
   category: { type: Object, default: null },
+  /** The name / category the next write gives the preset (Generate, typed, picked), when not the stored ones: null. */
+  pending: { type: Object, default: null },
 })
 const emit = defineEmits(['set', 'lock', 'cell', 'sel', 'cell-drag', 'clean-matrix', 'octave', 'step', 'snapshot', 'category'])
 
@@ -259,8 +261,11 @@ const rows = {
                 <div class="text-[12px] leading-tight font-mono text-sky-200">{{ touched.value }}</div>
               </template>
               <template v-else-if="loaded">
-                <div class="text-[9px] text-sky-300/70 uppercase tracking-widest">{{ categoryOf(loaded.category) }} · {{ loaded.preset }}</div>
-                <div class="text-[14px] font-bold truncate">{{ loaded.name }}</div>
+                <div class="text-[9px] text-sky-300/70 uppercase tracking-widest">{{ categoryOf(pending ? pending.category ?? loaded.category : loaded.category) }} · {{ loaded.preset }}</div>
+                <div class="text-[14px] font-bold truncate flex items-center gap-1" :title="pending ? `Not written yet: stored as &quot;${loaded.name}&quot; (${categoryOf(loaded.category)}) — Write or Auto gives it this name and category` : ''">
+                  <span class="truncate">{{ pending ? pending.name || loaded.name : loaded.name }}</span>
+                  <span v-if="pending" class="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
+                </div>
                 <div class="text-[11px] font-mono text-sky-200/80 flex items-center gap-2">
                   <span>{{ OSC_TYPES[oscIdx] }}</span>
                   <span v-if="seqText" class="text-[9px] text-amber-300/90 truncate" :title="seqTitle">{{ seqText }}</span>

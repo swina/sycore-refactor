@@ -2,12 +2,22 @@
 
 An editor for the **Arturia MicroFreak**: it reads the synth's presets over SysEx, shows them on a drawing of the unit's front panel, lets you play with the sound (knobs, generator, Mutate) and **writes your sounds back to the synth** — knobs, Mod Matrix and its Assign destinations, LEDs, Arp / Seq settings and name — without MIDI Control Center.
 
-Open it from the launcher, *Sound Design › MicroFreak Editor*.
+Open it from the launcher, *Sound Design › MicroFreak Editor* — or straight from its own link, **`/microfreak`**.
+
+## Quick start — a sound in a minute
+
+1. Open SY.CORE at **`/microfreak`** (Chrome or Edge on a computer). No account, no setup: the project and its MIDI Flow are made by themselves.
+2. **Plug the MicroFreak in** over USB and switch it on. SY.CORE finds it and sets it up (MIDI Devices, MIDI Flow, Multi Sound) — also if you plug it in later.
+3. **Allow** MIDI and **SysEx** when the browser asks.
+4. The bank is read **once** (about a minute, in the background): the names of your presets and the free **Init** slots.
+5. Click **Generate a Pad** on the welcome card: a new sound, written on the first free Init slot, played at once. Turn the knobs; **Auto** keeps your changes on that slot.
+
+The welcome window shows the first three steps lighting up by themselves; it shows once per browser.
 
 ## Before you start
 
 - The MicroFreak connected over **USB** (SysEx goes through the USB port).
-- The MicroFreak registered in **MIDI Devices** and present in **MIDI Flow** (as an instrument, or as a Virtual Device's instrument on its port "Arturia MicroFreak"). Without it in MIDI Flow, Program Changes do nothing.
+- Registered in **MIDI Devices** and on the **MIDI Flow** canvas: done by itself when it is plugged in (never over a setup of yours). By hand: as an instrument, or as a Virtual Device's instrument on its port "Arturia MicroFreak".
 - The browser asks once for **SysEx** access: allow it.
 - Pick the MicroFreak in the header if you have more than one port; **CH** shows the MIDI channel the knobs are sent on.
 
@@ -172,6 +182,7 @@ Only if a write from it is refused (another firmware: every write is read back a
 ## Generator, Mutate, Undo
 
 - **Generate** — a new sound of the chosen character: oscillator, filter, envelopes, LFO within ranges that suit it (heard at once as CC).
+  - It also **names** the sound to fit it (*Velvet Pad*, *Sub Rumble*, *Glass Keys*…, 14 characters at most) and sets its **category** — unless you typed a name yourself. The display shows the new name and category with an amber dot until they are written (Write, or Auto).
   - Characters: **Bass**, **Pad** (slow LFO on Wave, the Cycling Env in Run / Loop stacked on it), **Strings** (SuperWave, slow attack, Paraphonic on), **Lead** (pressure brings the vibrato in), **Brass** (the Cycling Env in Env mode opens the filter), **Keys** (FM: Cycling Env on Timbre, an envelope on the feedback — Shape, touch on brightness), **Pluck**, **Perc** (Modal inharmonic, dull, short; a short Cycling Env sweeps the pitch), **Texture** (granular: a slow Cycling Env in Loop and a random LFO on the start point and density), **Free**.
   - The **Filter amt** knob is bipolar (centre = 0, left closes the filter): Generate never sets it left of the centre, Mutate doesn't move a sound across it.
   - With a preset loaded (or Sound Design), Generate also sets the LEDs that suit the character — Cycling Env mode, LFO shape, filter type — Paraphonic, and **Preset volume** at its highest (24: factory presets often sit low). Written with the preset; Undo brings them back. The Cycling Env mode order (Env / Run / Loop) is still unverified on the unit.
