@@ -19,6 +19,7 @@ import { loadControllerPresets, AUTOSAVE_CONTROLLER_ID } from '@/lib/midi-contro
 import { designerPresets } from '@/core/midi/designer-presets'
 import { currentProject, saveSetupAsProject } from '@/core/projects'
 import MidiSyncFlow from '@/components/MidiSyncFlow.vue'
+import { noteLabel } from '@/lib/chord-detector'
 import ControlFlowView from '@/components/ControlFlowView.vue'
 import PanelHeader from '@/components/ui/PanelHeader.vue'
 import MidiMapContextMenu from '@/components/ui/MidiMapContextMenu.vue'
@@ -870,6 +871,9 @@ function isHwToHwCable(cable) {
   return !isAppCable(cable) && !isDeviceToAppCable(cable)
 }
 
+// The note name of a Note Range value as typed (60 → C4), '—' while it isn't a valid note
+const rangeNoteName = v => (Number.isInteger(v) && v >= 0 && v <= 127 ? noteLabel(v) : '—')
+
 // A note range, a channel filter or the cable's own OUT channels (filter.outChannels, into a device only)
 function cableHasActiveFilter(cable) {
   const f = cable.filter
@@ -1291,7 +1295,8 @@ function pendingPath() {
               </div>
               <div class="flex items-end gap-2">
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-[7px] font-bold uppercase tracking-widest text-neutral-500">Low</span>
+                  <span class="text-[7px] font-bold uppercase tracking-widest text-neutral-500">Low
+                    <span class="ml-1 normal-case tracking-normal text-[9px] font-mono text-synth-neon/80" title="The note of this value (60 = C4)">{{ rangeNoteName(editingCable.filter.lowNote) }}</span></span>
                   <input
                     type="number" min="0" max="127" v-model.number="editingCable.filter.lowNote"
                     class="w-14 bg-black border border-neutral-700 rounded px-1.5 py-1 text-[10px] text-white font-mono outline-none focus:border-synth-neon/60"
@@ -1299,7 +1304,8 @@ function pendingPath() {
                 </div>
                 <span class="text-neutral-700 pb-1.5">–</span>
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-[7px] font-bold uppercase tracking-widest text-neutral-500">High</span>
+                  <span class="text-[7px] font-bold uppercase tracking-widest text-neutral-500">High
+                    <span class="ml-1 normal-case tracking-normal text-[9px] font-mono text-synth-neon/80" title="The note of this value (60 = C4)">{{ rangeNoteName(editingCable.filter.highNote) }}</span></span>
                   <input
                     type="number" min="0" max="127" v-model.number="editingCable.filter.highNote"
                     class="w-14 bg-black border border-neutral-700 rounded px-1.5 py-1 text-[10px] text-white font-mono outline-none focus:border-synth-neon/60"

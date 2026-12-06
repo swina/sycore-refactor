@@ -16,6 +16,8 @@ A running log of new features added to SY.CORE, newest first.
 
 ## 2026-12-05
 
+- **MIDI Flow: the Note Range shows the note** (branch `feat/scenario-workspaces`): in a cable's filter, next to Low and High, the note of the value typed (36 → C2, 60 → C4), updated as you type; '—' while the value isn't a note. `MidiWizardFlow.vue`.
+
 - **Studio › Performance: Chord Root under the CHR knobs** (branch `feat/scenario-workspaces`): with CHR picked and Chord Root in MIDI Flow (cabled in, out or into an app), its controls appear after Intensity, compact and without the header — Chord · Root · Bass, On/Off, Oct, Hold, Vel. The panel and the box share `ChordRootControls.vue`; the engine now follows setting changes itself. `RigControlSections.vue`, `ChordRootControls.vue`, `ChordRootPanel.vue`, `core/engines/chord-root.js`, `lib/chord-root.ts` (`chordRootInFlow`), tests.
 
 - **Chord Root — new MIDI Flow app** (branch `feat/scenario-workspaces`): cable a controller or an app (Chord Prog, Virtual Keyboard…) into its IN and its OUT to a bass synth: the chord held is recognised (any inversion) and its root goes out as one bass note (Cm → C2). Not a known chord: the lowest note. The root is decided once a strum settles (25 ms); same root on the next chord keeps the bass, a new chord after a release retriggers it. Panel: Chord · Root · Bass display, On/Off, Octave 0–5, Hold (the bass sounds on until the next chord), Vel (the chord's or fixed). Runs with the panel closed; in the launcher under MIDI Tools; guide *Chord Root*. `lib/chord-root.ts`, `core/engines/chord-root.js`, `stores/useChordRootStore.ts`, `ChordRootPanel.vue`, `MidiSource.CHORD_ROOT`, `midi-apps.js`, `useUiStore.ts`, `SynthApp.vue`, `core/modules/registry.ts`, `MidiWizardFlow.vue`, tests.
