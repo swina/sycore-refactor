@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { randomMatrix, mutateMatrix, CHARACTERS, type Matrix } from '@/lib/microfreak/editor'
+import { randomMatrix, mutateMatrix, randomSelectors, PRESET_VOL_MAX, CHARACTERS, type Matrix } from '@/lib/microfreak/editor'
 
 const ROWS = ['Pitch', 'Wave', 'Timbre', 'Cutoff', 'Assign 1', 'Assign 2', 'Assign 3']
 const COLS = ['Cyc Env', 'Env', 'LFO', 'Press', 'Key/Arp']
@@ -68,5 +68,39 @@ describe('MicroFreak Matrix generator', () => {
     }
     expect(m[3].cells[1].amount).toBe(90)        // the input is not changed
     expect(mutateMatrix(m, 0, seeded(1))).toEqual(m)
+  })
+
+  it('an Assign aimed at a Matrix cell turns that cell on (Lead: pressure → vibrato depth)', () => {
+    let seen = 0
+    for (let s = 1; s <= 60; s++) {
+      const { matrix, assigns } = randomMatrix('Lead', shape, seeded(s))
+      if (assigns[0] !== 'LFO › Pitch') continue
+      seen++
+      expect(amountOf(matrix, 'Press', 'Assign 1')).toBeGreaterThan(0)
+      expect(Math.abs(amountOf(matrix, 'LFO', 'Pitch'))).toBeGreaterThanOrEqual(2)
+    }
+    expect(seen).toBeGreaterThan(0)
+  })
+
+  it('new characters have their core cell', () => {
+    for (let s = 1; s <= 30; s++) {
+      expect(amountOf(randomMatrix('Brass', shape, seeded(s)).matrix, 'Cyc Env', 'Cutoff')).toBeGreaterThanOrEqual(30)
+      expect(amountOf(randomMatrix('Keys', shape, seeded(s)).matrix, 'Cyc Env', 'Timbre')).toBeGreaterThanOrEqual(20)
+      expect(amountOf(randomMatrix('Perc', shape, seeded(s)).matrix, 'Cyc Env', 'Pitch')).toBeGreaterThanOrEqual(5)
+      expect(amountOf(randomMatrix('Texture', shape, seeded(s)).matrix, 'Cyc Env', 'Wave')).toBeGreaterThanOrEqual(15)
+      expect(amountOf(randomMatrix('Strings', shape, seeded(s)).matrix, 'Env', 'Cutoff')).toBeGreaterThanOrEqual(10)
+    }
+  })
+
+  it('LEDs by character, Preset volume at the top', () => {
+    for (const ch of CHARACTERS) for (let s = 1; s <= 10; s++) {
+      const sel = randomSelectors(ch, seeded(s))
+      expect(sel.presetVol).toBe(PRESET_VOL_MAX)
+      expect(sel.cycMode).toBeGreaterThanOrEqual(0); expect(sel.cycMode).toBeLessThanOrEqual(2)
+      expect(sel.lfoShape).toBeGreaterThanOrEqual(0); expect(sel.lfoShape).toBeLessThanOrEqual(5)
+    }
+    expect(randomSelectors('Texture', seeded(1)).cycMode).toBe(2)     // Loop
+    expect(randomSelectors('Brass', seeded(1)).cycMode).toBe(0)       // Env
+    expect(randomSelectors('Strings', seeded(1)).paraphonic).toBe(1)
   })
 })

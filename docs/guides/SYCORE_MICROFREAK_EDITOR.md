@@ -26,7 +26,7 @@ The button then reads **Bank N** (N presets) and still opens Multi Sound. Sync a
 |---|---|
 | Toolbar | **Slot** (the current preset) and its name, **Load from synth**, **Bank / Sound Design**, Send all, Generate (character, **Matrix** keep / clean / generate), Mutate, Undo, **Sync bank / Bank N** |
 | Menu (under the toolbar) | **Write to slot**, **On the synth**, **Snapshots**: each opens as a dropdown over the panel (click again, outside, or Esc to close) |
-| Panel — top | **MICROFREAK EDITOR**, Glide, the **Mod Matrix** (with **CLEAN**), **Snapshot**, **Preset + / −** and the **display** |
+| Panel — top | **MICROFREAK EDITOR**, Glide, the **Mod Matrix** (with **CLEAN**), **Category** above **Snapshot**, **Preset + / −** and the **display** |
 | Panel — rows | Digital Oscillator, Analog Filter, Cycling Envelope · Arp / Seq (with **Oct − / +**), LFO, Envelope · Arp / Seq settings · Spice |
 | Status line (bottom) | what just happened — hover it to read a long message whole |
 
@@ -40,7 +40,7 @@ Under the toolbar:
 
 | Menu | |
 |---|---|
-| **Write to slot** | Clean Matrix, the bank's layout, the Assign 1–3 destinations, Name, Slot, Auto, **Write**. The amber number next to it counts the changes not written yet |
+| **Write to slot** | Clean Matrix, the bank's layout, the Assign 1–3 destinations, Name, Category, Slot, Auto, **Write**. The amber number next to it counts the changes not written yet |
 | **On the synth** | the preset's settings that have no CC (see *What isn't edited here*) |
 | **Snapshots** | **New snapshot** and the list (it scrolls) |
 
@@ -63,6 +63,7 @@ The ring tells you where a value comes from: **teal** = as stored in the preset,
 The editor has **one current slot**: the **Slot** field in the toolbar. It is the preset the editor shows, and the **only** slot Write and Auto go to — there is no other slot number to get wrong.
 
 - **Preset + / −** (the two buttons left of the display) or a number typed in **Slot** + Enter: the MicroFreak goes to that slot at once (Program Change — no need for Multi Sound) and the editor reads it once you stop clicking (about one second). Browsing is fast: the synth follows every click.
+- **Category** (above Snapshot): the current preset's category, with its position in it (e.g. *Pad · 3/24*). A click goes to the next category of the bank list (alphabetical, wraps) — the MicroFreak goes to its first preset and the editor reads it. **Preset + / −** then step through that category only (every slot when there is no bank list). It needs the bank list (**Sync bank**: Multi Sound › Scan synth). Right-click: **MIDI Learn** — a button or a note steps to the next category, a knob picks one by its value.
 - **Load from synth** reads the current slot again (e.g. after a **Save** on the unit). Reading sends nothing to the synth.
 - It reads what is **stored**, not edits made on the unit and not saved there.
 
@@ -109,6 +110,7 @@ The **Write to slot** menu writes the current preset with **everything you chang
 |---|---|
 | **Assign 1–3** | the destinations (see above) |
 | **Name** | up to 22 characters (plain letters, digits, spaces, punctuation) |
+| **Categ.** | the category the slot is written with (the synth's Category browsing): the loaded preset's; after **Generate**, the character's (Pluck → Keys, Perc → Percussion, Texture → SFX; Free leaves it as it is). Pick another here; amber when it differs from the preset's |
 | **Slot** | the current slot, shown, not typed. Written only if it is **free** from the bank's Sync: the slots after its presets and any slot named Init (a 128-preset bank: 129–512; the factory bank: 449–512) |
 | **Auto** | writes by itself after every change (see below) |
 | **Write** | writes, then reads the slot back and compares: the status says **verified** or where it failed |
@@ -122,7 +124,7 @@ What happens:
 
 **A preset of the bank** (not free) is never written: Write is off, Auto pauses. To keep changes made to it, use **Sound Design › Copy current preset**.
 
-**Overwriting.** A slot named **Init** is written without a question. A free slot with another name (e.g. a preset you made earlier) asks first (*Overwrite slot N?*); once you say yes, not again until you reload the app.
+**Overwriting.** A slot named **Init** is written without a question. A free slot with another name (e.g. a preset you made earlier) asks first (*Write the editor to slot N of the MicroFreak?* — always **Editor → MicroFreak**: the synth's slot is replaced, the editor never); once you say yes, not again until you reload the app.
 
 ### Auto
 
@@ -130,7 +132,7 @@ With **Auto** on (remembered), you don't press Write:
 
 - **Matrix, Assign and LEDs** are written about 0.3 s after a change — a dragged Matrix cell when you **release** it — and the synth reloads the slot, so you **hear the change at once**.
 - **Knobs** are written 1.5 s after you stop turning (you already hear them as CC; a write reloads the slot, so the sound restarts).
-- Turning Auto on, or changing preset, checks the slot: not an Init slot → asked **once**, not in the middle of an edit. On a preset of the bank Auto pauses.
+- Turning Auto on or loading a preset (also from Multi Sound) asks nothing. On a slot not named Init, the question comes at Auto's **first write** (your first change), once per slot; **Cancel** turns Auto off and leaves the slot as it is. On a preset of the bank Auto pauses.
 - Changing preset drops a write not yet done: it never lands on the next preset.
 - No read-back in Auto (each message is still acknowledged by the synth). If a write fails, Auto turns itself off.
 
@@ -142,7 +144,7 @@ Click **Sound Design** in the toolbar and choose where to start. The editor find
 |---|---|
 | **1. Init** | the Init sound, read into the editor. Nothing is written until you change something |
 | **2. Copy current preset** | the preset in the editor — with your changes to knobs, Matrix, Assign and LEDs — copied to the Init slot at once (no preset loaded: the editor's knobs over the Init sound) |
-| **3. Generate** | a new sound of the generator's character (Bass, Pad, Lead, Pluck, Free), Matrix included, over the Init sound, written to the slot |
+| **3. Generate** | a new sound of the generator's character (Bass, Pad, Strings, Lead, Brass, Keys, Pluck, Perc, Texture, Free), Matrix included, over the Init sound, written to the slot |
 
 Then:
 
@@ -165,8 +167,11 @@ SY.CORE keeps that Init sound as the **Init template**: every new preset starts 
 ## Generator, Mutate, Undo
 
 - **Generate** — a new sound of the chosen character: oscillator, filter, envelopes, LFO within ranges that suit it (heard at once as CC).
+  - Characters: **Bass**, **Pad** (slow LFO on Wave, the Cycling Env in Run / Loop stacked on it), **Strings** (SuperWave, slow attack, Paraphonic on), **Lead** (pressure brings the vibrato in), **Brass** (the Cycling Env in Env mode opens the filter), **Keys** (FM: Cycling Env on Timbre, an envelope on the feedback — Shape, touch on brightness), **Pluck**, **Perc** (Modal inharmonic, dull, short; a short Cycling Env sweeps the pitch), **Texture** (granular: a slow Cycling Env in Loop and a random LFO on the start point and density), **Free**.
+  - The **Filter amt** knob is bipolar (centre = 0, left closes the filter): Generate never sets it left of the centre, Mutate doesn't move a sound across it.
+  - With a preset loaded (or Sound Design), Generate also sets the LEDs that suit the character — Cycling Env mode, LFO shape, filter type — Paraphonic, and **Preset volume** at its highest (24: factory presets often sit low). Written with the preset; Undo brings them back. The Cycling Env mode order (Env / Run / Loop) is still unverified on the unit.
 - **Matrix** (next to Generate) — what Generate does to the Mod Matrix:
-  - **generate** (default): a Matrix that suits the character — a few cells (1–6), e.g. Env → Cutoff for a Bass, a slow LFO on Timbre / Wave for a Pad, a little Press → Pitch vibrato for a Lead, Cyc Env → Cutoff / Timbre for a Pluck, anything for Free; Pitch always small but in Free. Each Assign row it uses gets a destination that suits the character (e.g. Pad: LFO Rate / Resonance; Bass: Glide / Resonance).
+  - **generate** (default): a Matrix that suits the character — a few cells (1–6), e.g. Env → Cutoff for a Bass, a slow LFO on Timbre / Wave for a Pad, a little Press → Pitch vibrato for a Lead, Cyc Env → Cutoff / Timbre for a Pluck, anything for Free; an Assign can aim at a Matrix cell — the source then scales that cell (Lead / Strings: Press → Assign 1 = *LFO › Pitch*, vibrato by touch; Pad: Cyc Env → *LFO › Wave*; Perc: Press → *Cyc Env › Pitch*), and that cell is turned on; Pitch always small but in Free. Each Assign row it uses gets a destination that suits the character (e.g. Pad: LFO Rate / Resonance; Bass: Glide / Resonance).
   - **clean**: every amount to 0.
   - **keep**: the previous sound's Matrix stays.
 - **Mutate** — moves the current sound by up to the % on the slider; **locked** knobs stay. With Matrix *generate*, the Matrix moves too (now and then a cell goes off or a new one comes on).
@@ -175,13 +180,29 @@ SY.CORE keeps that Init sound as the **Init template**: every new preset starts 
 
 The knobs are heard at once; the **Matrix is heard once written** (Write, Auto, or Sound Design › Generate, which writes at once).
 
+## Sequence from SY.CORE
+
+The MicroFreak keeps two sequences per preset, **A** and **B** (64 steps each). The **Write to slot** menu's **Sequence from SY.CORE** writes a SY.CORE Sequencer lane into one of them:
+
+1. In the **Sequencer**, pick the lane (Main / Bass / Arp) and its bank, and make the pattern — **Generate** (style, scale, density…), step record or by hand.
+2. In the editor, **Write to slot** › **Sequence from SY.CORE**: the lane, **Seq A / B**, then **Write sequence**. The lane's current bank is written to the current slot (with the panel's changes), the MicroFreak's sequencer is turned on, its length set to the bank's steps, and that sequence selected.
+3. On the unit: Play.
+
+How it is carried over: each step's notes (a chord up to 4 notes), its velocity, rests; a **tie** holds the note over the next empty steps (into a note: legato). **P1 → Cutoff**: each step's P1 (0..127) recorded on the MicroFreak's modulation lane 1 as Cutoff. The step's gate % is not carried (the MicroFreak has one Gate for the whole sequence). More than 64 steps: the first 64.
+
+**Tempo**: the sequence is written **synced** (Arp / Seq Sync on) at the lane's **Time** — 1/1, 1/2, 1/4, 1/4T, 1/8, 1/8T, 1/16, 1/16T, 1/32, 1/32T (the MicroFreak's Sync divisions). With **Send MIDI Clock** on in SY.CORE (MIDI Settings › Clock & Transport) the MicroFreak plays at SY.CORE's tempo, step for step like the Sequencer; without a clock it uses its own tempo. A Time it doesn't have (dotted, 1/64…) is shown amber and leaves its Rate as it is.
+
+The **Probe** button (toolbar) reads a slot whole and shows Seq A / B as stored: notes, velocity, ties and the lane 1 value of each step — to check a Write sequence.
+
+Not yet: modulation lanes other than Cutoff (their codes are still to be recorded on the unit).
+
 ## Snapshots
 
 **Snapshot** (on the panel, next to Preset + / −, or **New snapshot** in the Snapshots menu) keeps the knobs' values in SY.CORE (not on the synth), listed in the **Snapshots** menu: click its send arrow to send it back to the synth, rename it inline, delete it with the bin. Snapshots hold the knobs only, not the Matrix or the LEDs.
 
 ## What isn't edited here
 
-The **On the synth** menu lists the preset's settings that have no CC. Some are edited on the Panel (filter type, Cycling Env mode, LFO shape, Arp / Seq / Hold); the others are not: **Paraphonic**, **Preset volume**, the preset's own **Octave** setting — set them on the unit and **Save** there. The **sequence's steps** (notes and modulation) are kept as they are when a preset is written.
+The **On the synth** menu lists the preset's settings that have no CC. Some are edited on the Panel (filter type, Cycling Env mode, LFO shape, Arp / Seq / Hold); the others are not: **Paraphonic**, **Preset volume**, the preset's own **Octave** setting — set them on the unit and **Save** there. The **sequences' steps** are kept as they are when a preset is written — except with **Write sequence** (*Sequence from SY.CORE*).
 
 ## Good to know
 

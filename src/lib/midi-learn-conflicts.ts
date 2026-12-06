@@ -104,6 +104,7 @@ export function describeParam(name: string): string {
   if (name === 'map_var_delete') return 'SY.CORE Map · Delete variation'
   const mapVar = name.match(/^map_var_(\d)$/)
   if (mapVar) return `SY.CORE Map · Variation ${mapVar[1]}`
+  if (name === 'mf_category') return 'MicroFreak Editor · Category'
   if (name === 'cp_mode') return 'Chord Prog · Chord / Arp'
   if (name === 'cp_chain') return 'Chord Prog · Chain On / Off'
   const slot = name.match(/^cp_slot_(\d+)$/)

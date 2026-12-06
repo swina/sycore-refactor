@@ -295,6 +295,14 @@ export function applyParamValue(fieldName, val, fromNote = false, stores = {}) {
     window.dispatchEvent(new CustomEvent('toggle-sequencer2', { detail: { play: shouldPlay, user: true } })) // a Stop: held off the chords' auto-start
     return
   }
+  // ── MicroFreak Editor: Category (a button / note steps, a knob picks by value; the open editor acts)
+  if (fieldName === 'mf_category') {
+    const mode = fromNote ? 'button' : categoryMode.classify(fieldName, val)
+    if (mode === 'skip') return
+    if (mode === 'knob') { window.dispatchEvent(new CustomEvent('mf-category', { detail: { value: val } })); return }
+    if (buttonEdges.fires(fieldName, val, fromNote, performance.now())) window.dispatchEvent(new CustomEvent('mf-category', { detail: { step: 1 } }))
+    return
+  }
   // ── Virtual Device Panel controls (lib/virtual-device.ts: vdp_cc:<device>:<cc>, vdp_slot_<n>:<device>;
   //    vdp_<action>: the instance's browsing controls, on the active virtual instrument)
   if (fieldName.startsWith('vdp_')) {

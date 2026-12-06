@@ -443,6 +443,9 @@ export const SELECTORS = {
   arpSync: ['Arp', 'Sync'],
   // Envelope: Amp Mod on = the Envelope drives the amp; off = only a modulation source (unverified: EG2.Mode, 2 values)
   ampMod: ['EG2', 'Mode'],
+  // Utility › Preset: Preset volume (25 values, factory often low) and Paraphonic on / off
+  presetVol: ['Gen', 'PrstVol'],
+  paraphonic: ['Gen', 'Parafon'],
   // Arp / Seq (meanings and orders unverified on the unit)
   arpOn: ['Arp', 'Enable'],
   seqOn: ['Arp', 'SeqOn'],

@@ -8,12 +8,22 @@ import {
   decodeRows, percent, modMatrix, oscTypeName, categoryName, CHUNKS_FULL, PRESET_SLOTS, hex,
 } from '@/lib/microfreak/sysex'
 import { createMicroFreakReader, microFreakOutput } from '@/lib/microfreak/reader'
+import { sequenceFromRows, MOD_TARGETS } from '@/lib/microfreak/sequence'
+
+// embedded: inside the MicroFreak Editor (its device and slot as the start values; busy: the editor
+// is talking to the synth, no read meanwhile)
+const props = defineProps({
+  device: { type: String, default: '' },
+  initialPreset: { type: Number, default: null },
+  busy: { type: Boolean, default: false },
+  embedded: { type: Boolean, default: false },
+})
 
 const outputs = ref([])
 const inputs = ref([])
 const outName = ref('')
 const inName = ref('')
-const preset = ref(1)              // 1..512 as on the synth
+const preset = ref(props.initialPreset ?? 1)   // 1..512 as on the synth
 const busy = ref(false)
 const status = ref('')
 const log = ref([])
@@ -25,7 +35,7 @@ let reader = null
 function refreshPorts() {
   outputs.value = midiService.getOutputs().map(p => p.name)
   inputs.value = midiService.getInputs().map(p => p.name)
-  const guess = (list) => list.find(n => /microfreak/i.test(n)) ?? list[0] ?? ''
+  const guess = (list) => (props.device && list.includes(props.device) ? props.device : null) ?? list.find(n => /microfreak/i.test(n)) ?? list[0] ?? ''
   if (!outputs.value.includes(outName.value)) outName.value = guess(outputs.value)
   if (!inputs.value.includes(inName.value)) inName.value = guess(inputs.value)
 }
@@ -104,6 +114,30 @@ function exportScan() {
   download(JSON.stringify(scan.value, null, 2), 'microfreak-bank-scan.json')
 }
 
+/** Seq A / B of the dump: lanes' parameters, selected, the steps written (notes, gate, mod lane 1). */
+const LANE_NAMES = Object.fromEntries(Object.entries(MOD_TARGETS).map(([k, v]) => [v, k]))
+const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+const noteName = n => `${NOTE[n % 12]}${Math.floor(n / 12) - 1}`
+const sequences = computed(() => {
+  if (!dump.value || dump.value.rows.length !== CHUNKS_FULL) return null
+  try {
+    return ['A', 'B'].map(id => {
+      const s = sequenceFromRows(dump.value.rows, id)
+      const last = s.steps.reduce((m, st, k) => (st.gate !== 'empty' || st.mod.some(v => v != null) ? k : m), -1)
+      return {
+        id, selected: s.selected,
+        lanes: s.lanes.map(l => (l == null ? '—' : LANE_NAMES[l] ?? `0x${l.toString(16).padStart(4, '0')}`)),
+        modSteps: s.steps.filter(st => st.mod[0] != null).length,
+        steps: s.steps.slice(0, last + 1).map((st, k) => ({
+          k: k + 1,
+          notes: st.gate === 'note' || st.gate === 'tie' ? st.notes.map(noteName).join(' ') : st.gate,
+          gate: st.gate, vel: st.velocities[0] ?? null, mod: st.mod[0],
+        })),
+      }
+    })
+  } catch (e) { return [{ id: '!', error: e?.message ?? String(e) }] }
+})
+
 const decoded = computed(() => (dump.value ? decodeRows(dump.value.rows) : null))
 const matrix = computed(() => (decoded.value ? modMatrix(decoded.value) : []))
 const matrixCols = computed(() => matrix.value[0]?.cells.map(c => c.col) ?? [])
@@ -117,7 +151,7 @@ function shown(sec, p) {
 
 function exportJson() {
   if (!dump.value) return
-  download(JSON.stringify(dump.value, null, 2), `microfreak-preset-${String(dump.value.preset).padStart(3, '0')}.json`)
+  download(JSON.stringify(dump.value, null, 2), `microfreak-preset-${String(dump.value.preset).padStart(3, '0')}_${dump.value.readAt.slice(11, 19).replace(/:/g, '')}.json`)
 }
 
 function download(text, filename) {
@@ -139,8 +173,8 @@ onUnmounted(() => { unsubState?.(); end() })
 
 <template>
   <div class="flex flex-col h-full overflow-y-auto custom-scrollbar">
-    <div class="p-6 flex flex-col gap-5">
-      <section>
+    <div class="flex flex-col gap-5" :class="embedded ? 'p-3' : 'p-6'">
+      <section v-if="!embedded">
         <h3 class="text-[10px] font-black uppercase tracking-widest text-neutral-500 mb-1">MicroFreak · Preset read probe</h3>
         <p class="text-[10px] text-neutral-500 max-w-xl">
           Reads one preset over SysEx using the community's reverse-engineered protocol (Arturia does not document it).
@@ -169,11 +203,11 @@ onUnmounted(() => { unsubState?.(); end() })
       </section>
 
       <section class="flex items-center gap-2">
-        <button v-if="!busy" @click="read" :disabled="!outName"
+        <button v-if="!busy" @click="read" :disabled="!outName || props.busy"
           class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-black text-xs font-bold disabled:opacity-40">
           <Search class="w-3.5 h-3.5" /> Read preset
         </button>
-        <button v-if="!busy" @click="scanBank" :disabled="!outName"
+        <button v-if="!busy" @click="scanBank" :disabled="!outName || props.busy"
           class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-xs disabled:opacity-40"
           title="Names and oscillator of every preset slot">
           <ListOrdered class="w-3.5 h-3.5" /> Scan bank
@@ -195,6 +229,28 @@ onUnmounted(() => { unsubState?.(); end() })
 
       <section v-if="log.length" class="bg-neutral-950 border border-neutral-800 rounded-xl p-3 font-mono text-[10px] text-neutral-400">
         <div v-for="(l, i) in log" :key="i">{{ l }}</div>
+      </section>
+
+      <section v-if="sequences" class="grid md:grid-cols-2 gap-4">
+        <div v-for="q in sequences" :key="q.id" class="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
+          <p v-if="q.error" class="text-[10px] text-amber-400 font-mono">Sequences: {{ q.error }}</p>
+          <template v-else>
+            <h4 class="text-[10px] font-black uppercase tracking-widest mb-1" :class="q.selected ? 'text-amber-300' : 'text-neutral-500'">
+              Seq {{ q.id }}<span v-if="q.selected"> · selected</span> <span class="text-neutral-600 normal-case tracking-normal">· {{ q.steps.length }} steps written · lane 1 values on {{ q.modSteps }}</span>
+            </h4>
+            <p class="text-[10px] font-mono text-neutral-500 mb-2">Mod lanes: {{ q.lanes.map((l, i) => `${i + 1} ${l}`).join(' · ') }}</p>
+            <table v-if="q.steps.length" class="text-[10px] font-mono">
+              <tr class="text-neutral-600"><td class="pr-2 text-right">#</td><td class="pr-3">notes</td><td class="pr-3 text-right">vel</td><td class="text-right">lane 1</td></tr>
+              <tr v-for="st in q.steps" :key="st.k">
+                <td class="pr-2 text-right text-neutral-600">{{ st.k }}</td>
+                <td class="pr-3" :class="st.gate === 'note' ? 'text-emerald-400' : st.gate === 'tie' ? 'text-sky-400' : 'text-neutral-600'">{{ st.notes }}<span v-if="st.gate === 'tie'"> ⌒</span></td>
+                <td class="pr-3 text-right text-neutral-500">{{ st.vel ?? '' }}</td>
+                <td class="text-right" :class="st.mod != null ? 'text-amber-300' : 'text-neutral-700'">{{ st.mod ?? '·' }}</td>
+              </tr>
+            </table>
+            <p v-else class="text-[10px] text-neutral-600">Empty.</p>
+          </template>
+        </div>
       </section>
 
       <section v-if="dump" class="grid md:grid-cols-2 gap-4">

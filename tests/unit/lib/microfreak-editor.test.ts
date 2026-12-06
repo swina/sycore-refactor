@@ -50,6 +50,13 @@ describe('microfreak editor', () => {
     const pluck = randomSound('Pluck', defaultValues(), seq(3))
     expect(pluck.env_sustain).toBeLessThanOrEqual(Math.round(0.15 * 127))
     expect(pluck.env_attack).toBeLessThanOrEqual(Math.round(0.03 * 127))
+    // Filter amt is bipolar (64 = 0): never generated below the centre
+    for (const c of CHARACTERS) for (let k = 1; k <= 20; k++) expect(randomSound(c, defaultValues(), seq(k)).env_filter).toBeGreaterThanOrEqual(64)
+    // Perc on Modal: inharmonic, dull, short
+    for (let k = 1; k <= 40; k++) {
+      const v = randomSound('Perc', defaultValues(), seq(k))
+      if (ccToType(v.type) === 12) expect(v.wave).toBeGreaterThanOrEqual(Math.round(0.5 * 127)), expect(v.shape).toBeLessThanOrEqual(Math.round(0.35 * 127))
+    }
     // rates are not generated
     const base = { ...defaultValues(), arp_rate: 11 }
     expect(randomSound('Free', base, seq(5)).arp_rate).toBe(11)

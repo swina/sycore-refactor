@@ -7,6 +7,9 @@ import { Lock, Save } from 'lucide-vue-next'
 import HwKnob from '@/components/ui/HwKnob.vue'
 import { ED_PARAMS, typeToCc, ccToType, OSC_COUNT, categoryOf } from '@/lib/microfreak/editor'
 import { OSC_TYPES, MATRIX_ROWS, MATRIX_COLS } from '@/lib/microfreak/sysex'
+import { useMidiContextMenu } from '@/composables/useMidiContextMenu'
+import { useMappingStore } from '@/stores/useMappingStore'
+import { MF_CATEGORY_PARAM } from '@/lib/microfreak/editor'
 
 const props = defineProps({
   values:   { type: Object, required: true },
@@ -24,8 +27,20 @@ const props = defineProps({
   octMax: { type: Number, default: 3 },
   /** A MicroFreak to play (Preset − / +, Octave enabled). */
   canPlay: { type: Boolean, default: false },
+  /** Category browsing: { name, pos, total, count } of the current preset (null: no bank list with categories). */
+  category: { type: Object, default: null },
 })
-const emit = defineEmits(['set', 'lock', 'cell', 'sel', 'cell-drag', 'clean-matrix', 'octave', 'step', 'snapshot'])
+const emit = defineEmits(['set', 'lock', 'cell', 'sel', 'cell-drag', 'clean-matrix', 'octave', 'step', 'snapshot', 'category'])
+
+// Category button: right-click → MIDI Learn (a button steps, a knob picks by value)
+const { openMenu } = useMidiContextMenu()
+const mappingStore = useMappingStore()
+const categoryMark = computed(() => {
+  if (mappingStore.learningParamName === MF_CATEGORY_PARAM) return 'bg-orange-500 animate-pulse'
+  const mapped = Object.values(mappingStore.midiMappings ?? {}).some(m => (typeof m === 'object' ? m?.paramName : m) === MF_CATEGORY_PARAM)
+  return mapped ? 'bg-teal-400' : ''
+})
+const learnCategory = e => openMenu(e, { name: MF_CATEGORY_PARAM, label: 'MicroFreak Editor: Category' })
 
 const P = Object.fromEntries(ED_PARAMS.map(p => [p.id, p]))
 const ring = id => (props.fromDump.has(id) ? '#2dd4bf' : '#f59e0b')
@@ -197,13 +212,24 @@ const rows = {
             </div>
           </div>
           <div class="flex items-center gap-2">
-            <!-- Snapshot: the knobs kept in SY.CORE (Snapshots menu) -->
-            <button class="self-end mb-1 mr-2 flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-600/80 hover:bg-teal-500 text-black text-[10px] font-bold" title="Snapshot: keep the knobs in SY.CORE (Snapshots menu)" @click="emit('snapshot')"><Save class="w-3 h-3" /> Snapshot</button>
+            <div class="self-end mb-1 mr-2 flex flex-col items-stretch gap-1.5 w-[104px]">
+              <!-- Category: the next category of the MicroFreak's bank list, its first preset (right-click: MIDI Learn) -->
+              <button class="relative flex flex-col items-start px-2 py-1 rounded-lg border border-sky-500/40 bg-neutral-900 hover:border-sky-300 text-left disabled:opacity-40"
+                :disabled="!canPlay || !category?.total"
+                :title="category?.total ? `Category: the next one (${category.total} in the bank list) — the MicroFreak goes to its first preset (right-click: MIDI Learn)` : 'No categories: Sync the bank (Multi Sound) — right-click: MIDI Learn'"
+                @click="emit('category', 1)" @contextmenu.prevent="learnCategory">
+                <span class="text-[8px] tracking-widest text-neutral-500">CATEGORY<template v-if="category?.pos"> · {{ category.pos }}/{{ category.count }}</template></span>
+                <span class="text-[11px] font-bold text-sky-200 truncate w-full">{{ category?.name || '—' }} ›</span>
+                <span v-if="categoryMark" class="absolute top-1 right-1 w-1.5 h-1.5 rounded-full" :class="categoryMark" />
+              </button>
+              <!-- Snapshot: the knobs kept in SY.CORE (Snapshots menu) -->
+              <button class="flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-teal-600/80 hover:bg-teal-500 text-black text-[10px] font-bold" title="Snapshot: keep the knobs in SY.CORE (Snapshots menu)" @click="emit('snapshot')"><Save class="w-3 h-3" /> Snapshot</button>
+            </div>
             <!-- Preset − / + : the synth to the previous / next slot (Program Change), read into the editor -->
             <div class="flex flex-col gap-1.5 items-center">
-              <button class="mf-btn" :disabled="!canPlay" title="Next preset (+): the MicroFreak goes there and the editor reads it" @click="emit('step', 1)">+</button>
+              <button class="mf-btn" :disabled="!canPlay" title="Next preset (+) in the current category (every slot without a bank list): the MicroFreak goes there and the editor reads it" @click="emit('step', 1)">+</button>
               <span class="text-[8px] tracking-widest text-neutral-500">PRESET</span>
-              <button class="mf-btn" :disabled="!canPlay" title="Previous preset (−): the MicroFreak goes there and the editor reads it" @click="emit('step', -1)">−</button>
+              <button class="mf-btn" :disabled="!canPlay" title="Previous preset (−) in the current category (every slot without a bank list): the MicroFreak goes there and the editor reads it" @click="emit('step', -1)">−</button>
             </div>
             <div class="mf-display">
               <template v-if="touched">
