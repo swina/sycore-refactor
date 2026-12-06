@@ -103,6 +103,13 @@ const canvasEl    = ref(null)
 // the canvas right now — see that store's liveNodes/liveCables comment.
 const { liveNodes: canvasNodes, liveCables: cables } = storeToRefs(midiFlowConfigsStore)
 let nextId = 1
+// A new node / cable id: never one already on the canvas — nodes can come from outside this panel
+// (lib/microfreak/first-setup.ts puts the MicroFreak on its setup's canvas), with ids this counter didn't give.
+function newId() {
+  const top = Math.max(0, ...canvasNodes.value.map(n => n.id ?? 0), ...cables.value.map(c => c.id ?? 0))
+  if (nextId <= top) nextId = top + 1
+  return nextId++
+}
 
 const NODE_W = 220
 const APP_NODE_W = 160
@@ -226,7 +233,7 @@ function onCanvasDrop(e) {
   }
 
   canvasNodes.value.push({
-    id: nextId++,
+    id: newId(),
     name: device.name,
     sourceId: sourceId,          // null = hardware device
     type: sourceId ? null : (device.type ?? deviceType(device.name)),
@@ -323,7 +330,7 @@ function onInPortMouseup(e, node) {
     return
   }
   const exists = cables.value.some(c => c.fromId === pendingCable.value.fromId && c.toId === node.id)
-  if (!exists) cables.value.push({ id: nextId++, fromId: pendingCable.value.fromId, toId: node.id })
+  if (!exists) cables.value.push({ id: newId(), fromId: pendingCable.value.fromId, toId: node.id })
   pendingCable.value = null
 }
 
@@ -500,7 +507,7 @@ function initFromStore() {
     const isDest   = destNames.has(reg.name)
     if (!isSource && !isDest) continue
 
-    const id = nextId++
+    const id = newId()
     nodeMap.set(reg.name, id)
     const node = {
       id, name: reg.name, sourceId: null,
@@ -536,7 +543,7 @@ function initFromStore() {
     const isInputDest    = inputDestApps.has(app.sourceId)
     if (!isOutputSource && !isInputSource && !isInputDest) continue
 
-    const id = nextId++
+    const id = newId()
     nodeMap.set(app.sourceId, id)
     const node = {
       id, name: app.name, sourceId: app.sourceId,
@@ -557,7 +564,7 @@ function initFromStore() {
   for (const app of MIDI_APPS) extraLatchKeys.delete(app.sourceId)
   for (const sourceKey of extraLatchKeys) {
     noteLatchStore.ensureInstance(sourceKey, `Note Latch ${latchInstanceSuffix(sourceKey)}`)
-    const id = nextId++
+    const id = newId()
     nodeMap.set(sourceKey, id)
     const node = {
       id, name: `Note Latch ${latchInstanceSuffix(sourceKey)}`, sourceId: sourceKey,
@@ -595,7 +602,7 @@ function initFromStore() {
     if (!fromId) continue
     for (const outName of (outputNames ?? [])) {
       const toId = nodeMap.get(outName)
-      if (toId) cables.value.push({ id: nextId++, fromId, toId })
+      if (toId) cables.value.push({ id: newId(), fromId, toId })
     }
   }
 
@@ -607,7 +614,7 @@ function initFromStore() {
     if (!fromId) continue
     for (const entry of (entries ?? [])) {
       const toId = nodeMap.get(entry.app)
-      if (toId) cables.value.push({ id: nextId++, fromId, toId, filter: entry.filter })
+      if (toId) cables.value.push({ id: newId(), fromId, toId, filter: entry.filter })
     }
   }
 }
@@ -787,7 +794,13 @@ function loadConfig(name) {
     if (seenVirtual.has(node.name)) node.outChannels = []
     else seenVirtual.add(node.name)
   }
-  const maxId = Math.max(0, ...canvasNodes.value.map(n => n.id), ...cables.value.map(c => c.id))
+  let maxId = Math.max(0, ...canvasNodes.value.map(n => n.id), ...cables.value.map(c => c.id))
+  // two nodes with one id (a node added from outside, then one here, before newId): the later one renumbered
+  const seenIds = new Set()
+  for (const node of canvasNodes.value) {
+    if (seenIds.has(node.id)) node.id = ++maxId
+    seenIds.add(node.id)
+  }
   nextId = maxId + 1
   currentConfigName.value = name
   showConfigsMenu.value = false
