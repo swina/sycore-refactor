@@ -4,6 +4,7 @@
  */
 
 import type { RoutingConfig } from '@/types/midi';
+import { createWorkerTicker } from './step-scheduler';
 
 export interface TransportContext {
   getMidiAccess: () => any | null;
@@ -24,10 +25,13 @@ export interface TransportContext {
 }
 
 export class MidiTransport {
-  private clockInterval: any = null;
+  // Stop functions of the clock's Worker tickers (a Worker timer is not throttled with the window in
+  // the background: on the page's own timers the clock stalled there and synced devices fell back
+  // to their own tempo — the MicroFreak's Ext USB → its Tempo knob).
+  private clockInterval: (() => void) | null = null;
   // Separate recurring pump for virtual outputs — see startClock() for why
   // this can't just reuse the hardware scheduler's per-pass batch.
-  private virtualClockInterval: any = null;
+  private virtualClockInterval: (() => void) | null = null;
   private isPlaying = false;
   private currentBpm = 120;
   private _nextClockScheduleTime = 0;
@@ -105,7 +109,10 @@ export class MidiTransport {
     const scheduler = () => {
       if (!this.isPlaying) return;
       const intervalMs = 60000 / (this.currentBpm * 24);
-      const until = performance.now() + 100;
+      const now = performance.now();
+      const until = now + 100;
+      // After a stall (main thread busy): from now on, not a burst of the missed ticks (a tempo spike).
+      if (this._nextClockScheduleTime < now - 2 * intervalMs) this._nextClockScheduleTime = now;
 
       while (this._nextClockScheduleTime < until) {
         const t = this._nextClockScheduleTime;
@@ -120,11 +127,10 @@ export class MidiTransport {
         }
         this._nextClockScheduleTime += intervalMs;
       }
-
-      this.clockInterval = window.setTimeout(scheduler, 50);
     };
 
     scheduler();
+    this.clockInterval = createWorkerTicker(scheduler, 25);
 
     // Virtual instruments (arpeggiated/tempo-synced patches, tempo-locked
     // FX) need the same clock ticks a real output gets, but virtual sends
@@ -141,25 +147,22 @@ export class MidiTransport {
       const intervalMs = 60000 / (this.currentBpm * 24);
       const now = performance.now();
       const targets = this.ctx.getVirtualClockTargets();
+      if (this._nextVirtualClockTime < now - 4 * intervalMs) this._nextVirtualClockTime = now;
       while (this._nextVirtualClockTime <= now) {
         targets.forEach(name => this.ctx.sendToVirtualOutput(name, [0xF8]));
         this._nextVirtualClockTime += intervalMs;
       }
-      this.virtualClockInterval = window.setTimeout(pumpVirtual, 10);
     };
 
     pumpVirtual();
+    this.virtualClockInterval = createWorkerTicker(pumpVirtual, 10);
   }
 
   stopClock(): void {
-    if (this.clockInterval !== null) {
-      window.clearTimeout(this.clockInterval);
-      this.clockInterval = null;
-    }
-    if (this.virtualClockInterval !== null) {
-      window.clearTimeout(this.virtualClockInterval);
-      this.virtualClockInterval = null;
-    }
+    this.clockInterval?.();
+    this.clockInterval = null;
+    this.virtualClockInterval?.();
+    this.virtualClockInterval = null;
     this.isPlaying = false;
     const access = this.ctx.getMidiAccess();
     if (access) {
