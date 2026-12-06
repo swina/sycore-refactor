@@ -16,6 +16,8 @@ import { MidiSource } from '@/types/midi'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { userKey } from '@/lib/userKey'
 import { startupLoading } from '@/lib/startup'
+import { startAppOf, START_PATHS, START_WORKSPACE, startedApp } from '@/lib/start-app'
+import { startMicroFreakSetup } from '@/lib/microfreak/first-setup'
 import { watch } from 'vue'
 import './assets/main.css'
 
@@ -45,6 +47,8 @@ const router = createRouter({
   routes: [
     { path: '/', redirect: '/workspace' },
     { path: '/workspace', component: SynthApp },
+    // an app's own link (lib/start-app.ts): /microfreak
+    ...Object.values(START_PATHS).map(path => ({ path, component: SynthApp })),
   ]
 })
 
@@ -52,10 +56,14 @@ let initialNavDone = false
 router.beforeEach((to, _from, next) => {
   if (!initialNavDone) {
     initialNavDone = true
-    if (to.path !== '/' && to.path !== '/workspace') return next('/')
+    if (to.path !== '/' && to.path !== '/workspace' && !startAppOf(to.path, '')) return next('/')
   }
   next()
 })
+
+// SY.CORE opened by an app's link (/microfreak): that app, in its workspace, nothing else at start
+const startApp = startAppOf(window.location.pathname, window.location.search)
+startedApp.value = startApp
 
 const pinia = createPinia()
 const app = createApp(App)
@@ -72,6 +80,7 @@ runStartupMigrations().catch(err => console.error('[Main] Migration failed', err
 // Chord Progression sequencer.
 function openStartupPanels() {
   uiStore.isMidiFlowOpen = true
+  if (startApp) return            // an app's link: only that app (enterLastWorkspace opens it)
   uiStore.isInstrumentCockpitOpen = true
   uiStore.isChordProgOpen = true
   // demo build: Chord Progression → FM-1 Emulator (routing seeded on the first visit)
@@ -92,7 +101,12 @@ function enterLastWorkspace() {
   window.removeEventListener('midi-flow-ready', enterLastWorkspace)
   // once signed in (the workspace is the user's): the last workspace comes in under Home, Continue / Start shown
   const whenSignedIn = () => {
-    useWorkspaceStore(pinia).enter()
+    const ws = useWorkspaceStore(pinia)
+    if (startApp) {
+      ws.switchTo(START_WORKSPACE[startApp].workspace)
+      ws.showInSlot(START_WORKSPACE[startApp].panel)
+      if (startApp === 'microfreak') startMicroFreakSetup()   // its project + MIDI Flow by themselves
+    } else ws.enter()
     startupLoading.value = false
   }
   if (authStore.user) whenSignedIn()

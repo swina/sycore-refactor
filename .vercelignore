@@ -1,0 +1,13 @@
+# CLI deploys (vercel deploy): only what the app build needs
+.claude
+.git
+node_modules
+dist
+dist-*
+scratch
+docs/plans
+docs/notes
+website
+tests
+*.log
+public/My Songs

@@ -1,5 +1,5 @@
 <template>
-  <div v-if="authStore.user && needsFirstProject" class="fixed inset-0 z-[2000] flex items-center justify-center bg-black/70 backdrop-blur-sm">
+  <div v-if="authStore.user && needsFirstProject && !startedApp" class="fixed inset-0 z-[2000] flex items-center justify-center bg-black/70 backdrop-blur-sm">
     <div class="w-[420px] max-w-[calc(100vw-32px)] bg-neutral-900 border border-violet-500/40 rounded-xl shadow-2xl p-5 flex flex-col gap-4">
       <div>
         <div class="text-[10px] font-black uppercase tracking-widest text-violet-400">Welcome · your first project</div>
@@ -29,6 +29,7 @@
 <script setup>
 import { ref } from 'vue'
 import { needsFirstProject, newProject } from '@/core/projects'
+import { startedApp } from '@/lib/start-app'   // opened on an app (/microfreak): its project is made by itself
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useUiStore } from '@/stores/useUiStore'
 

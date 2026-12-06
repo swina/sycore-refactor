@@ -28,3 +28,12 @@ describe('Sound Design devices', () => {
     expect(editorFor('Emulator X3', {})).toBe('virtual-device')
   })
 })
+
+describe('a synth with its own editor, no cable in MIDI Flow', () => {
+  it('the MicroFreak plugged in shows; a plain synth with no cable does not; a cabled one once', () => {
+    const regs = { 'Arturia MicroFreak': { pcTemplate: 'mfprojz' }, 'JDS-10': {} }
+    const out = soundDevicesOf([{ name: 'JDS-10', type: 'instrument-single' }], regs, [], ['Arturia MicroFreak', 'JDS-10'])
+    expect(out.map(d => [d.name, d.editor])).toEqual([['JDS-10', 'virtual-device'], ['Arturia MicroFreak', 'microfreak-editor']])
+    expect(soundDevicesOf([], regs, [], ['JDS-10'])).toEqual([])
+  })
+})

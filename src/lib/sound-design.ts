@@ -20,7 +20,7 @@ export interface SoundDevice {
 }
 
 interface CanvasNode { name?: string; type?: string; sourceId?: string }
-interface Registration { pcTemplate?: string }
+interface Registration { pcTemplate?: string; outEnabled?: boolean }
 interface VirtualInstrument { name: string; midiOutputPort?: string }
 
 const isS1 = (name: string, reg?: Registration) => reg?.pcTemplate === 'roland-s1' || /(^|[^a-z0-9])s-?1([^a-z0-9]|$)/i.test(name)
@@ -35,7 +35,9 @@ export function editorFor(name: string, regs: Record<string, Registration | unde
 }
 
 /** The sound devices on MIDI Flow's canvas, in canvas order (each once). */
-export function soundDevicesOf(nodes: CanvasNode[], regs: Record<string, Registration | undefined>, virtuals: VirtualInstrument[]): SoundDevice[] {
+/** Also `withEditor`: registered devices online (names) — those with an editor of their own (MicroFreak, S-1)
+ *  show even with no cable in MIDI Flow (a MicroFreak plugged in is set up by itself, lib/microfreak/autoconfig.ts). */
+export function soundDevicesOf(nodes: CanvasNode[], regs: Record<string, Registration | undefined>, virtuals: VirtualInstrument[], withEditor: string[] = []): SoundDevice[] {
   const out: SoundDevice[] = []
   const seen = new Set<string>()
   for (const n of nodes) {
@@ -46,6 +48,13 @@ export function soundDevicesOf(nodes: CanvasNode[], regs: Record<string, Registr
     const type = vi ? 'virtual' : (n.type ?? 'instrument-single')
     const port = vi?.midiOutputPort ?? ''
     out.push({ name, type, port, editor: editorFor(name, regs, port) })
+  }
+  for (const name of withEditor) {
+    if (seen.has(name) || !regs[name]) continue
+    const editor = editorFor(name, regs)
+    if (editor === 'virtual-device') continue
+    seen.add(name)
+    out.push({ name, type: 'instrument-single', port: '', editor })
   }
   return out
 }

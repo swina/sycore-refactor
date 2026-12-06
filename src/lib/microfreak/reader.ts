@@ -130,15 +130,16 @@ export function createMicroFreakReader(out: MIDIOutput, opts: ReaderOptions = {}
     return null
   }
 
-  /** Name, category and oscillator of every slot (the first chunks only). Stops early on stop() or no reply. */
-  async function scan(onProgress?: (done: number, total: number, rows: ScanRow[]) => void): Promise<ScanRow[]> {
+  /** Name, category and oscillator of every slot (the first chunks only), from slot index `from` (0-based: a
+   *  scan resumed; `done` counts from 0 then). Stops early on stop() or no reply. Returns the rows read now. */
+  async function scan(onProgress?: (done: number, total: number, rows: ScanRow[]) => void, from = 0): Promise<ScanRow[]> {
     const out: ScanRow[] = []
-    for (let i = 0; i < PRESET_SLOTS && !stopped; i++) {
+    for (let i = Math.max(0, from); i < PRESET_SLOTS && !stopped; i++) {
       replies.length = 0
       const p = await readPreset(i, CHUNKS_HEAD)
       if (!p) break
       out.push({ preset: p.preset, name: p.name, category: p.category, osc: findParam(decodeRows(p.rows), 'VCO', 'Type')?.index ?? null })
-      onProgress?.(out.length, PRESET_SLOTS, out)
+      onProgress?.(from + out.length, PRESET_SLOTS, out)
     }
     replies.length = 0
     return out

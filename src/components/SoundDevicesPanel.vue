@@ -38,7 +38,12 @@ const ws = useWorkspaceStore()
 const { liveNodes } = storeToRefs(useMidiFlowConfigsStore())
 const { images } = useDeviceImages()
 
-const devices = computed(() => soundDevicesOf(liveNodes.value ?? [], midiStore.routingConfig?.registrations ?? {}, midiStore.virtualInstruments ?? []))
+const devices = computed(() => {
+  const regs = midiStore.routingConfig?.registrations ?? {}
+  // a synth with its own editor (MicroFreak, S-1) plugged in: shown even with no cable in MIDI Flow
+  const withEditor = Object.values(regs).filter(r => r?.outEnabled && midiStore.isOutputOnline?.(r.name)).map(r => r.name)
+  return soundDevicesOf(liveNodes.value ?? [], regs, midiStore.virtualInstruments ?? [], withEditor)
+})
 const EDITOR_LABEL = { 'sound-engine': 'Sound Engine', 'microfreak-editor': 'MicroFreak Editor', 'virtual-device': 'Virtual Device' }
 const online = d => midiStore.isOutputOnline?.(d.port || d.name) ?? true
 

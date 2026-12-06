@@ -15,9 +15,12 @@ import { useMidiStore } from '@/stores/useMidiStore'
 import { midiService } from '@/core/midi/midi-service'
 import { userKey } from '@/lib/userKey'
 import { soundDesignPort } from '@/lib/sound-design'
-import { isEmptyDump, unpack7, parsePresetStream, decodeRows, CHUNKS_PARAMS, CHUNKS_FULL, PRESET_SLOTS, NAME_MAX, modMatrix, rowsWithMatrix, rowsWithSelectors, selectorIndices, assignCodes, assignDestinations, rowsWithAssigns, ASSIGN_KEYS, cleanName, isWritableSlot as writableIn, firstWritableSlot, writableLabel, findParam, bankEntry, bankWithPreset, CATEGORIES } from '@/lib/microfreak/sysex'
+import { isEmptyDump, unpack7, parsePresetStream, decodeRows, CHUNKS_PARAMS, CHUNKS_FULL, PRESET_SLOTS, NAME_MAX, modMatrix, rowsWithMatrix, rowsWithSelectors, selectorIndices, assignCodes, assignDestinations, rowsWithAssigns, ASSIGN_KEYS, cleanName, isWritableSlot as writableIn, firstWritableSlot, writableLabel, findParam, bankEntry, bankWithPreset, CATEGORIES, slotLayoutFromScan, bankFromScan } from '@/lib/microfreak/sysex'
 import { useUserBanksStore } from '@/stores/useUserBanksStore'
-import { mfSlotLayout, syncPrompt } from '@/lib/microfreak/layout'
+import { mfSlotLayout } from '@/lib/microfreak/layout'
+import { BUNDLED_INIT_TEMPLATE } from '@/lib/microfreak/init-template'
+import { createBgScan } from '@/lib/microfreak/bg-scan'
+import ModalShell from '@/components/ui/ModalShell.vue'
 import { dispatch } from '@/types/events'
 import { createMicroFreakReader, microFreakOutput } from '@/lib/microfreak/reader'
 import { stepsFromSequencer, rowsWithSequence, lengthIndex, syncDivIndex } from '@/lib/microfreak/sequence'
@@ -176,7 +179,8 @@ const READ_STUCK_MS = 8000          // a read can't take this long (48 chunks �
 const trace = (s) => { status.value = s; if (window.SY_LOG) window.SY_LOG(`[MF Editor] ${s}`); else console.log(`[MF Editor] ${s}`) }
 
 /** Reads preset `no` (1..512) and sets the controls; a newer call stops the one in flight. */
-async function loadFromSynth(no = presetNo.value) {
+async function loadFromSynth(no = presetNo.value) { return withScanPaused(() => loadFromSynthNow(no)) }
+async function loadFromSynthNow(no) {
   if (!device.value) { trace('No MicroFreak device.'); return }
   const n = Math.max(1, Math.min(PRESET_SLOTS, no | 0))
   presetNo.value = n
@@ -449,8 +453,67 @@ watch(mfSlotLayout, (l, old) => {
   trace(`Bank synced: ${l.presets} presets — Sound Design and Write to slot use the Init slots (${writableText.value}).`)
 })
 
+// ── The bank read in the background (lib/microfreak/bg-scan.ts; onboarding M4) ──
+// No bank Sync yet: every slot's name read slot by slot while you play, yielding to every read / write
+// of the editor, then the slot layout and the bank list saved — as Multi Sound › Scan synth does.
+const bgProgress = ref(null)        // { done, total } while the background read goes on
+// the first read in a modal that says what it is doing; hidden → the toolbar's Bank N/512… goes on
+const syncModal = ref(false)
+const syncModalHidden = ref(false)
+watch(bgProgress, p => { if (p && !syncModalHidden.value) syncModal.value = true })
+function hideSyncModal() { syncModal.value = false; syncModalHidden.value = true }
+const bgScan = createBgScan({
+  async makeReader() {
+    if (!device.value || mfSlotLayout.value) return null
+    const out = await microFreakOutput(device.value)
+    if (!out) return null
+    const inputs = midiService.getInputs().map(p => p.name)
+    const inputName = inputs.find(x => x === device.value) ?? inputs.find(x => /microfreak/i.test(x))
+    return createMicroFreakReader(out, { inputName })
+  },
+  isBusy: () => reading.value || writing.value || finding.value || probeOpen.value,
+  onProgress: (done, total) => { bgProgress.value = { done, total } },
+  onDone(rows) {
+    bgProgress.value = null
+    const at = new Date().toISOString()
+    const layout = slotLayoutFromScan(rows, at)
+    if (layout) mfSlotLayout.value = layout
+    // the bank list on the MicroFreak's registrations (Multi Sound, Virtual Device), as Scan synth's import
+    const regs = midiStore.routingConfig?.registrations ?? {}
+    const names = [...new Set([
+      ...Object.values(regs).filter(r => r?.pcTemplate === 'mfprojz').map(r => r.name),
+      ...pcSources.value.map(x => x.name).filter(n => regs[n]),
+    ])]
+    const bankName = `MicroFreak synth ${at.slice(0, 10)}`
+    const presets = bankFromScan(rows)
+    for (const dev of names) {
+      userBanksStore.addBank(dev, bankName, presets, 'mfprojz')
+      if (!regs[dev]?.pcBank) midiStore.updateRegistration(dev, 'pcBank', bankName)
+    }
+    trace(`Bank read: ${layout?.presets ?? rows.length} presets${names.length ? ` — bank list "${bankName}" in Multi Sound` : ''}. Preset 1 loaded.`)
+    syncModal.value = false
+    // then on preset 1: the MicroFreak there (Program Change, recorded on the channel) and its knobs in the panel
+    goToPreset(1, rows[0]?.name ?? '')
+    loadFromSynth(1)
+  },
+  onFail(rows) {
+    bgProgress.value = null
+    syncModal.value = false
+    trace(`The bank read stopped at slot ${rows.length} (no reply). Multi Sound › Scan synth reads it by hand; until then the factory layout (Init 449–512).`)
+  },
+})
+/** A read / write of the editor: the background read waits (it would share the MicroFreak's replies). */
+async function withScanPaused(fn) {
+  await bgScan.pause()
+  try { return await fn() } finally { if (!mfSlotLayout.value) bgScan.start() }
+}
+watch(mfSlotLayout, l => { if (l) { bgScan.dispose(); bgProgress.value = null } })
+watch(device, d => { if (d && !mfSlotLayout.value) bgScan.start(3000) })
+onUnmounted(() => bgScan.dispose())
+
 /** The first slot named Init among the writable ones (from the last one found, wrapping round). */
-async function findInitSlot() {
+async function findInitSlot() { return withScanPaused(findInitSlotNow) }
+async function findInitSlotNow() {
   const out = await microFreakOutput(device.value)
   if (!out) { trace(`Output "${device.value}" not found.`); return null }
   if (firstWritableSlot(mfSlotLayout.value) === null) { trace('The last bank Sync found no Init slot: free one on the unit, then Sync again (Multi Sound).'); return null }
@@ -649,11 +712,13 @@ function onCellDrag(on) {
 // so the first slot named Init that holds real data (the Init sound saved on the unit once) is
 // kept as the template and used for every empty slot.
 const LS_INIT_TPL = 'SYCORE_MF_INIT_TEMPLATE'
-function initTemplate() {
+/** The Init template captured from this unit (wins), else the one shipped with SY.CORE (lib/microfreak/init-template.ts). */
+function capturedTemplate() {
   try { const r = JSON.parse(localStorage.getItem(userKey(LS_INIT_TPL)) ?? 'null'); return Array.isArray(r) && r.length === CHUNKS_FULL ? r : null } catch { return null }
 }
+function initTemplate() { return capturedTemplate() ?? BUNDLED_INIT_TEMPLATE }
 function keepInitTemplate(rows) {
-  if (initTemplate()) return
+  if (capturedTemplate()) return
   try { localStorage.setItem(userKey(LS_INIT_TPL), JSON.stringify(rows)); trace('Init template captured from the synth: new presets start from it.') } catch {}
 }
 const emptySlotMessage = n =>
@@ -715,7 +780,8 @@ function writeSequenceToSlot() {
   writeToSlot({ seq })
 }
 
-async function writeToSlot({ auto = false, source = null, target = null, seq = null } = {}) {
+async function writeToSlot(opts = {}) { return withScanPaused(() => writeToSlotNow(opts)) }
+async function writeToSlotNow({ auto = false, source = null, target = null, seq = null } = {}) {
   diagBase = null
   // source: another preset as the base (Sound Design without a preset loaded): every knob written
   const src = source ? { preset: source, category: null } : loaded.value
@@ -914,6 +980,8 @@ function renameSnapshot(s, name) { s.name = name.trim() || s.name }
 // ── Menu (Write to slot, On the synth, Snapshots): one dropdown open at a time ──
 const menu = ref(null)               // 'write' | 'synth' | 'snaps' | null
 const probeOpen = ref(false)         // the Probe over the panel: reads a slot whole, Seq A / B decoded
+// the Probe reads the synth itself: the background bank read waits while it is open
+watch(probeOpen, open => { if (open) bgScan.pause(); else if (!mfSlotLayout.value) bgScan.start() })
 const menuRoot = ref(null)
 const toggleMenu = m => { menu.value = menu.value === m ? null : m }
 function closeMenuOutside(e) { if (menu.value && menuRoot.value && !menuRoot.value.contains(e.target)) menu.value = null }
@@ -926,11 +994,10 @@ onMounted(() => {
   if (uiStore.isMicroFreakEditorOpen) bringToFront()
   // opened on a MicroFreak already playing a preset: load it
   if (pcPreset.value !== null) loadFromSynth(pcPreset.value)
-  // the bank never synced: Multi Sound opens on the MicroFreak (Scan synth), once per session
-  if (!mfSlotLayout.value && !syncPrompt.shown && device.value) {
-    syncPrompt.shown = true
-    openMultiSound()
-    trace('Bank not synced: Multi Sound › Scan synth reads the MicroFreak\'s bank — Sound Design then writes to its first Init slot.')
+  // the bank never synced: read in the background (bgScan), no Multi Sound to open
+  if (!mfSlotLayout.value && device.value) {
+    trace('Bank not synced: reading it in the background (the toolbar shows how far) — play meanwhile.')
+    bgScan.start(3000)
   }
 })
 </script>
@@ -1008,8 +1075,8 @@ onMounted(() => {
         <Undo2 class="w-3 h-3" /> Undo
       </button>
       <button @click="openMultiSound" :disabled="!device" class="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] disabled:opacity-40"
-        :class="mfSlotLayout ? 'bg-neutral-800 hover:bg-neutral-700 text-violet-300' : 'bg-violet-600/80 hover:bg-violet-500 text-black font-bold'" :title="`${layoutText} — opens Multi Sound on the MicroFreak (bank list, Scan synth)`">
-        <Library class="w-3 h-3" /> {{ mfSlotLayout ? `Bank ${mfSlotLayout.presets}` : 'Sync bank' }}
+        :class="mfSlotLayout ? 'bg-neutral-800 hover:bg-neutral-700 text-violet-300' : 'bg-violet-600/80 hover:bg-violet-500 text-black font-bold'" :title="`${bgProgress ? `Reading the bank in the background: slot ${bgProgress.done} of ${bgProgress.total} (it waits while the editor reads or writes). ` : ''}${layoutText} — opens Multi Sound on the MicroFreak (bank list, Scan synth)`">
+        <Library class="w-3 h-3" /> {{ mfSlotLayout ? `Bank ${mfSlotLayout.presets}` : bgProgress ? `Bank ${bgProgress.done}/${bgProgress.total}…` : 'Sync bank' }}
       </button>
       <button @click="probeOpen = !probeOpen" class="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px]"
         :class="probeOpen ? 'bg-emerald-600/80 text-black font-bold' : 'bg-neutral-800 hover:bg-neutral-700 text-emerald-300'"
@@ -1152,6 +1219,16 @@ onMounted(() => {
 
     <!-- Body: the panel -->
     <div v-show="!probeOpen" class="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3">
+        <!-- No MicroFreak: what to do; it goes away by itself when the synth is plugged in -->
+        <div v-if="!devices.length" class="mb-3 rounded-xl border border-violet-500/40 bg-violet-500/5 p-4 space-y-2">
+          <div class="flex items-center gap-2 text-[12px] font-bold text-violet-300"><Loader2 class="w-3.5 h-3.5 animate-spin" /> Waiting for the MicroFreak…</div>
+          <ol class="list-decimal pl-5 text-[11px] text-neutral-300 space-y-1">
+            <li>Plug the MicroFreak into this computer over <b>USB</b> and switch it on.</li>
+            <li>If the browser asks, <b>allow MIDI</b> (and SysEx): the editor reads and writes presets with it.</li>
+            <li>That's all: SY.CORE finds it, sets it up and reads its bank — no settings, no reload.</li>
+          </ol>
+          <p class="text-[10px] font-mono text-neutral-500">Plugged in and still waiting? Close MIDI Control Center (it may hold the port), then unplug and plug again. Chrome or Edge on a computer: Web MIDI is needed.</p>
+        </div>
         <MicroFreakHardwarePanel :values="values" :from-dump="fromDump" :locked="locked" :loaded="loaded" :matrix-edit="writeMatrix" :sel-edit="writeSel" :assign-info="assignInfo"
           @set="(p, v) => setParam(p, v)" @lock="toggleLock" @cell="setMatrixCell" @sel="setSelector" @cell-drag="onCellDrag" @clean-matrix="cleanMatrix()"
           :octave="octave" :oct-max="OCT_MAX" :can-play="!!device" @octave="setOctave" @step="stepPreset" @snapshot="saveSnapshot"
@@ -1244,4 +1321,26 @@ onMounted(() => {
     <div @mousedown.stop="e => onResizeStart(e, 'w')" class="absolute top-3 bottom-3 left-0 w-1 cursor-w-resize z-50" />
     <div @mousedown.stop="e => onResizeStart(e, 'se')" class="absolute bottom-0 right-0 w-3 h-3 cursor-se-resize z-50" />
   </div>
+  <ModalShell v-if="syncModal" title="MicroFreak · reading the bank" size="md" z-class="z-[650]" @close="hideSyncModal">
+    <div class="p-5 space-y-3 text-[12px] text-neutral-300">
+      <p>SY.CORE is reading the <b class="text-violet-300">name of every preset</b> on your MicroFreak, one slot after the other.</p>
+      <ul class="list-disc pl-5 space-y-1 text-[11px] text-neutral-400">
+        <li>It finds the free <b>Init</b> slots: the editor writes your new sounds <b>only there</b> — your presets are never overwritten.</li>
+        <li>The list goes to Multi Sound, so you can browse and pick presets by name.</li>
+        <li>It is done <b>only now</b>, the first time — and again only if you load another bank on the MicroFreak (Multi Sound › Scan synth).</li>
+        <li>Nothing is written to the synth. At the end, preset 1 is loaded in the editor.</li>
+      </ul>
+      <div v-if="bgProgress" class="space-y-1 pt-1">
+        <div class="h-2 rounded-full bg-neutral-800 overflow-hidden">
+          <div class="h-full bg-violet-500 transition-all" :style="{ width: `${Math.round(bgProgress.done / bgProgress.total * 100)}%` }" />
+        </div>
+        <div class="text-[10px] font-mono text-neutral-500">Slot {{ bgProgress.done }} / {{ bgProgress.total }} · about a minute</div>
+      </div>
+    </div>
+    <template #footer>
+      <div class="p-4 border-t border-neutral-800 flex justify-end">
+        <button @click="hideSyncModal" class="px-3 py-1.5 rounded bg-neutral-800 hover:bg-neutral-700 text-[11px]">Go on in the background</button>
+      </div>
+    </template>
+  </ModalShell>
 </template>

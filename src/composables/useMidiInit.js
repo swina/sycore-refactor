@@ -1,3 +1,4 @@
+import { autoRegisterMicroFreak } from '@/lib/microfreak/autoconfig'
 import { onMounted, onUnmounted, watch } from 'vue'
 import { useMidiStore } from '@/stores/useMidiStore'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -128,6 +129,10 @@ export function useMidiInit() {
       }
     }
 
+    // A MicroFreak plugged in: its ports registered by themselves, if not yet (lib/microfreak/autoconfig.ts)
+    const mf = autoRegisterMicroFreak(midiStore)
+    if (mf.length && window.SY_LOG) window.SY_LOG(`MicroFreak found: ${mf.join(', ')} registered`)
+
     // Recall each registered device's last-selected Program Change (bank +
     // patch) — devices don't remember this themselves across a fresh MIDI
     // session, so without this they'd stay on whatever they powered on with
@@ -156,6 +161,13 @@ export function useMidiInit() {
     window.addEventListener('click', handleClickInit)
   })
 
+  // A MicroFreak plugged in with the app open: set up as at start (no reload needed)
+  const stopMfWatch = watch(() => midiStore.outputs.map(o => o.name).join('|'), () => {
+    if (!midiStore.midiReady) return
+    const mf = autoRegisterMicroFreak(midiStore)
+    if (mf.length && window.SY_LOG) window.SY_LOG(`MicroFreak plugged in: ${mf.join(', ')} registered`)
+  })
+
   // Keep MIDI clock in sync when BPM changes
   const stopBpmWatch = watch(() => arpStore.arpBpm, (bpm) => {
     midiService.setBpm(bpm)
@@ -164,6 +176,7 @@ export function useMidiInit() {
   onUnmounted(() => {
     window.removeEventListener('click', handleClickInit)
     stopBpmWatch()
+    stopMfWatch()
     midiStore.stopClock()
   })
 }
