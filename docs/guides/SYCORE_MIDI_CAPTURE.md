@@ -184,7 +184,7 @@ In review the **Tema →** row extracts the patterns from the range (IN is bar 1
 
 - **Split** — **Auto**: notes struck together (3 or more within 50 ms) are chords, the rest is melody (a top note struck with the chord counts as the chord's). A **split note** (C3…C5): below it chords, from it up melody — for two hands.
 - **Chords → Chord Prog** — into the active slot: one chord per bar, two (½ bar each) when the harmony changes inside the bar; named from the notes (`Am`, `F`…), the voicing as played; the same chord on consecutive steps merged into 2 / 4 / 8 bars; a bar with no chord holds the one before (rests before the first chord). Up to 16 steps.
-- **Melody → Sequencer** — a bar per bank from the active one, at 1/16, the highest note on a step, long notes tied; with more than one bar the Sequencer's chain is set to those banks (Chain on / off left as it is). Up to bank H.
+- **Melody → Sequencer** — a bar per bank from the active one, at 1/16, the highest note on a step, long notes tied; with more than one bar the Sequencer's chain is set to those banks (Chain on / off left as it is). Up to bank H. The menu next to it picks where: **Active bank** (from the active bank on, replacing it — a Session take restores it) or **NEW SLOT** (the empty banks — no active step — in order, the first made active: nothing replaced; no empty bank, nothing written).
 
 Each extraction is a Session take: the slot / banks replaced can be restored. Quantize, crop and the note editor work before extracting.
 
