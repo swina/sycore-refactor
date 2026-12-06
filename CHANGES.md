@@ -12,6 +12,8 @@ A running log of new features added to SY.CORE, newest first.
 
 - **Fix: MIDI Clock stops with SY.CORE in the background** (branch `feat/scenario-workspaces`): SY.CORE's own clock was scheduled on the page's timers, which the browser slows down (to ~1/s) when the window is not in front — the clock stalled and synced devices fell back to their own tempo (MicroFreak: *Ext USB* → its Tempo knob). The clock now runs on a Worker timer (not throttled), as CLK SYS does; after a stall it goes on from now instead of sending the missed clocks in a burst (a tempo spike). `core/midi/midi-transport.ts`, tests.
 
+- **Fix: SysEx "not allowed" after load** (branch `feat/scenario-workspaces`): at start the plain MIDI access could arrive after the SysEx one (asked meanwhile, e.g. by the MicroFreak Editor reopened at load) and replace it, while SysEx still read as on — every SysEx send then failed (*System exclusive message is not allowed*). The SysEx access now stays; *SysEx on* is read from the access in use (asked again if not); init's setup runs once even after an early SysEx request. `core/midi/midi-service.ts`, tests.
+
 ## 2026-12-05
 
 - **MicroFreak Editor: the panel fits the window both ways** (branch `feat/scenario-workspaces`): the hardware panel scaled on the window's width only, so a wide window made it taller than the body and hid the status line. Now it scales to fit width and height (keeping its proportions, up to 1.6×, down to 0.5× — below that the body scrolls): resize the window horizontally or vertically and the status line stays in view. `MicroFreakHardwarePanel.vue`.

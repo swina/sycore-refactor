@@ -726,15 +726,20 @@ export class MidiService {
 
   // ── Lifecycle ────────────────────────────────────────────────────────────
 
+  private initDone = false;
   async init(): Promise<boolean> {
-    if (this.midiAccess) return true;
+    // done once — an access already there (enableSysEx() first) still needs the setup below
+    if (this.initDone) return true;
     if (!navigator.requestMIDIAccess) {
       console.error('WebMIDI is not supported in this browser.');
       return false;
     }
     try {
       if ((window as any).SY_LOG) (window as any).SY_LOG('[MIDI] Requesting Access...');
-      this.midiAccess = await navigator.requestMIDIAccess();
+      const access = this.midiAccess ?? await navigator.requestMIDIAccess();
+      // enableSysEx() may have answered while this waited (e.g. the MicroFreak Editor reopened at
+      // load): its access (SysEx allowed) stays — this one would make every SysEx send fail
+      if (!this.midiAccess) this.midiAccess = access;
       patchOutputSend();
       if ((window as any).SY_LOG) (window as any).SY_LOG('[MIDI] Access Granted.');
       this.setupStateChangeHandler(); this.wrapShiftedOutputs();
@@ -742,6 +747,7 @@ export class MidiService {
       this._startDevicePoll();
       this.router.load();
       this.router.loadBroadcastMode();
+      this.initDone = true;
       return true;
     } catch (e: any) {
       console.error('[MIDI] Critical failure accessing MIDI devices:', e);
@@ -758,7 +764,8 @@ export class MidiService {
 
   // ── SysEx ────────────────────────────────────────────────────────────────
 
-  isSysExEnabled(): boolean { return this.sysexEnabled; }
+  /** SysEx allowed on the access in use (MIDIAccess.sysexEnabled: a flag alone can be stale). */
+  isSysExEnabled(): boolean { return this.sysexEnabled && (this.midiAccess as any)?.sysexEnabled !== false; }
 
   async sendSysEx(deviceName: string, hexString: string): Promise<{ ok: boolean; error?: string; sent?: number }> {
     const allBytes = _parseSysExString(hexString);
@@ -779,7 +786,7 @@ export class MidiService {
       console.warn('[MidiService]', msg);
       return { ok: false, error: msg };
     }
-    if (!this.sysexEnabled) {
+    if (!this.isSysExEnabled()) {
       const granted = await this.enableSysEx();
       if (!granted) return { ok: false, error: 'SysEx permission denied by browser' };
     }
