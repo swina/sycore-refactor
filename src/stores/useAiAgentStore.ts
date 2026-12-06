@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useAuthStore } from './useAuthStore'
 import { getProvider, AI_PROVIDERS } from '@/constants/ai-providers'
 import { testConnection } from '@/lib/ai-service'
@@ -29,7 +29,14 @@ export const useAiAgentStore = defineStore('aiAgent', () => {
   const selectedProvider = ref(saved?.selectedProvider || 'openrouter')
   const model = ref(saved?.model || '')
   const endpoint = ref(saved?.endpoint || '')
-  const apiKey = ref(saved?.apiKey || '')
+  // The provider key: the profile's, sealed with its password (useAuthStore / lib/secrets.ts), never in
+  // localStorage any more. A key left there in clear (before) is sealed into the profile once it is unlocked.
+  const authStore = useAuthStore()
+  let legacyKey: string | null = saved?.apiKey || null
+  // (until sealed, a clear key from before still works: nothing stops working on the update)
+  const apiKey = ref(authStore.profile?.aiApiKey || legacyKey || '')
+  /** Why the key typed was not stored: 'guest' (no profile) · 'locked' (password not given in this tab) · '' */
+  const keyNotStored = ref<'' | 'guest' | 'locked'>('')
   const isTesting = ref(false)
   const connectionStatus = ref<'idle' | 'success' | 'error'>('idle')
   const connectionError = ref('')
@@ -57,9 +64,22 @@ export const useAiAgentStore = defineStore('aiAgent', () => {
       selectedProvider: selectedProvider.value,
       model: model.value,
       endpoint: endpoint.value,
-      apiKey: apiKey.value,
-    })
+      // only a clear key from before, until it is sealed into the profile
+      ...(legacyKey ? { apiKey: legacyKey } : {}),
+    } as any)
   }
+
+  /** The clear key from before: sealed into the unlocked profile (if it has none), then dropped from localStorage. */
+  async function adoptLegacyKey() {
+    if (!legacyKey || authStore.isGuest || authStore.keysLocked || !authStore.profile) return
+    if (!authStore.profile.aiApiKey && !(await authStore.saveAiApiKey(legacyKey))) return
+    legacyKey = null
+    persistLocal()
+  }
+  watch(() => [authStore.profile?.aiApiKey, authStore.keysLocked, authStore.user?.uid], () => {
+    apiKey.value = authStore.profile?.aiApiKey || legacyKey || ''
+    adoptLegacyKey()
+  }, { immediate: true })
 
   async function init(): Promise<void> {
     if (initialized.value) return
@@ -76,11 +96,8 @@ export const useAiAgentStore = defineStore('aiAgent', () => {
     } catch (e) {
       console.error('[AiAgentStore] Failed to load IndexedDB config', e)
     }
-    const authStore = useAuthStore()
-    if (authStore.profile?.aiApiKey) {
-      apiKey.value = authStore.profile.aiApiKey
-      persistLocal()
-    }
+    if (authStore.profile?.aiApiKey) apiKey.value = authStore.profile.aiApiKey
+    await adoptLegacyKey()
   }
 
   function setProvider(id: string) {
@@ -111,10 +128,9 @@ export const useAiAgentStore = defineStore('aiAgent', () => {
   }
 
   async function setApiKey(key: string) {
-    apiKey.value = key
-    persistLocal()
-    const authStore = useAuthStore()
-    await authStore.saveAiApiKey(key)
+    apiKey.value = key                     // usable now; stored only sealed in a profile
+    const ok = await authStore.saveAiApiKey(key)
+    keyNotStored.value = ok ? '' : (authStore.isGuest ? 'guest' : 'locked')
     connectionStatus.value = 'idle'
   }
 
@@ -157,7 +173,7 @@ export const useAiAgentStore = defineStore('aiAgent', () => {
   }
 
   return {
-    selectedProvider, model, endpoint, apiKey,
+    selectedProvider, model, endpoint, apiKey, keyNotStored,
     isTesting, connectionStatus, connectionError,
     isOnline, provider, availableModels, isConfigured,
     init, setProvider, setModel, setEndpoint, setApiKey, test, saveToDb,

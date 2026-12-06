@@ -135,6 +135,9 @@ onMounted(async () => {
           />
           <p v-if="aiStore.provider?.requiresKey" class="text-xs text-neutral-500">Required for this provider</p>
           <p v-else class="text-xs text-neutral-500">Optional for this provider</p>
+          <p class="text-[10px] font-mono text-neutral-600">Stored in your personal profile, encrypted with its password: nobody else using this computer can read or use it.</p>
+          <p v-if="aiStore.keyNotStored === 'guest'" class="text-xs text-amber-400">Not saved: you are a guest. It works until you reload — create a personal profile (footer › user icon) to keep it.</p>
+          <p v-else-if="aiStore.keyNotStored === 'locked'" class="text-xs text-amber-400">Not saved: your profile's keys are locked in this tab — Personal profile › Unlock (your password), then enter it again.</p>
         </div>
 
         <div class="space-y-3">

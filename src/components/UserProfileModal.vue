@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Copy, Eye, EyeOff, Check, Bell } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -24,10 +24,25 @@ const freesoundKeyVisible = ref(false)
 const freesoundSaving   = ref(false)
 const freesoundSaved    = ref(false)
 
+watch(() => authStore.profile?.freesoundApiKey, v => { freesoundKey.value = v || '' })
+
+// keys locked in this tab (a new tab of a profile logged in): the password unlocks them (lib/secrets.ts)
+const unlockPassword = ref('')
+const unlockError = ref('')
+const unlocking = ref(false)
+async function unlock() {
+  unlocking.value = true
+  unlockError.value = ''
+  try {
+    if (await authStore.unlockKeys(unlockPassword.value)) unlockPassword.value = ''
+    else unlockError.value = 'Wrong password'
+  } finally { unlocking.value = false }
+}
+
 async function saveFreesoundKey() {
   freesoundSaving.value = true
   try {
-    await authStore.saveFreesoundApiKey(freesoundKey.value)
+    if (!(await authStore.saveFreesoundApiKey(freesoundKey.value))) return
     freesoundSaved.value = true
     setTimeout(() => { freesoundSaved.value = false }, 2000)
   } finally {
@@ -70,6 +85,19 @@ function logout() {
     </div>
 
     <div v-else class="p-6 space-y-6">
+
+      <!-- Keys locked in this tab: the password unlocks them -->
+      <div v-if="authStore.keysLocked" class="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 space-y-2">
+        <p class="text-[11px] text-amber-300 font-bold">Your keys are locked in this tab</p>
+        <p class="text-[10px] font-mono text-neutral-500">Freesound and AI keys are encrypted with your password. Enter it once to use them here (until you close the tab or log out).</p>
+        <div class="flex items-center gap-2">
+          <input v-model="unlockPassword" type="password" placeholder="Password" @keydown.enter="unlock"
+            class="flex-1 bg-black border border-neutral-800 rounded px-2 py-1.5 text-[11px] font-mono text-white outline-none focus:border-amber-500/60" />
+          <button @click="unlock" :disabled="unlocking || !unlockPassword"
+            class="px-3 py-1.5 rounded bg-amber-500/90 hover:bg-amber-400 text-black text-[10px] font-black uppercase tracking-widest disabled:opacity-40">{{ unlocking ? '…' : 'Unlock' }}</button>
+        </div>
+        <p v-if="unlockError" class="text-[10px] text-red-400">{{ unlockError }}</p>
+      </div>
 
       <div v-if="authStore.user" class="space-y-2">
         <div class="text-xs font-mono text-neutral-500 uppercase tracking-widest">Email</div>
@@ -127,8 +155,9 @@ function logout() {
           </button>
         </div>
         <p v-if="authStore.profile?.freesoundApiKey" class="text-[10px] font-mono text-emerald-500">
-          API key configured
+          API key configured — encrypted with your password
         </p>
+        <p v-else-if="authStore.keysLocked" class="text-[10px] font-mono text-amber-400">Locked: Unlock above to see or change it</p>
       </div>
 
       <!-- Push Notifications -->

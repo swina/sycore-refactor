@@ -8,6 +8,7 @@
 import { db as idb, setDoc, getDoc, getDocs, doc, collection } from './idb';
 import { IS_DEMO, demoGuestUser } from './demo';
 import { WORK_UID } from './work-uid';
+import { newSalt, unlockSecrets, lockSecrets } from './secrets';
 
 // ---------------------------------------------------------------------------
 // Types (mirrors FirebaseUser shape)
@@ -100,6 +101,7 @@ export const auth = {
     // back to the guest: the app goes on, without the profile's personal things
     _currentUser = defaultGuest();
     localStorage.removeItem(SESSION_KEY);
+    lockSecrets();                     // the profile's keys locked again (lib/secrets.ts)
     notify(_currentUser);
     return Promise.resolve();
   }
@@ -138,6 +140,8 @@ export async function signInWithEmailAndPassword(
     err.code = 'auth/wrong-password';
     throw err;
   }
+  // the personal keys (Freesound, AI) unlocked with the password, before the profile loads them
+  await unlockWithPassword(uid, password, userData);
   // Always read the stored role from the profile (may have been updated)
   const user = buildUser(uid, email, userData);
   _currentUser = user;
@@ -177,6 +181,7 @@ export async function createUserWithEmailAndPassword(
     createdAt: new Date().toISOString()
   };
   await setDoc(ref, profile);
+  await unlockWithPassword(uid, password, profile);
   const user = buildUser(uid, email, profile);
   _currentUser = user;
   localStorage.setItem(SESSION_KEY, JSON.stringify(user));
@@ -193,6 +198,34 @@ export async function signInWithPopup(
   const err: any = new Error('Google Sign-In is not available in offline mode. Please use Email/Password.');
   err.code = 'auth/operation-not-allowed';
   throw err;
+}
+
+// ---------------------------------------------------------------------------
+// Personal keys (lib/secrets.ts): the salt in the profile document, created on first use
+// ---------------------------------------------------------------------------
+async function unlockWithPassword(uid: string, password: string, data: any): Promise<void> {
+  try {
+    let salt = data?.secretsSalt as string | undefined;
+    if (!salt) {
+      salt = newSalt();
+      await setDoc(doc(null as any, 'users', uid), { secretsSalt: salt }, { merge: true });
+    }
+    await unlockSecrets(uid, password, salt);
+  } catch (e) {
+    console.error('[auth] could not unlock the personal keys', e);
+  }
+}
+
+/** The profile logged in, keys locked (a new tab): its password unlocks them. False if wrong. */
+export async function unlockProfile(password: string): Promise<boolean> {
+  const u = _currentUser;
+  if (!u || u.isAnonymous) return false;
+  const snap = await getDoc(doc(null as any, 'users', u.uid));
+  const data = snap.exists() ? snap.data() : null;
+  if (!data) return false;
+  if (data.__passwordHash && data.__passwordHash !== await simpleHash(password)) return false;
+  await unlockWithPassword(u.uid, password, data);
+  return true;
 }
 
 // ---------------------------------------------------------------------------
