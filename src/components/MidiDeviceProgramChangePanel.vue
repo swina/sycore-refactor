@@ -1,7 +1,7 @@
 <script setup>
 import PanelHeader from '@/components/ui/PanelHeader.vue'
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import { X, Minus, Music2, Search, Send, ChevronDown, AlertTriangle, Loader2, Zap, Layers, Star, Save, RotateCcw, Trash2, Plus, BookOpen, Radio, Upload, Download, FolderOpen, LayoutGrid, FileText, Copy, Braces, Database, CheckCircle2, ScanLine, Square } from 'lucide-vue-next'
+import { X, Minus, Music2, Search, Send, ChevronDown, ChevronRight, ChevronLeft, AlertTriangle, Loader2, Zap, Layers, Star, Save, RotateCcw, Trash2, Plus, BookOpen, Radio, Upload, Download, FolderOpen, LayoutGrid, FileText, Copy, Braces, Database, CheckCircle2, ScanLine, Square } from 'lucide-vue-next'
 import { useMidiStore } from '@/stores/useMidiStore'
 import { useDeviceRegistry } from '@/composables/useDeviceRegistry'
 import { userKey } from '@/lib/userKey'
@@ -34,6 +34,7 @@ import { on } from '@/types/events'
 import { pcBrowse, recordDeviceCategories, matchCategory } from '@/lib/pc-browse'
 import { mappedParamFor, isVirtualDeviceControl } from '@/composables/useMidiCCListener'
 import { askLearnConflict, registerLearnOwnerProvider } from '@/lib/midi-learn-conflicts'
+import { editorFor } from '@/lib/sound-design'
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore'
 import { soundDesignDevice } from '@/lib/sound-design'
 
@@ -63,6 +64,10 @@ const { openMenu }   = useMidiContextMenu()
 const { soloSlots, activeSlotIdx, namedSets, assignSlot, clearSlot, triggerSlot, saveNamedSet, deleteNamedSet, recallNamedSet, updateNamedSet, refreshNamedSets } = useSoloPerformanceSets()
 const soloTab = ref(localStorage.getItem("SYCORE_SOLO_PERF_TAB") === "solo-sets" ? "solo-sets" : "perf-sets")
 watch(soloTab, v => localStorage.setItem("SYCORE_SOLO_PERF_TAB", v))
+// Performance Sets / Solo Sets folded by default (the presets get the room); in Sound Design, folded, the
+// left column is a thin strip
+const setsOpen = ref(localStorage.getItem('SYCORE_PC_SETS_OPEN') === '1')
+watch(setsOpen, v => localStorage.setItem('SYCORE_PC_SETS_OPEN', v ? '1' : '0'))
 const { pcSets, loadSets, saveSet, updateSet, deleteSet, recallSet: recallStoredSet } = usePerformanceSets()
 
 // ── Device list (left column) — only PC-enabled devices ────────
@@ -91,10 +96,22 @@ const devices = computed(() => {
 // MIDI Flow (same rule as the startup PC resend). `devices` itself stays the
 // full set: it's also used for Performance Set snapshots (which must keep
 // covering a device even if it's temporarily offline at save time).
-const visibleDevices = computed(() =>
-  devices.value.filter(d => d.isOnline && midiStore.isDeviceRoutedInFlow(d.name)))
+// A synth with its own editor (MicroFreak, S-1: lib/sound-design.ts editorFor) needs no cable: it is set up by
+// itself when plugged in, and its bank is read by its editor.
+const visibleDevices = computed(() => {
+  const regs = midiStore.routingConfig?.registrations ?? {}
+  return devices.value.filter(d => d.isOnline && (midiStore.isDeviceRoutedInFlow(d.name) || editorFor(d.name, regs) !== 'virtual-device'))
+})
 
 const selectedDeviceName = ref('')
+
+// a device online later (a MicroFreak plugged in, its registration made): picked if none is
+watch(() => visibleDevices.value.map(d => d.name).join('|'), () => {
+  if (selectedDeviceName.value && visibleDevices.value.some(d => d.name === selectedDeviceName.value)) return
+  if (selectedDeviceName.value && midiStore.routingConfig.registrations[selectedDeviceName.value]) return
+  const first = visibleDevices.value.find(d => d.pcEnabled) ?? visibleDevices.value[0]
+  if (first) selectedDeviceName.value = first.name
+})
 
 // Auto-select first online PC-enabled device on open
 onMounted(() => {
@@ -1420,7 +1437,9 @@ function selectDevice(name) {
   selectedDeviceName.value = name
   const reg = midiStore.routingConfig.registrations[name]
   if (!reg) return
-  showChannelToast(name, Math.max(0, reg.pcChannel ?? 0))
+  // a channel with no preset recorded yet (a new browser): no "No preset" toast on opening
+  const ch = Math.max(0, reg.pcChannel ?? 0)
+  if (reg.pcChannels?.[ch]) showChannelToast(name, ch)
 }
 
 // Device · CH n · Preset — the channel's current preset (its PC number when unnamed, else none)
@@ -1683,7 +1702,7 @@ function assignToPad(setId, padIdx) {
         <div class="flex flex-1 overflow-hidden">
 
           <!-- ── LEFT: PC-enabled device list + Performance Sets ── -->
-          <div class="w-64 shrink-0 border-r border-neutral-800 flex flex-col overflow-hidden">
+          <div class="shrink-0 border-r border-neutral-800 flex flex-col overflow-hidden" :class="inSoundDesign && !setsOpen ? 'w-8' : 'w-64'">
 
             <!-- Device list (scrollable) — hidden in Sound Design (its Sound Devices list picks the device) -->
             <div v-if="!inSoundDesign" class="flex-1 flex flex-col overflow-y-auto custom-scrollbar">
@@ -1759,10 +1778,22 @@ function assignToPad(setId, padIdx) {
             </div>
 
             <!-- ── Performance Sets / Solo Sets section ── -->
-            <div class="border-t border-neutral-900 flex flex-col" :class="inSoundDesign ? 'flex-1 min-h-0 overflow-y-auto custom-scrollbar' : 'shrink-0 max-h-[45%]'">
+            <!-- folded: a strip (Sound Design) or a bar that opens it -->
+            <button v-if="!setsOpen && inSoundDesign" @click="setsOpen = true" title="Performance Sets / Solo Sets — open"
+              class="flex-1 flex flex-col items-center gap-2 pt-3 text-violet-300/70 hover:text-violet-200 hover:bg-violet-900/10">
+              <ChevronRight class="w-3.5 h-3.5" />
+              <span class="text-[8px] font-bold uppercase tracking-widest [writing-mode:vertical-rl] rotate-180">Performance · Solo Sets</span>
+            </button>
+            <button v-else-if="!setsOpen" @click="setsOpen = true"
+              class="shrink-0 border-t border-neutral-900 flex items-center gap-1.5 px-3 py-2 text-[8px] font-bold uppercase tracking-widest text-violet-300/70 hover:text-violet-200">
+              <ChevronRight class="w-3 h-3" /> Performance · Solo Sets
+            </button>
+            <div v-else class="border-t border-neutral-900 flex flex-col" :class="inSoundDesign ? 'flex-1 min-h-0 overflow-y-auto custom-scrollbar' : 'shrink-0 max-h-[45%]'">
 
               <!-- Sub-tab bar -->
               <div class="flex shrink-0 border-b border-neutral-800">
+                <button @click="setsOpen = false" title="Fold Performance Sets / Solo Sets"
+                  class="shrink-0 px-1.5 text-neutral-500 hover:text-white"><ChevronLeft class="w-3 h-3" /></button>
                 <button
                   @click="soloTab = 'perf-sets'"
                   :class="['flex-1 py-1.5 text-[8px] font-bold uppercase tracking-widest transition-colors',

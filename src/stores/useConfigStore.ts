@@ -214,8 +214,8 @@ export const useConfigStore = defineStore('config', () => {
           if (!toolbarConfig.value.find((b: ToolbarButton) => b.id === 'device-program-change')) {
             console.log('[ConfigStore] Migration: Adding device-program-change button to toolbar')
             toolbarConfig.value.push({
-              id: 'device-program-change', label: 'Device Program Change', icon: 'Disc3',
-              enabled: false, fab: 'settings', toolbar: 'main',
+              id: 'device-program-change', label: 'Multi Sounds', icon: 'Disc3',
+              enabled: true, fab: 'main', toolbar: 'main',
             })
             setDoc(doc(db, 'system', 'app_settings'), {
               ...appData, toolbar: toolbarConfig.value, updatedAt: new Date().toISOString(),
@@ -284,6 +284,18 @@ export const useConfigStore = defineStore('config', () => {
             setDoc(doc(db, 'system', 'app_settings'), {
               ...appData, toolbar: toolbarConfig.value, updatedAt: new Date().toISOString(),
             }).catch(err => console.error('[ConfigStore] Migration midi-performance failed', err))
+          }
+
+          // Migration (once): Multi Sounds on. It was added off (above, before) — so on a new browser Sound
+          // Design had no Multi Sounds and the MicroFreak Editor's Bank button opened nothing (openPanel is
+          // gated on isModuleEnabled). Turned off later in Module Manager, it stays off.
+          if (!appData.multiSoundsOn) {
+            const ms = toolbarConfig.value.find((b: ToolbarButton) => b.id === 'device-program-change')
+            if (ms) { ms.enabled = true; ms.fab = 'main'; ms.label = 'Multi Sounds' }
+            appData.multiSoundsOn = true
+            setDoc(doc(db, 'system', 'app_settings'), {
+              ...appData, toolbar: toolbarConfig.value, updatedAt: new Date().toISOString(),
+            }).catch(err => console.error('[ConfigStore] Migration multi-sounds on failed', err))
           }
         }
         if (appData.toolbarIconSize) {
