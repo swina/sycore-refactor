@@ -149,6 +149,29 @@ describe('Sequencer engine — no panel mounted', () => {
     expect(new Set(p('param1Value')).size).toBe(1)                     // RND 0: the preset's value
     expect(pattern()).toEqual(before)
   })
+  it('P1 LIN: the knob turned in time — a ramp per bar, kept by Generate, notes untouched', async () => {
+    const { engine } = setup()
+    engine.chordsEnabled.value = false
+    engine.numSteps.value = 32
+    engine.varyAmount.value = 100
+    engine.param1Variation.value = 100
+    engine.generateSequence()
+    const pattern = () => engine.steps.value.map((st: any) => `${st.active ? 1 : 0}:${st.notes.join('.')}`)
+    const before = pattern()
+    engine.setParamShape(1, { mode: 'lin', shape: 'up', bars: 1 })       // 1 bar at 1/16 = 16 steps
+    const p1 = engine.steps.value.map((st: any) => st.param1Value)
+    expect(pattern()).toEqual(before)
+    expect(p1[15]).toBe(127)
+    expect(p1[16]).toBe(p1[0])                                           // the next bar starts again
+    for (let i = 1; i < 16; i++) expect(p1[i]).toBeGreaterThanOrEqual(p1[i - 1])
+    engine.generateSequence()                                            // Generate keeps the movement
+    expect(engine.steps.value.map((st: any) => st.param1Value)).toEqual(p1)
+    engine.setParamShape(1, { shape: 'down', bars: 0 })                  // the whole pattern, falling
+    const d = engine.steps.value.map((st: any) => st.param1Value)
+    expect(d[0]).toBe(127)
+    expect(d[31]).toBe(p1[0])
+    expect(engine.paramShapes.value[0]).toEqual({ mode: 'lin', shape: 'down', bars: 0 })
+  })
   it('Arpeggio: the tonic chord by default (C major: C E G only), the scale as an option', async () => {
     const { engine } = setup()
     engine.selectedKey.value = 'C'

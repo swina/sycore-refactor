@@ -47,6 +47,8 @@ export interface SeqBank {
   param2Variation: number
   /** P3–P8's RND% (index 0 = P3); missing in older banks = 25 each */
   extraParamVariations?: number[]
+  /** P1–P8's RND / LIN (index 0 = P1, seq-gen/params.ts); missing = RND each */
+  paramShapes?: { mode: 'rnd' | 'lin'; shape: 'up' | 'down' | 'updown'; bars: number }[]
   selectedOctave: number
   octaveRange: number
   selectedKey: string
@@ -378,6 +380,7 @@ const laneSetup = (lane: SeqLane) => () => {
       param1Variation: bank.param1Variation,
       param2Variation: bank.param2Variation,
       extraParamVariations: [...(bank.extraParamVariations ?? [])],
+      paramShapes: (bank.paramShapes ?? []).map(x => ({ ...x })),
       selectedOctave: bank.selectedOctave,
       octaveRange: bank.octaveRange,
       transpose: 0,
@@ -403,6 +406,7 @@ const laneSetup = (lane: SeqLane) => () => {
     if (cfg.param1Variation !== undefined) bank.param1Variation = cfg.param1Variation
     if (cfg.param2Variation !== undefined) bank.param2Variation = cfg.param2Variation
     if (Array.isArray(cfg.extraParamVariations)) bank.extraParamVariations = [...cfg.extraParamVariations]
+    if (Array.isArray(cfg.paramShapes)) bank.paramShapes = cfg.paramShapes.map((x: any) => ({ ...x }))
     if (cfg.selectedOctave !== undefined) bank.selectedOctave = cfg.selectedOctave
     if (cfg.octaveRange !== undefined) bank.octaveRange = cfg.octaveRange
     if (cfg.selectedKey !== undefined) bank.selectedKey = cfg.selectedKey

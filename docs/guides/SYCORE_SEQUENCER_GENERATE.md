@@ -39,6 +39,7 @@ The options are listed in the order Generate uses them: Style sets the character
 | **P1 / P2 RND%** | −100…+100 | each step's P1 / P2 = the preset's value for that CC, moved at random: + towards 127, − towards 0, 0 = the preset's value |
 | **↻ P1 / ↻ P2 / ↻ P1+P2** | — | new P1 / P2 values only (the same rule as RND%), the notes and the rhythm untouched |
 | **P3–P8 RND%** (EDIT) | −100…+100 | the same for P3–P8, per bank; base = the preset's value of the first CC **P1–P8 → Targets** gives the parameter (64 without one) |
+| **RND / LIN** (EDIT, next to each RND%) | RND · LIN ↗ ↘ ↗↘ · ¼ / ½ / 1 / 2 / 4 bars / pattern | **RND**: values at random (above). **LIN**: as if the knob were turned by hand in time — from the base to the base + RND% over ¼, ½, 1, 2 or 4 bars (the lane's Time: at 1/16 a bar is 16 steps) or the whole pattern; **↗** rising (min → max, then again), **↘** falling, **↗↘** up and down. A change rewrites that parameter at once (Undo); Generate and ↻ keep the movement. Per bank |
 | **Follow** | Degree (default) / Chrom | how the pattern follows incoming chords and notes: by scale degree, or by semitones |
 | **Fit** (per lane, lanes strip) | SCL / CHD | with Degree: CHD fits the notes onto the Chord Prog's chord (beats on a chord tone, no b9 against it), so borrowed chords don't clash; default CHD on Bass / Arp |
 

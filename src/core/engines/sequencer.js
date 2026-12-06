@@ -50,7 +50,7 @@ import { berlinLine, sweepShape } from '@/lib/seq-gen/berlin'
 import { chordSteps } from '@/lib/seq-gen/chords'
 import { bassLine, BASS_STYLES } from '@/lib/seq-gen/bass'
 import { mixSteps, mutateAmount, varyFromMidi } from '@/lib/seq-gen/mutate'
-import { paramValue } from '@/lib/seq-gen/params'
+import { paramValue, paramLinear, linCycleSteps, normParamShape } from '@/lib/seq-gen/params'
 import { progressionKey, progressionKeyDetail } from '@/lib/chord-key'
 import { stepSends, firstCcOf, paramKey, PARAM_NUMBERS, EXTRA_PARAM_NUMBERS, DEFAULT_PARAM_VARIATION } from '@/lib/seq-param-targets'
 import { captureLaneSound, laneSoundMessages, laneSoundLabel } from '@/lib/lane-sound'
@@ -348,6 +348,9 @@ function createSequencerEngine(lane = 'main') {
   // P3–P8's RND% (index 0 = P3), per bank
   const extraVarsOf = (bank) => EXTRA_PARAM_NUMBERS.map((_, i) => { const v = Number(bank?.extraParamVariations?.[i]); return Number.isFinite(v) ? v : DEFAULT_PARAM_VARIATION })
   const extraParamVariations = ref(extraVarsOf(seqStore.activeBank))
+  // P1–P8's RND / LIN (index 0 = P1), per bank (seq-gen/params.ts)
+  const shapesOf = (bank) => PARAM_NUMBERS.map((_, i) => normParamShape(bank?.paramShapes?.[i]))
+  const paramShapes = ref(shapesOf(seqStore.activeBank))
   /** RND% of P`k` (1–8). */
   const variationOf = (k) => (k === 1 ? param1Variation.value : k === 2 ? param2Variation.value : extraParamVariations.value[k - 3] ?? DEFAULT_PARAM_VARIATION)
 
@@ -587,6 +590,7 @@ function createSequencerEngine(lane = 'main') {
     bank.param1Variation = param1Variation.value
     bank.param2Variation = param2Variation.value
     bank.extraParamVariations = [...extraParamVariations.value]
+    bank.paramShapes = paramShapes.value.map(x => ({ ...x }))
     bank.selectedOctave = selectedOctave.value
     bank.octaveRange = octaveRange.value
     bank.selectedKey = selectedKey.value
@@ -644,6 +648,7 @@ function createSequencerEngine(lane = 'main') {
     param1Variation.value = bank.param1Variation
     param2Variation.value = bank.param2Variation
     extraParamVariations.value = extraVarsOf(bank)
+    paramShapes.value = shapesOf(bank)
     selectedOctave.value = bank.selectedOctave
     octaveRange.value = bank.octaveRange
     selectedKey.value = bank.selectedKey
@@ -797,7 +802,7 @@ function createSequencerEngine(lane = 'main') {
   })
 
   watch([
-    numSteps, steps, param1CC, param2CC, param1Variation, param2Variation, () => extraParamVariations.value.join(','),
+    numSteps, steps, param1CC, param2CC, param1Variation, param2Variation, () => extraParamVariations.value.join(','), () => JSON.stringify(paramShapes.value),
     selectedOctave, octaveRange, () => uiStore.seqGlobalTranspose, () => midiStore.currentBpm,
     dynamicMidiTranspose, dynamicDegreeShift, dynamicChordPcs, fitMode, alignOffset, () => alignKey.value?.label, () => uiStore.seqFollowMode, selectedKey, selectedScale, selectedStyle,
     genDensity, rhythmMode, syncopation, euclidRotation, melodyMode, varyAmount, arpNotes, arpModeForGen, chordsEnabled, maxPolyphony, chordAlt, chordDensity
@@ -1118,11 +1123,13 @@ function createSequencerEngine(lane = 'main') {
     if (!ks.length) return
     journaledGenerate(() => {
       const bases = Object.fromEntries(ks.map(k => [k, paramBase(k)]))
+      const rnd = ks.filter(k => paramShapes.value[k - 1]?.mode !== 'lin')
       steps.value = steps.value.map(s => {
         const u = { ...s }
-        for (const k of ks) u[paramKey(k)] = paramValue(bases[k], variationOf(k))
+        for (const k of rnd) u[paramKey(k)] = paramValue(bases[k], variationOf(k))
         return u
       })
+      applyLinearParams(ks)
     })
   }
 
@@ -1139,6 +1146,31 @@ function createSequencerEngine(lane = 'main') {
       const motifLen = melodyMode.value !== 'classic' && !chordsEnabled.value && !OWN_GEN_STYLES.includes(selectedStyle.value) ? motifLength(numSteps.value) : numSteps.value
       steps.value = mixSteps(before, steps.value, amount, { motifLen })
     }
+    applyLinearParams()
+  }
+
+  /** The LIN parameters (or those of `ks`) written as a movement in time over every step. */
+  function applyLinearParams(ks = PARAM_NUMBERS) {
+    const lin = ks.filter(k => paramShapes.value[k - 1]?.mode === 'lin')
+    if (!lin.length) return
+    const bps = tempoMultiplier.value?.beatsPerStep ?? 0.25
+    const cfg = Object.fromEntries(lin.map(k => {
+      const sh = paramShapes.value[k - 1]
+      return [k, { base: paramBase(k), v: variationOf(k), cycle: linCycleSteps(sh.bars, bps, numSteps.value), shape: sh.shape }]
+    }))
+    steps.value = steps.value.map((st, i) => {
+      const u = { ...st }
+      for (const k of lin) { const c = cfg[k]; u[paramKey(k)] = paramLinear(c.base, c.v, i, c.cycle, c.shape) }
+      return u
+    })
+  }
+
+  /** P`k`'s RND / LIN changed: its values written again at once (one Undo step). */
+  function setParamShape(k, patch) {
+    const i = k - 1
+    if (!paramShapes.value[i]) return
+    paramShapes.value = paramShapes.value.map((x, j) => (j === i ? normParamShape({ ...x, ...patch }) : x))
+    regenerateParams(`p${k}`)
   }
 
   function _generateFresh() {
@@ -2339,7 +2371,7 @@ function createSequencerEngine(lane = 'main') {
     selectedStyle, selectedKey, selectedScale, progKey, chordsEnabled, maxPolyphony, chordAlt, chordMode, chordDensity,
     fitMode, alignOffset, isPlaying, isRecording, currentStep, selectedStepIdx, syncTrack, genDensity, rhythmMode, syncopation, euclidRotation, melodyMode, varyAmount, arpNotes, arpModeForGen,
     swingAmount, basePatternLength, selectedOctave, octaveRange, numSteps, steps,
-    param1CC, param2CC, clampParam1CC, clampParam2CC, param1Variation, param2Variation, extraParamVariations, paramTargetsActive,
+    param1CC, param2CC, clampParam1CC, clampParam2CC, param1Variation, param2Variation, extraParamVariations, paramShapes, setParamShape, paramTargetsActive,
     dynamicMidiTranspose, dynamicDegreeShift, dynamicChordPcs, gridCurrentStep, systemClock, tempoMultiplier, sequenceDirection,
     TEMPO_MULTIPLIERS, SEQ_DIRECTIONS,
     scaleFollows, scaleSource, setScaleFollow, shiftOctave, stepTime, nextDirection,

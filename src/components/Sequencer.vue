@@ -23,6 +23,8 @@ import SeqMapModal from '@/components/SeqMapModal.vue'
 import SeqParamTargetsModal from '@/components/SeqParamTargetsModal.vue'
 import { useSeqParamTargetsStore } from '@/stores/useSeqParamTargetsStore'
 import { EXTRA_PARAM_NUMBERS, PARAM_NUMBERS, paramKey } from '@/lib/seq-param-targets'
+import { normParamShape } from '@/lib/seq-gen/params'
+import ParamShapePicker from '@/components/ParamShapePicker.vue'
 import { useLiveMapStore } from '@/stores/useLiveMapStore'
 import { useLinkStore } from '@/stores/useLinkStore'
 import { useMidiContextMenu } from '@/composables/useMidiContextMenu'
@@ -95,7 +97,7 @@ const {
   selectedStyle, selectedKey, selectedScale, chordsEnabled, maxPolyphony, chordMode, chordDensity,
   isPlaying, isRecording, currentStep, selectedStepIdx, syncTrack, genDensity, rhythmMode, syncopation, euclidRotation, melodyMode, varyAmount, arpNotes, arpModeForGen,
   swingAmount, basePatternLength, selectedOctave, octaveRange, numSteps, steps,
-  param1CC, param2CC, clampParam1CC, clampParam2CC, param1Variation, param2Variation, extraParamVariations, paramTargetsActive,
+  param1CC, param2CC, clampParam1CC, clampParam2CC, param1Variation, param2Variation, extraParamVariations, paramShapes, setParamShape, paramTargetsActive,
   dynamicMidiTranspose, gridCurrentStep, systemClock, tempoMultiplier, sequenceDirection,
   scaleFollows, setScaleFollow,
   TEMPO_MULTIPLIERS, SEQ_DIRECTIONS,
@@ -167,6 +169,7 @@ async function savePatternToLibrary() {
     param1Variation: param1Variation.value,
     param2Variation: param2Variation.value,
     extraParamVariations: [...extraParamVariations.value],
+    paramShapes: paramShapes.value.map(x => ({ ...x })),
     transpose: props.globalTranspose || 0,
     selectedOctave: selectedOctave.value,
     octaveRange: octaveRange.value,
@@ -261,6 +264,7 @@ function loadPatternFromLibrary(pattern) {
     if (cfg.param1Variation !== undefined) param1Variation.value = cfg.param1Variation
     if (cfg.param2Variation !== undefined) param2Variation.value = cfg.param2Variation
     if (Array.isArray(cfg.extraParamVariations)) extraParamVariations.value = EXTRA_PARAM_NUMBERS.map((_, i) => Number(cfg.extraParamVariations[i] ?? 25))
+    if (Array.isArray(cfg.paramShapes)) paramShapes.value = PARAM_NUMBERS.map((_, i) => normParamShape(cfg.paramShapes[i]))
     if (cfg.transpose !== undefined) {
       emit('transposeChange', cfg.transpose)
     }
@@ -881,6 +885,7 @@ let generateHidden = ref(false)
               <input v-model.number="param1Variation" type="range" min="-100" max="100" class="w-12 h-1 accent-synth-amber bg-neutral-800 rounded-lg appearance-none cursor-pointer" />
               <span class="text-[9px] font-mono text-synth-amber w-7 text-right">{{ param1Variation > 0 ? '+' : '' }}{{ param1Variation }}</span>
             </div>
+            <ParamShapePicker :k="1" :shape="paramShapes[0]" @set="p => setParamShape(1, p)" />
             <button type="button" @click="regenerateParams('p1')" class="px-1.5 h-6 rounded border border-synth-amber/50 text-synth-amber text-[9px] font-mono font-bold hover:bg-synth-amber/10"
                     title="Regenerate P1 only: a new value on every step (the preset's value, moved by RND%) — the notes and the rhythm stay">↻ P1</button>
           </div>
@@ -901,6 +906,7 @@ let generateHidden = ref(false)
               <input v-model.number="param2Variation" type="range" min="-100" max="100" class="w-12 h-1 accent-synth-amber bg-neutral-800 rounded-lg appearance-none cursor-pointer" />
               <span class="text-[9px] font-mono text-synth-amber w-7 text-right">{{ param2Variation > 0 ? '+' : '' }}{{ param2Variation }}</span>
             </div>
+            <ParamShapePicker :k="2" :shape="paramShapes[1]" @set="p => setParamShape(2, p)" />
             <button type="button" @click="regenerateParams('p2')" class="px-1.5 h-6 rounded border border-synth-amber/50 text-synth-amber text-[9px] font-mono font-bold hover:bg-synth-amber/10"
                     title="Regenerate P2 only: a new value on every step (the preset's value, moved by RND%) — the notes and the rhythm stay">↻ P2</button>
           </div>
@@ -922,6 +928,7 @@ let generateHidden = ref(false)
             <input v-model.number="extraParamVariations[i]" type="range" min="-100" max="100" class="w-12 h-1 accent-synth-amber bg-neutral-800 rounded-lg appearance-none cursor-pointer" />
             <span class="text-[9px] font-mono text-synth-amber w-7 text-right">{{ signed(extraParamVariations[i]) }}</span>
             <button type="button" @click="regenerateParams(`p${k}`)" class="text-synth-amber text-[9px] font-mono font-bold hover:underline" :title="`Regenerate P${k} only`">↻</button>
+            <ParamShapePicker compact :k="k" :shape="paramShapes[k - 1]" @set="p => setParamShape(k, p)" class="!border-0 !bg-transparent" />
           </div>
           <button type="button" @click="regenerateParams('all')" class="px-1.5 h-6 rounded border border-synth-amber/50 text-synth-amber text-[9px] font-mono font-bold hover:bg-synth-amber/10"
                   title="Regenerate P1–P8: new values on every step — the notes and the rhythm stay">↻ P1–P8</button>
