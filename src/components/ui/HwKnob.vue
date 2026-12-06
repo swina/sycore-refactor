@@ -44,6 +44,7 @@ const gid = `hwk-${Math.random().toString(36).slice(2, 9)}`
 const clamp = v => Math.max(props.min, Math.min(props.max, Math.round(v)))
 const set = v => emit('update:modelValue', clamp(v))
 function down(e) {
+  if (e.button !== 0) return            // right-click: the panel's menu (MIDI Learn), never a turn
   e.preventDefault()
   const y0 = e.clientY, v0 = props.modelValue
   const move = ev => set(v0 + ((y0 - ev.clientY) / 160) * (props.max - props.min) * (ev.shiftKey ? 0.2 : 1))

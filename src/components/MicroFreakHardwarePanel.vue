@@ -9,7 +9,7 @@ import { ED_PARAMS, typeToCc, ccToType, OSC_COUNT, categoryOf } from '@/lib/micr
 import { OSC_TYPES, MATRIX_ROWS, MATRIX_COLS } from '@/lib/microfreak/sysex'
 import { useMidiContextMenu } from '@/composables/useMidiContextMenu'
 import { useMappingStore } from '@/stores/useMappingStore'
-import { MF_CATEGORY_PARAM } from '@/lib/microfreak/editor'
+import { MF_CATEGORY_PARAM, MF_PRESET_PREV, MF_PRESET_NEXT, mfKnobParam } from '@/lib/microfreak/editor'
 
 const props = defineProps({
   values:   { type: Object, required: true },
@@ -41,6 +41,12 @@ const categoryMark = computed(() => {
   return mapped ? 'bg-teal-400' : ''
 })
 const learnCategory = e => openMenu(e, { name: MF_CATEGORY_PARAM, label: 'MicroFreak Editor: Category' })
+// MIDI Learn of the knobs and Preset − / + (right-click), less mouse: a learning knob pulses, a mapped one has a ring
+const mappedNames = computed(() => new Set(Object.values(mappingStore.midiMappings ?? {}).map(m => (typeof m === 'object' ? m?.paramName : m)).filter(Boolean)))
+const learnMark = name => (mappingStore.learningParamName === name ? 'mf-learning' : mappedNames.value.has(name) ? 'mf-mapped' : '')
+const knobMark = id => learnMark(mfKnobParam(id))
+const learnKnob = (e, id) => openMenu(e, { name: mfKnobParam(id), label: `MicroFreak Editor: ${P[id]?.label ?? id}` })
+const learnPreset = (e, d) => openMenu(e, { name: d > 0 ? MF_PRESET_NEXT : MF_PRESET_PREV, label: `MicroFreak Editor: Preset ${d > 0 ? '+' : '−'}` })
 
 const P = Object.fromEntries(ED_PARAMS.map(p => [p.id, p]))
 const ring = id => (props.fromDump.has(id) ? '#2dd4bf' : '#f59e0b')
@@ -55,6 +61,20 @@ function set(id, v) {
   touchTimer = setTimeout(() => { touched.value = null }, 1500)
 }
 const oscIdx = computed(() => ccToType(props.values.type))
+// the preset's sequences (read after the controls): SEQ A·B, the selected one first-marked
+const seqText = computed(() => {
+  const q = props.loaded?.seqs
+  if (!q || (!q.A.notes && !q.B.notes)) return ''
+  const part = id => (q[id].notes ? `${q[id].selected ? '▸' : ''}${id}` : '')
+  return `SEQ ${[part('A'), part('B')].filter(Boolean).join('·')}`
+})
+const seqTitle = computed(() => {
+  const q = props.loaded?.seqs
+  if (!q) return ''
+  const one = id => `Seq ${id}: ${q[id].notes ? `${q[id].notes} steps with notes, up to step ${q[id].last}` : 'empty'}${q[id].selected ? ' — selected on the unit (▸)' : ''}`
+  const sync = sel.value.arpSync == null ? '' : sel.value.arpSync ? ' Tempo: Sync on — it follows the MIDI clock it gets (SY.CORE\'s BPM), at the small Rate knob\'s division.' : ' Tempo: Sync off — its own Rate knob (free), not SY.CORE\'s BPM.'
+  return `${one('A')} · ${one('B')}.${sync}`
+})
 function setType(i) { set('type', typeToCc(Math.max(1, Math.min(OSC_COUNT - 1, i)))) }
 
 // read-only LEDs from the loaded preset
@@ -145,6 +165,7 @@ function setStep(s, i) {
 
 // Spice: a strip, drag across
 function spiceDown(e) {
+  if (e.button !== 0) return            // right-click: MIDI Learn
   const el = e.currentTarget
   const at = ev => { const r = el.getBoundingClientRect(); set('spice', Math.round(Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * 127)) }
   at(e)
@@ -186,7 +207,7 @@ const rows = {
           <div class="flex items-center gap-8">
             <div class="flex flex-col leading-tight tracking-[0.35em] text-neutral-500"><span class="text-[13px] font-black text-neutral-400">MICROFREAK</span><span class="text-[11px] font-normal">EDITOR</span></div>
             <div class="mf-knob">
-              <HwKnob :model-value="values.glide" :size="46" cap="dark" :ring="ring('glide')" :title="`Glide — CC ${P.glide.cc}`" @update:model-value="v => set('glide', v)" />
+              <HwKnob :class="knobMark('glide')" @contextmenu.prevent="learnKnob($event, 'glide')" :model-value="values.glide" :size="46" cap="dark" :ring="ring('glide')" :title="`Glide — CC ${P.glide.cc}`" @update:model-value="v => set('glide', v)" />
               <button class="mf-label" :class="{ 'text-rose-300': locked.has('glide') }" @click="emit('lock', 'glide')" title="Lock for Mutate"><Lock v-if="locked.has('glide')" class="w-2.5 h-2.5" />Glide</button>
             </div>
             <div class="mf-matrix" :title="matrixEdit ? 'Mod Matrix (%) — drag a cell up / down (Shift: fine) or click to type; written with Write to slot' : 'Mod Matrix of the loaded preset (%) — load a preset to edit it'">
@@ -227,9 +248,9 @@ const rows = {
             </div>
             <!-- Preset − / + : the synth to the previous / next slot (Program Change), read into the editor -->
             <div class="flex flex-col gap-1.5 items-center">
-              <button class="mf-btn" :disabled="!canPlay" title="Next preset (+) in the current category (every slot without a bank list): the MicroFreak goes there and the editor reads it" @click="emit('step', 1)">+</button>
+              <button class="mf-btn" :disabled="!canPlay" title="Next preset (+) in the current category (every slot without a bank list): the MicroFreak goes there and the editor reads it — right-click: MIDI Learn" :class="learnMark(MF_PRESET_NEXT)" @click="emit('step', 1)" @contextmenu.prevent="learnPreset($event, 1)">+</button>
               <span class="text-[8px] tracking-widest text-neutral-500">PRESET</span>
-              <button class="mf-btn" :disabled="!canPlay" title="Previous preset (−) in the current category (every slot without a bank list): the MicroFreak goes there and the editor reads it" @click="emit('step', -1)">−</button>
+              <button class="mf-btn" :disabled="!canPlay" title="Previous preset (−) in the current category (every slot without a bank list): the MicroFreak goes there and the editor reads it — right-click: MIDI Learn" :class="learnMark(MF_PRESET_PREV)" @click="emit('step', -1)" @contextmenu.prevent="learnPreset($event, -1)">−</button>
             </div>
             <div class="mf-display">
               <template v-if="touched">
@@ -240,7 +261,10 @@ const rows = {
               <template v-else-if="loaded">
                 <div class="text-[9px] text-sky-300/70 uppercase tracking-widest">{{ categoryOf(loaded.category) }} · {{ loaded.preset }}</div>
                 <div class="text-[14px] font-bold truncate">{{ loaded.name }}</div>
-                <div class="text-[11px] font-mono text-sky-200/80">{{ OSC_TYPES[oscIdx] }}</div>
+                <div class="text-[11px] font-mono text-sky-200/80 flex items-center gap-2">
+                  <span>{{ OSC_TYPES[oscIdx] }}</span>
+                  <span v-if="seqText" class="text-[9px] text-amber-300/90 truncate" :title="seqTitle">{{ seqText }}</span>
+                </div>
               </template>
               <template v-else>
                 <div class="text-[9px] text-sky-300/70 uppercase tracking-widest">Oscillator</div>
@@ -257,8 +281,8 @@ const rows = {
             <div class="mf-title">Digital Oscillator</div>
             <div class="flex justify-around">
               <div v-for="k in rows.osc" :key="k.id" class="mf-knob">
-                <HwKnob v-if="k.id === 'type'" :model-value="oscIdx" :min="1" :max="OSC_COUNT - 1" :default-val="1" :size="k.size" cap="orange" :ring="ring('type')" :title="`Type — CC ${P.type.cc}: ${OSC_TYPES[oscIdx]}`" @update:model-value="setType" />
-                <HwKnob v-else :model-value="values[k.id]" :size="k.size" :cap="k.cap" :ring="ring(k.id)" :title="`${k.label} — CC ${P[k.id].cc}`" @update:model-value="v => set(k.id, v)" />
+                <HwKnob :class="knobMark('type')" @contextmenu.prevent="learnKnob($event, 'type')" v-if="k.id === 'type'" :model-value="oscIdx" :min="1" :max="OSC_COUNT - 1" :default-val="1" :size="k.size" cap="orange" :ring="ring('type')" :title="`Type — CC ${P.type.cc}: ${OSC_TYPES[oscIdx]}`" @update:model-value="setType" />
+                <HwKnob :class="knobMark(k.id)" @contextmenu.prevent="learnKnob($event, k.id)" v-else :model-value="values[k.id]" :size="k.size" :cap="k.cap" :ring="ring(k.id)" :title="`${k.label} — CC ${P[k.id].cc}`" @update:model-value="v => set(k.id, v)" />
                 <button class="mf-label" :class="{ 'text-rose-300': locked.has(k.id) }" @click="emit('lock', k.id)" title="Lock for Mutate"><Lock v-if="locked.has(k.id)" class="w-2.5 h-2.5" />{{ k.label }}</button>
               </div>
             </div>
@@ -272,7 +296,7 @@ const rows = {
                 </div>
               </div>
               <div v-for="k in rows.filter" :key="k.id" class="mf-knob">
-                <HwKnob :model-value="values[k.id]" :size="k.size" :cap="k.cap" :ring="ring(k.id)" :title="`${k.label} — CC ${P[k.id].cc}`" @update:model-value="v => set(k.id, v)" />
+                <HwKnob :class="knobMark(k.id)" @contextmenu.prevent="learnKnob($event, k.id)" :model-value="values[k.id]" :size="k.size" :cap="k.cap" :ring="ring(k.id)" :title="`${k.label} — CC ${P[k.id].cc}`" @update:model-value="v => set(k.id, v)" />
                 <button class="mf-label" :class="{ 'text-rose-300': locked.has(k.id) }" @click="emit('lock', k.id)" title="Lock for Mutate"><Lock v-if="locked.has(k.id)" class="w-2.5 h-2.5" />{{ k.label }}</button>
               </div>
             </div>
@@ -286,7 +310,7 @@ const rows = {
                 </div>
               </div>
               <div v-for="k in rows.cyc" :key="k.id" class="mf-knob">
-                <HwKnob :model-value="values[k.id]" :size="k.size" :cap="k.cap" :ring="ring(k.id)" :title="`${k.label} — CC ${P[k.id].cc}`" @update:model-value="v => set(k.id, v)" />
+                <HwKnob :class="knobMark(k.id)" @contextmenu.prevent="learnKnob($event, k.id)" :model-value="values[k.id]" :size="k.size" :cap="k.cap" :ring="ring(k.id)" :title="`${k.label} — CC ${P[k.id].cc}`" @update:model-value="v => set(k.id, v)" />
                 <button class="mf-label" :class="{ 'text-rose-300': locked.has(k.id) }" @click="emit('lock', k.id)" title="Lock for Mutate"><Lock v-if="locked.has(k.id)" class="w-2.5 h-2.5" />{{ k.label }}</button>
               </div>
             </div>
@@ -302,11 +326,11 @@ const rows = {
                 <span class="mf-led" :class="{ on: sel.arpSync === 1, changed: selChanged('arpSync', sel.arpSync) }" />Sync
               </button>
               <div class="mf-knob" :class="{ 'mf-off': rateMode('arpSync') === 'sync' }">
-                <HwKnob :model-value="values.arp_rate" :size="60" cap="white" :ring="ring('arp_rate')" :title="`Rate (free) — CC ${P.arp_rate.cc}`" @update:model-value="v => set('arp_rate', v)" />
+                <HwKnob :class="knobMark('arp_rate')" @contextmenu.prevent="learnKnob($event, 'arp_rate')" :model-value="values.arp_rate" :size="60" cap="white" :ring="ring('arp_rate')" :title="`Rate (free) — CC ${P.arp_rate.cc}`" @update:model-value="v => set('arp_rate', v)" />
                 <span class="mf-label">Rate</span>
               </div>
               <div class="mf-knob" :class="{ 'mf-off': rateMode('arpSync') === 'free' }">
-                <HwKnob :model-value="values.arp_sync" :size="36" cap="dark" :ring="ring('arp_sync')" :title="`Rate (sync) — CC ${P.arp_sync.cc}`" @update:model-value="v => set('arp_sync', v)" />
+                <HwKnob :class="knobMark('arp_sync')" @contextmenu.prevent="learnKnob($event, 'arp_sync')" :model-value="values.arp_sync" :size="36" cap="dark" :ring="ring('arp_sync')" :title="`Rate (sync) — CC ${P.arp_sync.cc}`" @update:model-value="v => set('arp_sync', v)" />
                 <span class="mf-label">Sync</span>
               </div>
               <!-- Octave, right of the Arp as on the unit: moves the notes SY.CORE sends (the unit's own buttons don't move MIDI In) -->
@@ -335,11 +359,11 @@ const rows = {
                 <span class="mf-led" :class="{ on: sel.lfoSync === 1, changed: selChanged('lfoSync', sel.lfoSync) }" />Sync
               </button>
               <div class="mf-knob" :class="{ 'mf-off': rateMode('lfoSync') === 'sync' }">
-                <HwKnob :model-value="values.lfo_rate" :size="56" cap="white" :ring="ring('lfo_rate')" :title="`Rate (free) — CC ${P.lfo_rate.cc}`" @update:model-value="v => set('lfo_rate', v)" />
+                <HwKnob :class="knobMark('lfo_rate')" @contextmenu.prevent="learnKnob($event, 'lfo_rate')" :model-value="values.lfo_rate" :size="56" cap="white" :ring="ring('lfo_rate')" :title="`Rate (free) — CC ${P.lfo_rate.cc}`" @update:model-value="v => set('lfo_rate', v)" />
                 <button class="mf-label" :class="{ 'text-rose-300': locked.has('lfo_rate') }" @click="emit('lock', 'lfo_rate')" title="Lock for Mutate"><Lock v-if="locked.has('lfo_rate')" class="w-2.5 h-2.5" />Rate</button>
               </div>
               <div class="mf-knob" :class="{ 'mf-off': rateMode('lfoSync') === 'free' }">
-                <HwKnob :model-value="values.lfo_sync" :size="34" cap="dark" :ring="ring('lfo_sync')" :title="`Rate (sync) — CC ${P.lfo_sync.cc}`" @update:model-value="v => set('lfo_sync', v)" />
+                <HwKnob :class="knobMark('lfo_sync')" @contextmenu.prevent="learnKnob($event, 'lfo_sync')" :model-value="values.lfo_sync" :size="34" cap="dark" :ring="ring('lfo_sync')" :title="`Rate (sync) — CC ${P.lfo_sync.cc}`" @update:model-value="v => set('lfo_sync', v)" />
                 <span class="mf-label">Sync</span>
               </div>
             </div>
@@ -351,7 +375,7 @@ const rows = {
                 <span class="mf-led" :class="{ on: sel.ampMod === 1, changed: stepChanged('ampMod') && sel.ampMod === 1 }" :style="stepChanged('ampMod') && sel.ampMod !== 1 ? { boxShadow: '0 0 0 1.5px #f59e0b' } : {}" />Amp Mod
               </button>
               <div v-for="k in rows.env" :key="k.id" class="mf-knob">
-                <HwKnob :model-value="values[k.id]" :size="k.size" :cap="k.cap" :ring="ring(k.id)" :title="`${k.label} — CC ${P[k.id].cc}`" @update:model-value="v => set(k.id, v)" />
+                <HwKnob :class="knobMark(k.id)" @contextmenu.prevent="learnKnob($event, k.id)" :model-value="values[k.id]" :size="k.size" :cap="k.cap" :ring="ring(k.id)" :title="`${k.label} — CC ${P[k.id].cc}`" @update:model-value="v => set(k.id, v)" />
                 <button class="mf-label" :class="{ 'text-rose-300': locked.has(k.id) }" @click="emit('lock', k.id)" title="Lock for Mutate"><Lock v-if="locked.has(k.id)" class="w-2.5 h-2.5" />{{ k.label }}</button>
               </div>
             </div>
@@ -393,7 +417,7 @@ const rows = {
         <!-- Bottom strip: Spice -->
         <div class="absolute left-0 right-0 bottom-0 h-[58px] mf-strip flex items-center px-6 gap-4">
           <span class="text-[11px] font-bold tracking-widest text-amber-200/80">SPICE</span>
-          <div class="relative w-[260px] h-[18px] rounded bg-black/60 border border-amber-700/60 cursor-ew-resize" :title="`Spice — CC ${P.spice.cc}`" @mousedown.prevent="spiceDown">
+          <div class="relative w-[260px] h-[18px] rounded bg-black/60 border border-amber-700/60 cursor-ew-resize" :class="knobMark('spice')" :title="`Spice — CC ${P.spice.cc} (right-click: MIDI Learn)`" @mousedown.prevent="spiceDown" @contextmenu.prevent="learnKnob($event, 'spice')">
             <div class="absolute inset-y-0 left-0 rounded" :style="{ width: `${(values.spice / 127) * 100}%`, background: ring('spice'), opacity: 0.75 }" />
           </div>
           <span class="text-[10px] font-mono text-amber-100/70 w-8">{{ values.spice }}</span>
@@ -466,4 +490,8 @@ button.mf-label:hover { color: #fff; }
   background: repeating-linear-gradient(135deg, #1c1917 0 6px, #262220 6px 12px);
   border-top: 2px solid #b45309;
 }
+/* MIDI Learn (right-click): learning pulses orange, mapped: a teal ring */
+.mf-learning { border-radius: 9999px; box-shadow: 0 0 0 2px #f97316; animation: mf-learn-pulse 1s ease-in-out infinite; }
+.mf-mapped { border-radius: 9999px; box-shadow: 0 0 0 1.5px rgba(45, 212, 191, 0.75); }
+@keyframes mf-learn-pulse { 50% { box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.35); } }
 </style>

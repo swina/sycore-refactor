@@ -188,3 +188,19 @@ export function stepsFromSequencer(src: SyStep[], numSteps: number, opts: { p1To
   }
   return { steps, length, lanes: [opts.p1ToCutoff ? MOD_TARGETS.Cutoff : null, null, null, null] }
 }
+
+/** What a preset's sequences hold (the editor's display): per sequence the steps with a note (a tie
+ *  counts), the last such step, and the one the unit has selected. null: not a full preset / another layout. */
+export interface SeqSummary { A: { notes: number; last: number; selected: boolean }; B: { notes: number; last: number; selected: boolean } }
+export function sequencesSummary(rows: Rows): SeqSummary | null {
+  try {
+    const b = unpack7(rows)
+    const one = (id: SeqId) => {
+      const q = readSequence(b, id)
+      let notes = 0, last = 0
+      q.steps.forEach((st, k) => { if (st.gate === 'note' || st.gate === 'tie') { notes++; last = k + 1 } })
+      return { notes, last, selected: q.selected }
+    }
+    return { A: one('A'), B: one('B') }
+  } catch { return null }
+}

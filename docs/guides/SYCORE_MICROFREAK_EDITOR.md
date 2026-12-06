@@ -15,10 +15,9 @@ Open it from the launcher, *Sound Design › MicroFreak Editor*.
 
 The editor needs to know how many presets your bank holds and which slots are **Init** (free): a bank loaded with MIDI Control Center may hold 100, 128… presets, not the factory 448.
 
-1. Click **Sync bank** in the toolbar: **Multi Sound** opens on the MicroFreak (the first time you open the editor without a Sync, it opens by itself).
-2. There, click **Scan synth**: every slot's name is read (about a minute) and saved as a bank list.
+The editor reads the bank **by itself, in the background**, the first time it finds the MicroFreak: the toolbar shows **Bank 37/512…** while you play. It waits whenever the editor reads or writes a preset and goes on from where it stopped; at the end the layout and a bank list (*MicroFreak synth <date>*, in Multi Sound) are saved.
 
-The button then reads **Bank N** (N presets) and still opens Multi Sound. Sync again after loading another bank with MCC. Without a Sync the editor assumes the factory layout (Init slots 449–512).
+The button then reads **Bank N** (N presets) and opens Multi Sound. After loading another bank with MCC, read it again with Multi Sound › **Scan synth**. Until the bank is read the editor assumes the factory layout (Init slots 449–512); if the MicroFreak stops replying, the background read gives up after a few tries and Scan synth does it by hand. 
 
 ## The editor at a glance
 
@@ -40,7 +39,7 @@ Under the toolbar:
 
 | Menu | |
 |---|---|
-| **Write to slot** | Clean Matrix, the bank's layout, the Assign 1–3 destinations, Name, Category, Slot, Auto, **Write**. The amber number next to it counts the changes not written yet |
+| **Write to slot** | Clean Matrix, the bank's layout, the Assign 1–3 destinations, Name, Category, Slot, **Write**. The amber number next to it counts the changes not written yet |
 | **On the synth** | the preset's settings that have no CC (see *What isn't edited here*) |
 | **Snapshots** | **New snapshot** and the list (it scrolls) |
 
@@ -64,6 +63,7 @@ The editor has **one current slot**: the **Slot** field in the toolbar. It is th
 
 - **Preset + / −** (the two buttons left of the display) or a number typed in **Slot** + Enter: the MicroFreak goes to that slot at once (Program Change — no need for Multi Sound) and the editor reads it once you stop clicking (about one second). Browsing is fast: the synth follows every click.
 - **Category** (above Snapshot): the current preset's category, with its position in it (e.g. *Pad · 3/24*). A click goes to the next category of the bank list (alphabetical, wraps) — the MicroFreak goes to its first preset and the editor reads it. **Preset + / −** then step through that category only (every slot when there is no bank list). It needs the bank list (**Sync bank**: Multi Sound › Scan synth). Right-click: **MIDI Learn** — a button or a note steps to the next category, a knob picks one by its value.
+- **MIDI Learn, less mouse**: right-click **Preset + / −**, any **knob** (Type, Wave, Timbre, Shape, Cutoff, Resonance, the envelopes, Cycling Env, LFO, Arp / Seq rates, Glide) or the **Spice** strip → MIDI Learn, then move a control of your controller. A button / note steps the preset; a controller knob turns the editor's knob (the CC goes to the MicroFreak, the editor shows it, Auto keeps it). A learning control pulses orange, a mapped one has a teal ring.
 - **Load from synth** reads the current slot again (e.g. after a **Save** on the unit). Reading sends nothing to the synth.
 - It reads what is **stored**, not edits made on the unit and not saved there.
 
@@ -109,7 +109,7 @@ The **Write to slot** menu writes the current preset with **everything you chang
 | Field | |
 |---|---|
 | **Assign 1–3** | the destinations (see above) |
-| **Name** | up to 22 characters (plain letters, digits, spaces, punctuation) |
+| **Name** | up to **14** characters — what the MicroFreak keeps (plain letters, digits, spaces, punctuation; the counter turns amber at 14) |
 | **Categ.** | the category the slot is written with (the synth's Category browsing): the loaded preset's; after **Generate**, the character's (Pluck → Keys, Perc → Percussion, Texture → SFX; Free leaves it as it is). Pick another here; amber when it differs from the preset's |
 | **Slot** | the current slot, shown, not typed. Written only if it is **free** from the bank's Sync: the slots after its presets and any slot named Init (a 128-preset bank: 129–512; the factory bank: 449–512) |
 | **Auto** | writes by itself after every change (see below) |
@@ -128,11 +128,16 @@ What happens:
 
 ### Auto
 
-With **Auto** on (remembered), you don't press Write:
+**Auto** is in the toolbar (remembered). On, a bar under the toolbar says what it does on the current slot:
+
+- **A free slot** (yours): every change is written to it live — you don't press Write.
+- **A preset of the bank**: you hear the knobs live (CC), and **the preset is never overwritten** (the Matrix and the LEDs have no CC: you hear them on a new preset). To keep your changes: press **Save** on the MicroFreak, or click **new preset** in the bar — the current preset, with your changes, is copied to the first free Init slot and Auto goes on there.
+
+On a free slot:
 
 - **Matrix, Assign and LEDs** are written about 0.3 s after a change — a dragged Matrix cell when you **release** it — and the synth reloads the slot, so you **hear the change at once**.
 - **Knobs** are written 1.5 s after you stop turning (you already hear them as CC; a write reloads the slot, so the sound restarts).
-- Turning Auto on or loading a preset (also from Multi Sound) asks nothing. On a slot not named Init, the question comes at Auto's **first write** (your first change), once per slot; **Cancel** turns Auto off and leaves the slot as it is. On a preset of the bank Auto pauses.
+- Turning Auto on or loading a preset (also from Multi Sound) asks nothing. On a slot not named Init, the question comes at Auto's **first write** (your first change), once per slot; **Cancel** turns Auto off and leaves the slot as it is. On a preset of the bank Auto writes nothing (see above).
 - Changing preset drops a write not yet done: it never lands on the next preset.
 - No read-back in Auto (each message is still acknowledged by the synth). If a write fails, Auto turns itself off.
 
@@ -192,9 +197,29 @@ How it is carried over: each step's notes (a chord up to 4 notes), its velocity,
 
 **Tempo**: the sequence is written **synced** (Arp / Seq Sync on) at the lane's **Time** — 1/1, 1/2, 1/4, 1/4T, 1/8, 1/8T, 1/16, 1/16T, 1/32, 1/32T (the MicroFreak's Sync divisions). With **Send MIDI Clock** on in SY.CORE (MIDI Settings › Clock & Transport) the MicroFreak plays at SY.CORE's tempo, step for step like the Sequencer; without a clock it uses its own tempo. A Time it doesn't have (dotted, 1/64…) is shown amber and leaves its Rate as it is.
 
+### Presets with sequences: SEQ on the display, and their tempo
+
+When you load a preset, the editor shows its knobs at once, then reads the rest of it (about two seconds) and the display shows **SEQ A·B** (or only **A** / **B**) when its sequences hold notes — **▸** marks the one selected on the unit. Hover the display for the steps with notes of each sequence and the tempo.
+
+A preset stores **no BPM**. Its sequence's tempo depends on the Arp / Seq **Sync** LED of the preset:
+
+- **Sync off** — it plays at the preset's own **Rate** (the big Rate knob, free): SY.CORE's BPM doesn't change it.
+- **Sync on** — it follows the **MIDI Clock** it gets, at the division of the small Rate knob (1/16, 1/8…). With **Send MIDI Clock** on in SY.CORE (MIDI Settings › Clock & Transport) that is the BPM in the toolbar; with no clock coming in it uses its own tempo.
+
+To make a preset follow SY.CORE's tempo: switch **Sync** on in the Panel (Arp / Seq) and write it (Write, or Auto on a free slot); **Write sequence** (above) already writes it synced.
+
 The **Probe** button (toolbar) reads a slot whole and shows Seq A / B as stored: notes, velocity, ties and the lane 1 value of each step — to check a Write sequence.
 
 Not yet: modulation lanes other than Cutoff (their codes are still to be recorded on the unit).
+
+## My presets — export and restore (no MIDI Control Center)
+
+**My presets** (toolbar) keeps your own presets in a file and puts them back, without MIDI Control Center:
+
+- **Export** — *Find my presets* reads the names of the slots that can be yours: the ones SY.CORE wrote, and the bank's free slots that are no longer named **Init**. Tick the ones to keep, **Export**: each is read whole (the sound and its sequences A / B, about 2 s a preset) into `microfreak-my-presets-<date>.json`. The bank's own presets are not read or touched.
+- **Restore** — *Open file…*, tick the presets, **Add to the MicroFreak**: each one is **added** on the next slot named **Init** — never over a preset of the bank — then read back and compared. The slots they had (*was 455*) are only shown. They go into the bank lists (Multi Sound) as well. With no Init slot left it stops and says how many were added.
+
+**Stop** ends after the preset in progress. The file is SY.CORE's (not MCC's `.mfprojz`): restore it here, on this MicroFreak or another one.
 
 ## Snapshots
 

@@ -134,9 +134,9 @@ export const WORKSPACES: WorkspaceManifest[] = [
     panels: ['sound-devices', 'device-program-change'],
     tiles: {
       'sound-devices':         { x: 0, y: 0, w: 0.14, h: 1 },
-      'device-program-change': { x: 0.64, y: 0, w: 0.36, h: 1 },
+      'device-program-change': { x: 0.72, y: 0, w: 0.28, h: 1 },
     },
-    slot: { tile: { x: 0.14, y: 0, w: 0.5, h: 1 }, panels: ['sound-engine', 'microfreak-editor', 'virtual-device'], default: 'virtual-device' },
+    slot: { tile: { x: 0.14, y: 0, w: 0.58, h: 1 }, panels: ['sound-engine', 'microfreak-editor', 'virtual-device'], default: 'virtual-device' },
     floating: ['sound-folder-browser', 'program-change', 'sampler', 'freesound-browser'],
   },
   // Desktop (id 'classic', kept for the saved state): empty — every panel closed, the apps opened from the launcher, free

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { unpack7, parsePresetStream, findParam } from '@/lib/microfreak/sysex'
 import {
-  readSequence, writeSequence, rowsWithSequence, sequenceFromRows, stepsFromSequencer, MOD_TARGETS, syncDivIndex, type SyStep,
+  readSequence, writeSequence, rowsWithSequence, sequenceFromRows, stepsFromSequencer, MOD_TARGETS, syncDivIndex, sequencesSummary, type SyStep,
 } from '@/lib/microfreak/sequence'
 import p1 from '../../fixtures/microfreak-preset-001.json'
 import a454 from '../../fixtures/microfreak-seq-454a.json'
@@ -108,5 +108,18 @@ describe('MicroFreak sequences', () => {
     expect(readSequence(b, 'A').steps[0].mod[0]).toBe(254)
     const { steps: s2 } = stepsFromSequencer([{ active: true, notes: [60], velocity: 100, param1Value: 127 }], 1, { p1ToCutoff: true })
     expect(s2[0].mod[0]).toBe(254)
+  })
+})
+
+describe('the sequences of a preset, for the editor display', () => {
+  it('A and B with notes, the selected one (454b: B selected)', () => {
+    const q = sequencesSummary((b454 as any).rows)!
+    expect(q.A.notes).toBeGreaterThan(0)
+    expect(q.B.notes).toBeGreaterThan(0)
+    expect(q.B.selected).toBe(true)
+    expect(q.A.last).toBeGreaterThanOrEqual(16)
+  })
+  it('not a full preset: null', () => {
+    expect(sequencesSummary((b454 as any).rows.slice(0, 48))).toBeNull()
   })
 })

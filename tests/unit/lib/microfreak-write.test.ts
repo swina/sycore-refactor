@@ -80,7 +80,7 @@ describe('MicroFreak preset write', () => {
     expect(isWritableSlot(449)).toBe(true)
     expect(isWritableSlot(512)).toBe(true)
     expect(isWritableSlot(513)).toBe(false)
-    expect(cleanName(' Héllo wörld that is far too long ')).toBe('Hllo wrld that is far')
+    expect(cleanName(' Héllo wörld that is far too long ')).toBe('Hllo wrld that')   // 14: what the unit keeps
     expect(isAck(parseReply([0xf0, 0, 0x20, 0x6b, 7, 1, 5, 0, 0x18, 0xf7])!)).toBe(true)
   })
 

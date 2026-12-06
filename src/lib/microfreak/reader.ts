@@ -106,6 +106,19 @@ export function createMicroFreakReader(out: MIDIOutput, opts: ReaderOptions = {}
     }
   }
 
+  /** More data chunks of the preset just read by readPreset (same reader, right after it): chunks
+   *  `from`..`to - 1`. Stops on stop() or no reply: the rows read until then. */
+  async function readChunks(from: number, to: number, gapMs = 15): Promise<Rows> {
+    const rows: Rows = []
+    for (let i = from; i < to && !stopped; i++) {
+      const r = await request(dataRequest(i), x => x.kind === 'data' || x.kind === 'other')
+      if (!r || r.kind !== 'data') break
+      rows.push(r.row)
+      if (gapMs) await wait(gapMs)
+    }
+    return rows
+  }
+
   /** Only the name of preset `index` (0-based): null when the synth does not answer. */
   async function readName(index: number): Promise<string | null | undefined> {
     const r = await request(nameRequest(index), x => x.kind === 'name' || x.kind === 'other')
@@ -183,6 +196,7 @@ export function createMicroFreakReader(out: MIDIOutput, opts: ReaderOptions = {}
 
   return {
     readPreset,
+    readChunks,
     writePreset,
     readName,
     findInit,

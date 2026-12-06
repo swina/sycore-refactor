@@ -326,16 +326,18 @@ export function writableLabel(layout?: SlotLayout | null): string {
   return [head, tail].filter(Boolean).join('; ') || 'none (no Init slot)'
 }
 
-/** Preset names: printable ASCII, at most this long (the name field is 23 bytes, NUL-padded). */
-export const NAME_MAX = 22
+/** Preset names: printable ASCII, at most 14 characters — what the unit keeps (a longer name is cut there:
+ *  "Tracteuraaaaaa" read back, 2026-12-06). The message's name field stays 23 bytes, NUL-padded (as MCC sends). */
+export const NAME_MAX = 14
+const NAME_FIELD = 22
 
 export function cleanName(name: string): string {
-  return name.replace(/[^\x20-\x7e]/g, '').slice(0, NAME_MAX).trim()
+  return name.replace(/[^\x20-\x7e]/g, '').trim().slice(0, NAME_MAX).trim()
 }
 
 export function nameWriteMessage(index: number, name: string, category: number, counter: number): number[] {
   const [bank, prog] = presetAddress(index)
-  const field = new Array(NAME_MAX + 1).fill(0)
+  const field = new Array(NAME_FIELD + 1).fill(0)
   cleanName(name).split('').forEach((c, i) => { field[i] = c.charCodeAt(0) })
   return frame([MF_DEVICE, 0x01, counter & 0x7f, 0x23, 0x52, bank, prog, 0, 0, 0, 0, 0, 0, 0x40, 0x06, category & 0x7f, 0x33, ...field])
 }

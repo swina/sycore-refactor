@@ -303,6 +303,17 @@ export function applyParamValue(fieldName, val, fromNote = false, stores = {}) {
     if (buttonEdges.fires(fieldName, val, fromNote, performance.now())) window.dispatchEvent(new CustomEvent('mf-category', { detail: { step: 1 } }))
     return
   }
+  // ── MicroFreak Editor: Preset − / + (a press steps) and its knobs (mf_knob:<id>: the value; the open editor acts)
+  if (fieldName === 'mf_preset_prev' || fieldName === 'mf_preset_next') {
+    if (buttonEdges.fires(fieldName, val, fromNote, performance.now()))
+      window.dispatchEvent(new CustomEvent('mf-preset', { detail: { step: fieldName === 'mf_preset_next' ? 1 : -1 } }))
+    return
+  }
+  if (fieldName.startsWith('mf_knob:')) {
+    if (fromNote) return
+    window.dispatchEvent(new CustomEvent('mf-knob', { detail: { id: fieldName.slice(8), value: val } }))
+    return
+  }
   // ── Virtual Device Panel controls (lib/virtual-device.ts: vdp_cc:<device>:<cc>, vdp_slot_<n>:<device>;
   //    vdp_<action>: the instance's browsing controls, on the active virtual instrument)
   if (fieldName.startsWith('vdp_')) {

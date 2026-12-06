@@ -5,7 +5,7 @@ import PanelHeader from '@/components/ui/PanelHeader.vue'
 // snapshots kept in SY.CORE. Write to slot: a read preset with its Mod Matrix
 // edited, written over SysEx to a free slot (the bank's Init slots from its Sync; 449..512 without one).
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { SlidersHorizontal, Download, Loader2, Shuffle, Dices, Undo2, Save, Trash2, Send, Lock, ChevronDown, AlertTriangle, X, Upload, Library, Eraser, ScanSearch } from 'lucide-vue-next'
+import { SlidersHorizontal, Download, Loader2, Shuffle, Dices, Undo2, Save, Trash2, Send, Lock, ChevronDown, AlertTriangle, X, Upload, Library, Eraser, ScanSearch, Zap, Archive } from 'lucide-vue-next'
 import { useDraggableResizable } from '@/composables/useDraggableResizable'
 import MacOsButtons from '@/components/ui/MacOsButtons.vue'
 import MicroFreakHardwarePanel from '@/components/MicroFreakHardwarePanel.vue'
@@ -21,9 +21,11 @@ import { mfSlotLayout } from '@/lib/microfreak/layout'
 import { BUNDLED_INIT_TEMPLATE } from '@/lib/microfreak/init-template'
 import { createBgScan } from '@/lib/microfreak/bg-scan'
 import ModalShell from '@/components/ui/ModalShell.vue'
+import MicroFreakBackupDialog from '@/components/MicroFreakBackupDialog.vue'
+import { rememberMySlot } from '@/lib/microfreak/backup'
 import { dispatch } from '@/types/events'
 import { createMicroFreakReader, microFreakOutput } from '@/lib/microfreak/reader'
-import { stepsFromSequencer, rowsWithSequence, lengthIndex, syncDivIndex } from '@/lib/microfreak/sequence'
+import { stepsFromSequencer, rowsWithSequence, lengthIndex, syncDivIndex, sequencesSummary } from '@/lib/microfreak/sequence'
 import { useSequencerEngine } from '@/core/engines/sequencer'
 import { useSeqLaneStore, BANK_NAMES } from '@/stores/useStepSequencerStore'
 import { SEQ_LANES, SEQ_LANE_CFG } from '@/lib/seq-lanes'
@@ -228,6 +230,15 @@ async function loadFromSynthNow(no) {
     trace(shown !== p.rows
       ? `Loaded ${p.preset} "${p.name}" — an empty slot: the controls show the Init template (nothing sent).`
       : `Loaded ${p.preset} "${p.name}" (${p.rows.length} chunks) — the controls show the stored preset (nothing sent).`)
+    // then the rest of the preset (its sequences A / B), for the display: the controls are already there
+    if (shown === p.rows && p.rows.length === CHUNKS_PARAMS) {
+      const more = await reader.readChunks(CHUNKS_PARAMS, CHUNKS_FULL)
+      if (gen !== readGen || reader.stopped) return
+      const full = [...p.rows, ...more]
+      if (full.length === CHUNKS_FULL && loaded.value?.preset === p.preset) {
+        loaded.value = { ...loaded.value, seqs: sequencesSummary(full) }
+      }
+    }
   } catch (e) {
     if (gen === readGen) trace(`Read failed: ${e?.message ?? e}`)
   } finally {
@@ -371,6 +382,16 @@ function categoryFromCc(value) {
 const onMfCategory = e => { if (!uiStore.isMicroFreakEditorOpen) return; e.detail?.step ? stepCategory(e.detail.step) : categoryFromCc(e.detail?.value ?? 0) }
 window.addEventListener('mf-category', onMfCategory)
 onUnmounted(() => window.removeEventListener('mf-category', onMfCategory))
+// MIDI Learn: Preset − / + and the knobs from a controller (useMidiCCListener: mf-preset, mf-knob)
+const onMfPreset = e => { if (uiStore.isMicroFreakEditorOpen && device.value) stepPreset(e.detail?.step ?? 1) }
+const onMfKnob = e => {
+  if (!uiStore.isMicroFreakEditorOpen) return
+  const p = ED_PARAMS.find(x => x.id === e.detail?.id)
+  if (p) setParam(p, Math.max(0, Math.min(127, e.detail.value | 0)))
+}
+window.addEventListener('mf-preset', onMfPreset)
+window.addEventListener('mf-knob', onMfKnob)
+onUnmounted(() => { window.removeEventListener('mf-preset', onMfPreset); window.removeEventListener('mf-knob', onMfKnob) })
 
 /** The Slot field typed into: that slot, on the synth too. */
 function typedPreset() {
@@ -471,7 +492,7 @@ const bgScan = createBgScan({
     const inputName = inputs.find(x => x === device.value) ?? inputs.find(x => /microfreak/i.test(x))
     return createMicroFreakReader(out, { inputName })
   },
-  isBusy: () => reading.value || writing.value || finding.value || probeOpen.value,
+  isBusy: () => reading.value || writing.value || finding.value || probeOpen.value || backupOpen.value,
   onProgress: (done, total) => { bgProgress.value = { done, total } },
   onDone(rows) {
     bgProgress.value = null
@@ -559,7 +580,7 @@ async function startDesign(how) {
   confirmedSlots.add(slot)                          // an Init slot: ours, no question
   if (how === 'copy') {
     const from = loaded.value?.matrix ? loaded.value : null
-    if (from) writeName.value = cleanName(from.name ?? '') || `New ${slot}`
+    if (from) writeName.value = cleanName(from.name ?? '') || `New ${slot}`   // cut to NAME_MAX
     else writeName.value = `New ${slot}`
     trace(`Sound Design: copying ${from ? `preset ${from.preset} with your changes` : "the panel's knobs over the Init sound"} to slot ${slot}…`)
     // with a preset loaded: it is the base (Matrix / LEDs as edited); else the Init slot, every knob written
@@ -607,7 +628,7 @@ watch(loaded, l => {
   writeMatrix.value = l?.matrix ? l.matrix.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) })) : null
   writeSel.value = l?.selectors ? { ...l.selectors } : null
   writeAssign.value = l?.assigns ? { ...l.assigns } : null
-  writeName.value = l?.name ?? ''
+  writeName.value = cleanName(l?.name ?? '')
   writeCategory.value = l?.category ?? null
 })
 const matrixChanged = (r, c) => {
@@ -677,7 +698,7 @@ function armAuto() {
   const slot = writeSlot.value
   if (slot === null) return
   // a preset of the bank: Auto stays on but writes nothing here (paused until a free slot is current)
-  if (!isWritableSlot(slot)) trace(`Auto paused: slot ${slot} is a preset of the bank (writable: ${writableText.value}). Sound Design › Copy makes it yours.`)
+  if (!isWritableSlot(slot)) trace(`Auto paused: slot ${slot} is a preset of the bank (writable: ${writableText.value}). the Auto bar's "new preset" copies it to a free slot.`)
 }
 const LS_AUTO = 'SYCORE_MF_EDITOR_AUTO_WRITE'
 const autoWrite = ref((() => { try { return localStorage.getItem(userKey(LS_AUTO)) === '1' } catch { return false } })())
@@ -689,7 +710,7 @@ let writeAgain = false              // a change came while writing: write once m
 // acknowledged messages by a frame (2.7 s instead of 0.27). Written on release.
 let cellDragging = false
 function scheduleAuto(ms) {
-  if (!autoWrite.value || !editsCount.value || cellDragging || !canWriteHere.value) return
+  if (!autoWrite.value || !editsCount.value || cellDragging || !canWriteHere.value || backupBusy.value) return
   clearTimeout(autoTimer)
   autoTimer = setTimeout(() => writeToSlot({ auto: true }), ms)
 }
@@ -858,6 +879,7 @@ async function writeToSlotNow({ auto = false, source = null, target = null, seq 
     confirmedSlots.add(slot)                                    // now ours: rewrite it without asking
     written = { slot, rows }
     done = { slot, name, category, rows, knobs, knobValues }
+    rememberMySlot(slot, name)                // one of the user's presets (My presets › Export)
     const ms = Math.round(performance.now() - t0)
     trace(`${auto ? 'Auto-written' : 'Written'} "${name}" to slot ${slot}${verify ? ' and verified (read back identical)' : ''} — ${ms} ms${tRead > 5 ? ` (read of preset ${src.preset} ${Math.round(tRead)} ms + write ${ms - Math.round(tRead)} ms)` : ' (no read)'}.`)
   } catch (e) {
@@ -979,6 +1001,14 @@ function renameSnapshot(s, name) { s.name = name.trim() || s.name }
 
 // ── Menu (Write to slot, On the synth, Snapshots): one dropdown open at a time ──
 const menu = ref(null)               // 'write' | 'synth' | 'snaps' | null
+// My presets (export / restore, MicroFreakBackupDialog): the background bank read and Auto wait meanwhile
+const backupOpen = ref(false)
+const backupBusy = ref(false)
+watch(backupOpen, open => { if (open) bgScan.pause(); else if (!mfSlotLayout.value) bgScan.start() })
+function onBackupAdded(list) {
+  for (const a of list) addToBankLists(a.slot, a.name, a.category, null)
+  trace(`Added from the file: ${list.map(a => `${a.slot} "${a.name}"`).join(', ')}.`)
+}
 const probeOpen = ref(false)         // the Probe over the panel: reads a slot whole, Seq A / B decoded
 // the Probe reads the synth itself: the background bank read waits while it is open
 watch(probeOpen, open => { if (open) bgScan.pause(); else if (!mfSlotLayout.value) bgScan.start() })
@@ -1083,6 +1113,28 @@ onMounted(() => {
         title="Probe: reads a slot whole over SysEx (read only) — Seq A / B decoded, the dump exported as JSON">
         <ScanSearch class="w-3 h-3" /> Probe
       </button>
+      <button @click="autoWrite = !autoWrite" :disabled="!device" class="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] disabled:opacity-40"
+        :class="autoWrite ? 'bg-amber-500/90 text-black font-bold' : 'bg-neutral-800 hover:bg-neutral-700 text-amber-300'"
+        title="Auto: hear every change on the MicroFreak as you make it. A preset of the bank is never overwritten.">
+        <Zap class="w-3 h-3" /> Auto
+      </button>
+      <button @click="backupOpen = true" :disabled="!device || writing || reading" class="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] bg-neutral-800 hover:bg-neutral-700 text-violet-300 disabled:opacity-40"
+        title="My presets: export yours to a file (sound and sequences), or add presets from a file on free Init slots — never over the bank. No MIDI Control Center.">
+        <Archive class="w-3 h-3" /> My presets
+      </button>
+    </div>
+    <!-- Auto on: what it does here, and how to keep the changes -->
+    <div v-if="autoWrite" class="px-3 py-1.5 border-b border-amber-500/20 bg-amber-500/5 text-[10px] text-amber-100/80 leading-snug shrink-0 flex items-start gap-2">
+      <Zap class="w-3 h-3 mt-0.5 shrink-0 text-amber-400" />
+      <span v-if="canWriteHere">
+        <b class="text-amber-300">Auto</b> — every change is heard on the MicroFreak as you make it, written to slot {{ writeSlot }} (a free slot: yours).
+      </span>
+      <span v-else>
+        <b class="text-amber-300">Auto</b> — you hear the knobs live; <b>preset {{ writeSlot ?? '—' }} of the bank is never overwritten</b> (Matrix and LEDs have no CC: heard on a new preset). To keep your changes:
+        press <b>Save</b> on the MicroFreak, or make a
+        <button @click="startDesign('copy')" :disabled="writing || reading || finding" class="underline text-amber-300 hover:text-amber-200 disabled:opacity-40">new preset</button>
+        (the current one copied, with your changes, to the first free Init slot — then Auto goes on there).
+      </span>
     </div>
 
     <!-- Menu: Write to slot, On the synth, Snapshots (dropdowns over the panel) -->
@@ -1123,7 +1175,8 @@ onMounted(() => {
           </div>
           <div class="flex items-center gap-1 mb-1">
             <span class="text-[9px] text-neutral-500 w-8">Name</span>
-            <input v-model="writeName" :maxlength="NAME_MAX" class="flex-1 min-w-0 bg-black border border-neutral-700 rounded px-1 py-0.5 text-[10px] text-neutral-200 focus:outline-none" />
+            <input v-model="writeName" :maxlength="NAME_MAX" :title="`The preset's name: up to ${NAME_MAX} characters (what the MicroFreak keeps), letters, digits and symbols — no accents`" class="flex-1 min-w-0 bg-black border border-neutral-700 rounded px-1 py-0.5 text-[10px] text-neutral-200 focus:outline-none" />
+            <span class="text-[8px] font-mono shrink-0" :class="writeName.length >= NAME_MAX ? 'text-amber-400' : 'text-neutral-600'">{{ writeName.length }}/{{ NAME_MAX }}</span>
           </div>
           <div class="flex items-center gap-1 mb-1">
             <span class="text-[9px] text-neutral-500 w-8">Categ.</span>
@@ -1139,10 +1192,6 @@ onMounted(() => {
             <span class="text-[9px] text-neutral-500 w-8">Slot</span>
             <span class="w-14 px-1 py-0.5 text-[10px] font-mono" :class="canWriteHere ? 'text-teal-300' : 'text-neutral-500 line-through'"
               :title="canWriteHere ? `The current slot (toolbar): Write / Auto go here` : `Slot ${writeSlot} is a preset of the bank: not written. Sound Design › Copy current preset puts it on the first Init slot.`">{{ writeSlot }}</span>
-            <label class="ml-1 flex items-center gap-1 text-[9px] cursor-pointer" :class="autoWrite ? 'text-amber-300' : 'text-neutral-500'"
-              title="Auto: every Matrix / LED change is written to the slot ~0.3 s after (on release when dragging), knob changes 1.5 s after you stop; the synth reloads the slot (no read-back). Filter amt is sent again over it as CC.">
-              <input v-model="autoWrite" type="checkbox" class="accent-amber-400 w-3 h-3" /> Auto
-            </label>
             <button @click="writeToSlot()" :disabled="writing || reading || !device || !canWriteHere"
               class="ml-auto flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/90 hover:bg-amber-400 text-black text-[10px] font-bold disabled:opacity-40"
               :title="canWriteHere ? `Write over SysEx to the current slot ${writeSlot} (a slot not named Init asks first), then read back and compare` : `Slot ${writeSlot} is a preset of the bank (writable: ${writableText}) — Sound Design › Copy current preset makes it yours`">
@@ -1321,6 +1370,7 @@ onMounted(() => {
     <div @mousedown.stop="e => onResizeStart(e, 'w')" class="absolute top-3 bottom-3 left-0 w-1 cursor-w-resize z-50" />
     <div @mousedown.stop="e => onResizeStart(e, 'se')" class="absolute bottom-0 right-0 w-3 h-3 cursor-se-resize z-50" />
   </div>
+  <MicroFreakBackupDialog v-if="backupOpen" :device="device" :layout="mfSlotLayout" @close="backupOpen = false" @busy="b => backupBusy = b" @added="onBackupAdded" />
   <ModalShell v-if="syncModal" title="MicroFreak · reading the bank" size="md" z-class="z-[650]" @close="hideSyncModal">
     <div class="p-5 space-y-3 text-[12px] text-neutral-300">
       <p>SY.CORE is reading the <b class="text-violet-300">name of every preset</b> on your MicroFreak, one slot after the other.</p>

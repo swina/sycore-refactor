@@ -9,6 +9,9 @@
  * replace it. Replace releases every other owner, then the new binding is stored.
  */
 import { shallowRef } from 'vue'
+import { ED_PARAMS } from '@/lib/microfreak/editor'
+
+const MF_KNOB_LABELS: Record<string, string> = Object.fromEntries(ED_PARAMS.map(p => [p.id, p.label]))
 
 export interface LearnControl {
   kind: 'cc' | 'note' | 'nrpn'
@@ -105,6 +108,9 @@ export function describeParam(name: string): string {
   const mapVar = name.match(/^map_var_(\d)$/)
   if (mapVar) return `SY.CORE Map · Variation ${mapVar[1]}`
   if (name === 'mf_category') return 'MicroFreak Editor · Category'
+  if (name === 'mf_preset_prev') return 'MicroFreak Editor · Preset −'
+  if (name === 'mf_preset_next') return 'MicroFreak Editor · Preset +'
+  if (name.startsWith('mf_knob:')) return `MicroFreak Editor · ${MF_KNOB_LABELS[name.slice(8)] ?? name.slice(8)}`
   if (name === 'cp_mode') return 'Chord Prog · Chord / Arp'
   if (name === 'cp_chain') return 'Chord Prog · Chain On / Off'
   const slot = name.match(/^cp_slot_(\d+)$/)

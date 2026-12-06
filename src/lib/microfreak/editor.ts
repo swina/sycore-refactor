@@ -450,6 +450,12 @@ export function rowsWithValues(rows: Rows, values: EdValues, ids: Iterable<strin
 
 // ── Category browsing (the editor's Category button; MIDI Learn param, the open editor acts on it) ──
 export const MF_CATEGORY_PARAM = 'mf_category'
+/** MIDI Learn of the editor's Preset − / + (a button / note steps). */
+export const MF_PRESET_PREV = 'mf_preset_prev'
+export const MF_PRESET_NEXT = 'mf_preset_next'
+/** MIDI Learn of an editor knob: `mf_knob:<ED_PARAMS id>` (a controller knob turns it: the CC sent to the MicroFreak). */
+export const mfKnobParam = (id: string) => `mf_knob:${id}`
+export const mfKnobOf = (name: string): string | null => (name.startsWith('mf_knob:') ? name.slice(8) : null)
 
 export interface CategoryEntry { program: number; category?: string | null }
 
