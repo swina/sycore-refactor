@@ -159,15 +159,15 @@ Then:
 
 Once named, the slot is no longer Init: the next Sound Design takes the next free one.
 
-### Once only: the Init template
+### The Init template (built in)
 
-The MicroFreak's Init slots are **empty**: it stores no data there and makes the Init sound itself. A new preset needs real data to start from, so the first time, Sound Design (Init or Generate) or a write to an empty slot stops with *Slot N is empty on the MicroFreak*. Then, **once**:
+The MicroFreak's Init slots are **empty**: it stores no data there and makes the Init sound itself. A new preset needs real data to start from, so SY.CORE **ships the Init sound** (the template): Sound Design (Init or Generate) works on any empty slot from the first time, with nothing to do on the unit.
 
-1. On the unit, select that slot (it plays the Init sound).
+Only if a write from it is refused (another firmware: every write is read back and compared), capture your unit's own, once — it then wins over the built-in one:
+
+1. On the unit, select an empty Init slot (it plays the Init sound).
 2. Press **Save** and store it in the **same slot**, keeping the name **Init**.
-3. Try again in the editor.
-
-SY.CORE keeps that Init sound as the **Init template**: every new preset starts from it, on any empty slot. (Copy current preset doesn't need it.)
+3. In the editor, load that slot (or try Sound Design again).
 
 ## Generator, Mutate, Undo
 
