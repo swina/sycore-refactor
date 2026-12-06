@@ -21,49 +21,8 @@ const isSlideshowOpen = ref(false)
 <template>
   <div class="welcome-container w-full h-full flex flex-col items-center justify-center p-8 overflow-y-auto custom-scrollbar">
 
-    <!-- Not logged in -->
-    <div v-if="!authStore.user" class="flex flex-col items-center justify-center gap-8">
-      <div class="text-center">
-        <h2 class="text-4xl font-black uppercase tracking-tighter text-synth-neon mb-2">
-          {{ configStore.appName }}
-        </h2>
-        <p class="text-neutral-400 font-mono text-sm">{{ configStore.appSubtitle }}</p>
-      </div>
-
-      <!-- Login CTA with spinning ring -->
-      <div class="relative p-12 rounded-full border-4 border-dashed border-neutral-900 flex items-center justify-center">
-        <div class="absolute inset-0 rounded-full border-2 border-t-synth-neon border-r-transparent border-l-transparent border-b-transparent opacity-30 animate-spin-slow" />
-        <button
-          @click="uiStore.isAuthModalOpen = true"
-          class="w-48 h-48 md:w-64 md:h-64 rounded-full flex flex-col items-center justify-center gap-4 transition-all duration-300 relative bg-black text-synth-neon border-4 border-synth-neon hover:bg-synth-neon hover:text-black active:scale-95 shadow-[0_0_30px_rgba(0,163,112,0.3)]"
-        >
-          <div class="absolute inset-2 rounded-full border border-synth-neon/20 pointer-events-none" />
-          <Zap class="w-16 h-16 md:w-20 md:h-20 drop-shadow-[0_0_8px_rgba(0,163,112,0.8)]" />
-          <span class="font-black uppercase tracking-[0.4em] text-[10px] mt-2">Login / Register</span>
-        </button>
-      </div>
-
-      <p class="text-neutral-600 font-mono text-xs uppercase tracking-widest">
-        Sign in to start generating sounds
-      </p>
-
-      <!-- Presentation Link (Not logged in) -->
-      <button 
-        @click="isSlideshowOpen = true"
-        class="mt-2 flex items-center gap-3 px-5 py-2.5 bg-neutral-900/30 border border-neutral-800/50 rounded-full hover:border-synth-neon/40 hover:bg-neutral-900/50 transition-all group active:scale-95 shadow-lg"
-      >
-        <div class="flex flex-col items-start text-left">
-          <span class="text-[8px] font-black font-mono text-neutral-600 uppercase tracking-[0.2em]">Quick Guide</span>
-          <span class="text-[11px] font-bold text-neutral-200 uppercase group-hover:text-synth-neon transition-colors">S-1 Supercharger Slides</span>
-        </div>
-        <div class="w-8 h-8 rounded-full bg-neutral-800 flex items-center justify-center group-hover:bg-synth-neon group-hover:text-black transition-all">
-          <Presentation class="w-3.5 h-3.5" />
-        </div>
-      </button>
-    </div>
-
     <!-- Logged in but loading presets -->
-    <div v-else-if="authStore.loadingAuth" class="flex flex-col items-center gap-4">
+    <div v-if="authStore.loadingAuth" class="flex flex-col items-center gap-4">
       <Zap class="w-12 h-12 text-synth-neon animate-pulse drop-shadow-[0_0_8px_rgba(0,163,112,0.8)]" />
       <span class="font-black uppercase tracking-[0.4em] text-[10px] text-synth-neon animate-pulse">Initializing...</span>
     </div>

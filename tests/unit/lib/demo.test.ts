@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { seedDemoRouting, DEMO_FM1_OUTPUT, demoGuestUser } from '@/lib/demo'
+import { seedDemoRouting, DEMO_FM1_OUTPUT } from '@/lib/demo'
+import { guestUser } from '@/lib/auth'
 
 function fakeStore() {
   const s = {
@@ -27,6 +28,6 @@ describe('demo build', () => {
   })
 
   it('guest user has no password hash', () => {
-    expect(demoGuestUser().__passwordHash).toBeUndefined()
+    expect(guestUser().__passwordHash).toBeUndefined()
   })
 })

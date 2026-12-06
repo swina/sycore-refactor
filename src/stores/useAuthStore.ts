@@ -22,9 +22,11 @@ export const useAuthStore = defineStore('auth', () => {
   // Role limits (lib/roles.ts) only in a build that asks for them (VITE_ROLE_LIMITS=1, a future hosted
   // edition): the local app is the whole app for everyone, guest included (open-access D2).
   const ROLE_LIMITS = import.meta.env.VITE_ROLE_LIMITS === '1'
+  /** the whole app: every feature, no slot / generation cap */
+  const FULL_ACCESS: RoleConfig = { ...DEFAULT_ROLES_CONFIG.producer, slots: Infinity, gens: Infinity }
   function getLimits(role?: UserRole): RoleConfig {
     const rolesConfig = DEFAULT_ROLES_CONFIG
-    if (!ROLE_LIMITS) return rolesConfig.producer
+    if (!ROLE_LIMITS) return FULL_ACCESS
     const r = role || profile.value?.role || 'demo'
     return rolesConfig[r as keyof typeof rolesConfig] || rolesConfig.demo
   }

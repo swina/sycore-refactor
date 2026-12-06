@@ -1,7 +1,6 @@
 <script setup>
 import { nextTick } from 'vue'
 import { useRouter } from 'vue-router'
-import { useAuthStore } from '@/stores/useAuthStore'
 import { useUiStore } from '@/stores/useUiStore'
 import { usePresetStore } from '@/stores/usePresetStore'
 
@@ -14,15 +13,10 @@ const props = defineProps({
 })
 
 const router = useRouter()
-const authStore = useAuthStore()
 const uiStore = useUiStore()
 const presetStore = usePresetStore()
 
 async function handleClick() {
-  if (!authStore.user) {
-    uiStore.isAuthModalOpen = true
-    return
-  }
   if (router.currentRoute.value.path !== '/workspace') {
     await router.push('/workspace')
   }

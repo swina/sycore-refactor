@@ -31,6 +31,6 @@ describe('guest by default', () => {
     const l = s.getLimits()
     expect(l.features.seqGen).toBe(true)
     expect(l.features.aiPrompt).toBe(true)
-    expect(s.getLimits('demo').slots).toBe(256)     // no role limits in the local app
+    expect(s.getLimits('demo').slots).toBe(Infinity) // no role limits in the local app
   })
 })

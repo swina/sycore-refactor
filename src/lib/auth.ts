@@ -6,7 +6,6 @@
  */
 
 import { db as idb, setDoc, getDoc, getDocs, doc, collection } from './idb';
-import { IS_DEMO, demoGuestUser } from './demo';
 import { WORK_UID } from './work-uid';
 import { newSalt, unlockSecrets, lockSecrets } from './secrets';
 
@@ -67,8 +66,8 @@ export function guestUser(): LocalUser {
     providerData: [{ providerId: 'guest', displayName: 'Guest', email: '' }],
   };
 }
-/** The demo build keeps its own guest (its data under 'demo-guest'). Not stored as a session. */
-const defaultGuest = (): LocalUser => (IS_DEMO ? demoGuestUser() : guestUser());
+/** The guest, for every build (the demo build too: it only seeds its MIDI Flow, lib/demo.ts). Not stored as a session. */
+const defaultGuest = (): LocalUser => guestUser();
 export const isGuestUser = (u: LocalUser | null | undefined) => !!u?.isAnonymous;
 
 // Restore session from localStorage on module load

@@ -1,23 +1,11 @@
-// Demo build (`npm run build:demo`, VITE_DEMO=1): a SY.CORE to try without the local
-// login — a guest session is created on first visit — that opens on Chord Progression routed
+// Demo build (`npm run build:demo`, VITE_DEMO=1): SY.CORE (no login, as every build: the guest,
+// lib/auth.ts) that opens on Chord Progression routed
 // to the FM-1 Emulator in MIDI Flow. Everything else is the regular app.
-import type { LocalUser } from '@/lib/auth'
 
 export const IS_DEMO = import.meta.env.VITE_DEMO === '1'
 
 export const DEMO_FM1_OUTPUT = 'FM-1 Emulator'
 const SEEDED_KEY = 'SYCORE_DEMO_SEEDED'
-
-export function demoGuestUser(): LocalUser {
-  return {
-    uid: 'demo-guest',
-    email: 'guest@demo.sycore',
-    emailVerified: true,
-    isAnonymous: true,
-    displayName: 'Guest',
-    providerData: [{ providerId: 'demo', displayName: 'Guest', email: 'guest@demo.sycore' }],
-  }
-}
 
 interface DemoMidiStore {
   routingConfig: { registrations: Record<string, any> }
