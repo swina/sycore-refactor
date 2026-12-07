@@ -1300,19 +1300,17 @@ let generateHidden = ref(false)
       <PlayPanelHeader :title="panelTitle" panel-id="sequencer2" @pointerdown.stop="onDragStart" @close="emit('close')" @minimize="toggleMinimize" @maximize="maximize">
         <!-- the Sequencer Scale (and the Chord Prog ON / OFF) for every lane -->
         <SeqScaleControls />
+        <!-- the library: load / save this lane's banks -->
+        <button v-if="authStore.user" type="button" @click="openLoadLibraryModal" @pointerdown.stop
+                class="p-1 rounded border border-neutral-700 text-amber-300 hover:text-white" title="Load from Library">
+          <FolderOpen class="w-3.5 h-3.5" />
+        </button>
+        <button v-if="authStore.user" type="button" @click="openSaveLibraryModal" @pointerdown.stop
+                class="p-1 rounded border border-neutral-700 text-amber-300 hover:text-white" title="Save to Library">
+          <FolderPlus class="w-3.5 h-3.5" />
+        </button>
       </PlayPanelHeader>
-      <SeqPlayView :lane="lane" class="flex-1 overflow-hidden">
-        <template #slots-end>
-          <button v-if="authStore.user" type="button" @click="openLoadLibraryModal"
-                  class="p-1.5 rounded border border-neutral-700 text-amber-300 hover:text-white" title="Load from Library">
-            <FolderOpen class="w-4 h-4" />
-          </button>
-          <button v-if="authStore.user" type="button" @click="openSaveLibraryModal"
-                  class="p-1.5 rounded border border-neutral-700 text-amber-300 hover:text-white" title="Save to Library">
-            <FolderPlus class="w-4 h-4" />
-          </button>
-        </template>
-      </SeqPlayView>
+      <SeqPlayView :lane="lane" class="flex-1 overflow-hidden" />
     </template>
 
     <!-- the library's modals: on the page, centred on the screen (inside the panel they followed it, and

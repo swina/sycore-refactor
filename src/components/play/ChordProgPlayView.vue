@@ -20,13 +20,12 @@ const sounding = (i) => store.isPlaying
 
 <template>
   <div class="flex flex-col gap-3 p-3 min-h-0">
-    <!-- Chain mode on: the slots narrow, the chain on their right -->
-    <div class="flex items-center gap-3 min-w-0">
-      <PlaySlots accent="purple" :snap="snap" :compact="store.chainEnabled" :class="store.chainEnabled ? '' : 'flex-1 max-w-[24rem]'" />
-      <PlayChain v-if="store.chainEnabled" class="flex-1" :entries="chainEntries" :current="store.isPlaying ? store.playingChainPos : -1" />
-    </div>
-    <!-- the chords: for reference (the one sounding is in Rig Controls' Now), kept low -->
-    <div class="grid grid-cols-8 gap-1 content-start">
+    <!-- Chain mode on: the chain -->
+    <PlayChain v-if="store.chainEnabled" :entries="chainEntries" :current="store.isPlaying ? store.playingChainPos : -1" />
+    <!-- the current slot (picked on the Rig), then its chords: for reference (the one sounding is in Rig Controls' Now), kept low -->
+    <div class="flex items-start gap-2 min-w-0">
+    <PlaySlots class="mt-3" accent="purple" :snap="snap" :active="store.activeSlotIndex" />
+    <div class="flex-1 min-w-0 grid grid-cols-8 gap-1 content-start">
       <div v-for="(st, i) in steps" :key="i" data-cp-chord
            class="h-12 rounded border flex flex-col items-center justify-center px-1 font-mono font-bold leading-none min-w-0"
            :class="sounding(i) ? 'bg-purple-800 border-purple-200 text-white'
@@ -36,6 +35,7 @@ const sounding = (i) => store.isPlaying
           <span class="text-[11px] font-medium" :class="sounding(i) ? 'text-white/40' : 'text-neutral-500'">{{ DURATION_LABELS[st.duration] ?? st.duration }}</span>
         </template>
       </div>
+    </div>
     </div>
   </div>
 </template>

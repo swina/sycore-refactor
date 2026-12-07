@@ -36,9 +36,41 @@ describe('play views', () => {
     expect(w.text()).toContain('1/4') // each chord with its length (default 4n)
     const f7 = w.findAll('div').find(d => d.text().startsWith('F7'))!
     expect(f7.classes()).toContain('bg-purple-800')
-    // slot A: playing (full purple)
-    const a = w.findAll('div').find(d => d.text() === 'A')!
+    // only the current slot: A, playing (full purple)
+    expect(w.findAll('[data-play-slot]')).toHaveLength(1)
+    const a = w.find('[data-play-slot]')
+    expect(a.text()).toBe('A')
     for (const c of SLOT_CLASS_PURPLE.playing.split(' ')) expect(a.classes()).toContain(c)
+  })
+
+  it('Play views show only the current slot: stopped, the last picked (even empty); a queued one after it, blinking', () => {
+    const store = useChordProgStore()
+    store.activeSlotIndex = 2
+    const w = mount(ChordProgPlayView)
+    expect(w.findAll('[data-play-slot]').map(c => c.text())).toEqual(['C'])
+    expect(w.find('[data-play-queued]').exists()).toBe(false)
+    rigArmed.chord = 4
+    const q = mount(ChordProgPlayView)
+    expect(q.find('[data-play-queued]').text()).toBe('→E')
+    rigArmed.chord = null
+    const d = mount(DrumPlayView)
+    expect(d.findAll('[data-play-slot]')).toHaveLength(1)
+  })
+
+  it('Sequencer: no slots row, no Step REC; PATTERN, GEN and SHAPE rows; Key / Scale / Chords in a modal; Vary next to GEN', async () => {
+    const w = mount(SeqPlayView, { attachTo: document.body })
+    expect(w.find('[data-play-slot]').exists()).toBe(false)
+    expect(w.text()).not.toContain('Step REC')
+    expect(w.find('[data-seq-row="pattern"]').text()).toContain('Steps')
+    const gen = w.find('[data-seq-row="gen"]')
+    expect(gen.text()).toContain('Oct')
+    expect(w.find('[data-seq-row="shape"]').text()).toContain('Rhy')
+    expect(w.find('[data-seq-gen-modal]').exists()).toBe(false)
+    await w.find('[data-seq-gen-more]').trigger('click')
+    expect(document.body.querySelector('[data-seq-gen-modal]')?.textContent).toContain('Scale')
+    // Vary and GEN share a group
+    expect(w.find('[data-seq-knob="vary"]').element.parentElement?.querySelector('[data-seq-gen]')).not.toBeNull()
+    w.unmount()
   })
 
   it('Drum Machine: every track of the sequence, its active steps lit', () => {
@@ -78,7 +110,7 @@ describe('play views', () => {
     expect(w.find('.chord-now-fill').attributes('style')).toContain('2000ms')
   })
 
-  it('Now / Next stacked (Rig Controls, above Play): Now over Next, the fill bar', () => {
+  it('Now / Next stacked (Rig Controls, above Play): Now and Next on one row, the fill bar', () => {
     const store = useChordProgStore()
     store.isPlaying = true
     store.playingChordName = 'Bb'
@@ -86,7 +118,8 @@ describe('play views', () => {
     store.playingChordMs = 2000
     store.nextChord = { name: 'Ebm', duration: '1m', wraps: false }
     const w = mount(ChordNowDisplay, { props: { stacked: true } })
-    expect(w.text()).toMatch(/Now\s*Bb\s*1\/1\s*Next\s*Ebm/)
+    expect(w.find('[data-chord-now]').text()).toMatch(/Now\s*1\/1\s*Bb/)
+    expect(w.find('[data-chord-next]').text()).toMatch(/Next\s*1\/1\s*Ebm/)
     expect(w.find('.chord-now-fill').attributes('style')).toContain('2000ms')
   })
 
@@ -110,7 +143,7 @@ describe('play views', () => {
     expect(cells()[0].classes()).toContain('bg-emerald-500/25')
     expect(cells()[1].classes()).toContain('bg-orange-500/30')
     expect(cells()[2].classes()).toContain('bg-red-500/30')
-    expect(cells()[0].classes()).toContain('h-6')
+    expect(cells()[0].classes()).toContain('h-9')
     await cells()[0].trigger('click')
     expect(eng.steps.value[0].active).toBe(false)
     expect(eng.steps.value[0].notes).toEqual([60]) // the notes kept

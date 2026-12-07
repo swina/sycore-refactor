@@ -6,6 +6,8 @@ const props = defineProps({
   title:  { type: String, default: '' },
   size:   { type: String, default: 'md' },   // sm | md | lg | full
   zClass: { type: String, default: 'z-modal' },
+  // a minimal header: one small line, little padding (small settings modals)
+  minimal: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['close'])
@@ -35,15 +37,16 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         <div :class="['relative w-full bg-neutral-900/90 border border-neutral-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]', sizeMap[size] ?? sizeMap.md]">
 
           <!-- Header -->
-          <div class="shrink-0 flex items-center justify-between p-5 border-b border-neutral-800 bg-neutral-950/50">
+          <div class="shrink-0 flex items-center justify-between border-b border-neutral-800 bg-neutral-950/50" :class="minimal ? 'px-4 py-1.5' : 'p-5'">
             <slot name="header">
-              <span class="text-sm font-black uppercase tracking-widest text-white">{{ title }}</span>
+              <span class="font-black uppercase tracking-widest" :class="minimal ? 'text-[10px] text-neutral-400' : 'text-sm text-white'">{{ title }}</span>
             </slot>
             <button
               @click="emit('close')"
-              class="ml-3 shrink-0 w-8 h-8 flex items-center justify-center rounded-full hover:bg-neutral-800 text-neutral-400 hover:text-white transition-colors"
+              class="ml-3 shrink-0 flex items-center justify-center rounded-full hover:bg-neutral-800 text-neutral-400 hover:text-white transition-colors"
+              :class="minimal ? 'w-6 h-6' : 'w-8 h-8'"
             >
-              <X class="w-4 h-4" />
+              <X :class="minimal ? 'w-3.5 h-3.5' : 'w-4 h-4'" />
             </button>
           </div>
 

@@ -63,14 +63,12 @@ function onDbl(t, i) {
 
 <template>
   <div class="flex flex-col gap-2 p-3 min-h-0">
-    <!-- Chain mode on: the slots narrow, the chain on their right -->
-    <div class="flex items-center gap-3 min-w-0">
-      <PlaySlots accent="purple" :snap="snap" :compact="drumStore.chainEnabled" :class="drumStore.chainEnabled ? '' : 'flex-1 max-w-[24rem]'" />
-      <PlayChain v-if="drumStore.chainEnabled" class="flex-1" :entries="chainEntries" :trim-empty="false" :current="drumStore.isPlaying ? props.chainPos : -1" />
-    </div>
+    <!-- Chain mode on: the chain (the current slot is left of the beat bar) -->
+    <PlayChain v-if="drumStore.chainEnabled" :entries="chainEntries" :trim-empty="false" :current="drumStore.isPlaying ? props.chainPos : -1" />
     <div class="flex flex-col gap-1 min-h-0">
       <div class="flex items-center gap-2">
-        <div class="shrink-0 w-20" />
+        <!-- the current slot (the slots are picked on the Rig) -->
+        <div class="shrink-0 w-20"><PlaySlots accent="purple" :snap="snap" :active="'ABCDEFGH'.indexOf(drumStore.activeSequence)" /></div>
         <div class="flex-1 flex gap-2">
           <div v-for="b in 4" :key="b" class="flex-1 h-1.5 rounded-full"
                :class="beat === b ? 'bg-purple-400' : 'bg-neutral-800'" />

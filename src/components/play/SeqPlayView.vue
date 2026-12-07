@@ -1,9 +1,10 @@
 <script setup>
-// The Sequencer's play view (Performance), top to bottom: its banks A–H (slot `slots-end` on their right:
-// the panel's library buttons), the three lanes (SeqLanesStrip), the chain, the pattern (Notes or the
-// lanes view), then the controls — Steps, Time, Direction; Style, Oct / Range, View, Key and Generate's
-// settings (Arp notes, Density, Melody, Rhythm with Sync / Rot — the edit panel's, saved per bank) — and
-// on the right Vary, P1 / P2 RND% (dials; ↻ regenerates one) and GEN. Right-click: MIDI Learn (seq_steps,
+// The Sequencer's play view (Performance), top to bottom: the chain (Chain on), the three lanes
+// (SeqLanesStrip: each lane's current bank — the banks are picked on the Rig; Step REC is on the Rig's Step
+// page), the pattern (Notes or the lanes view), then the controls in three rows — PATTERN: Steps, Time,
+// Direction, View · GEN: Style, Oct / Range, Key / Chords in short (a modal sets Key, Scale, Chords) ·
+// SHAPE: Arp notes or Density, Melody, Rhythm with Sync / Rot — the edit panel's, saved per bank; on the right
+// P1 / P2 RND% (dials at the top; ↻ regenerates one; → MAP) and Vary next to GEN. Right-click: MIDI Learn (seq_steps,
 // seq_time, seq_direction, seq_vary). P1 / P2's CC is chosen in EDIT. Otherwise the Rig plays it.
 import { computed, ref } from 'vue'
 import { useSeqLaneStore } from '@/stores/useStepSequencerStore'
@@ -11,14 +12,12 @@ import { SEQ_LANE_CFG, learnName, learnLabel } from '@/lib/seq-lanes'
 import { SEQ_KEY_MODES, SEQ_KEY_MODE_LABEL, SEQ_KEY_MODE_HINT } from '@/lib/seq-key-mode'
 import { useLiveMapStore } from '@/stores/useLiveMapStore'
 import { useUiStore } from '@/stores/useUiStore'
-import { seqSnapshot, rigReports, rigArmed } from '@/lib/rig-live'
 import { useSequencerEngine, NOTE_NAMES, SCALES, STYLES, OWN_GEN_STYLES } from '@/core/engines/sequencer'
 import { transposeDiatonic } from '@/lib/seq-gen/harmony'
 import { ARP_MODES } from '@/lib/arp-patterns'
 import { useMidiContextMenu } from '@/composables/useMidiContextMenu'
-import PlaySlots from './PlaySlots.vue'
 import SeqLanesStrip from './SeqLanesStrip.vue'
-import SeqStepRecBar from './SeqStepRecBar.vue'
+import ModalShell from '@/components/ui/ModalShell.vue'
 import SeqViewSelect from './SeqViewSelect.vue'
 import KnobDial from '@/components/ui/KnobDial.vue'
 import SeqMapModal from '@/components/SeqMapModal.vue'
@@ -36,6 +35,8 @@ const seqStore = useSeqLaneStore(lane)
 // P1 / P2 → Map · Live Instruments: sending (green) or why not (amber); a click opens the routes
 const liveMap = useLiveMapStore()
 const seqMapOpen = ref(false)
+// Key, Scale and Chords: less used, in a modal (the Gen row shows them in short)
+const genMoreOpen = ref(false)
 const {
   steps, gridCurrentStep, isPlaying, numSteps, tempoMultiplier, sequenceDirection, TEMPO_MULTIPLIERS, SEQ_DIRECTIONS,
   selectedStyle, chordsEnabled, chordMode, maxPolyphony, genDensity, rhythmMode, syncopation, euclidRotation, melodyMode, varyAmount, arpNotes, arpModeForGen,
@@ -67,10 +68,6 @@ const stepClass = (s, i) => isPlaying.value && gridCurrentStep.value === i ? 'bg
   : 'bg-neutral-950 border-neutral-900 text-neutral-700'
 const stepTitle = (s, i) => `Step ${i + 1}: ${s.active ? 'on' : 'off'}${s.active && s.notes?.length ? ` · velocity ${s.velocity ?? 100}` : ''} — click: ${s.active ? 'off' : 'on'}`
 const DIR_ICON = { up: '↑', down: '↓', 'up-down': '↕', random: 'R' }
-// the Rig's reports are the Main lane's (Bass / Arp: their own playing state, nothing queued)
-const snap = computed(() => isMain
-  ? seqSnapshot(seqStore.banks, seqStore.activeBankIndex, rigReports.seqPlaying, rigReports.queued.seq ?? rigArmed.seq)
-  : seqSnapshot(seqStore.banks, seqStore.activeBankIndex, isPlaying.value, null))
 const chainEntries = computed(() => seqStore.chain.map(i => (i !== null && i >= 0 ? 'ABCDEFGH'[i] : null)))
 // Step view (seq-play-view.ts; the selector, SeqViewSelect, sits in the panel's header) — 'notes': every
 // step with its note name · 'lanes': a row of View (4 / 8 / 16) cells, each note a bar at its pitch, the
@@ -133,6 +130,13 @@ const laneCellClass = (s, i) => isPlaying.value && gridCurrentStep.value === i ?
   : s.active ? 'bg-neutral-900 border-neutral-800' : 'bg-neutral-950 border-neutral-900'
 const barClass = (s, i) => isPlaying.value && gridCurrentStep.value === i ? 'bg-amber-50 shadow-[0_0_6px_rgba(255,236,180,0.8)]'
   : s.active ? 'bg-amber-400' : 'bg-neutral-700'
+// the Key's MIDI Learn: the Rig's own (rig_seq_key_<seq|bass|arp>, lib/rig-actions.ts) — one mapping, here or on the Rig
+const KEY_APP = { main: 'seq', bass: 'bass', arp: 'arp' }
+const keyLearn = { name: `rig_seq_key_${KEY_APP[lane]}`, label: `${SEQ_LANE_CFG[lane].label} Key CP / Own` }
+// the Gen row's short Key / Chords (the modal sets them)
+const keyText = computed(() => uiStore.seqKeyMode[lane] === 'cp' ? `CP ${cpKey.value ? cpKey.value.label : '—'}`
+  : uiStore.seqKeyMode[lane] === 'stay' ? 'as written' : `${selectedKey.value} ${selectedScale.value}`)
+const chordText = computed(() => ({ off: 'Off', chords: `Chd ${maxPolyphony.value}`, alt: 'Alt' }[chordMode.value] ?? chordMode.value))
 const bankLetter = computed(() => 'ABCDEFGH'[seqStore.activeBankIndex] ?? '')
 const label = (s) => {
   if (!s?.notes?.length) return ''
@@ -143,16 +147,10 @@ const label = (s) => {
 
 <template>
   <div class="flex flex-col gap-3 p-3 min-h-0">
-    <!-- the banks A–H; the panel's own buttons (library load / save) on their right -->
-    <!-- Chain mode on (this lane's): the slots narrow, the chain on their right -->
-    <div class="flex items-center gap-3 min-w-0">
-      <PlaySlots :snap="snap" :compact="seqStore.chainEnabled" :class="seqStore.chainEnabled ? '' : 'flex-1 max-w-[24rem]'" />
-      <PlayChain v-if="seqStore.chainEnabled" class="flex-1" :entries="chainEntries" :current="isPlaying ? (seqStore.playingChainIndex ?? -1) : -1" />
-      <div class="ml-auto flex items-center gap-1.5 shrink-0"><slot name="slots-end" /></div>
-    </div>
+    <!-- Chain mode on (this lane's): the chain. The banks are picked on the Rig; each lane's current bank
+         is in the lanes strip. Step REC: from the Rig's Step page (Launchpad page 3). -->
+    <PlayChain v-if="seqStore.chainEnabled" :entries="chainEntries" :current="isPlaying ? (seqStore.playingChainIndex ?? -1) : -1" />
     <SeqLanesStrip class="shrink-0" :scale-row="false" />
-    <!-- Step REC: from the controllers (MIDI Learn each control once) -->
-    <SeqStepRecBar class="shrink-0" />
     <!-- lanes: one cell per step, each note a bar at its pitch; under it the note, the velocity meter, M (mute) -->
     <!-- a pattern longer than the View: its pages (the playhead's lit while playing; stopped: click one) -->
     <div v-if="lanes && viewPage.pages > 1" class="flex items-center gap-1 -mb-1 pl-5 text-[9px] font-mono" data-view-pages>
@@ -164,11 +162,11 @@ const label = (s) => {
               @click="manualPage = p - 1">{{ p }}</button>
     </div>
     <div v-if="lanes" class="flex items-start gap-1">
-      <span class="w-4 shrink-0 h-14 flex items-center justify-center text-[11px] font-mono font-bold text-amber-500/80">{{ bankLetter }}</span>
+      <span class="w-4 shrink-0 h-20 flex items-center justify-center text-[11px] font-mono font-bold text-amber-500/80">{{ bankLetter }}</span>
       <div class="flex-1 grid gap-1" :style="{ gridTemplateColumns: `repeat(${laneSteps.length || 1}, minmax(0, 1fr))` }">
         <div v-for="c in laneSteps" :key="c.i" class="flex flex-col gap-0.5 min-w-0">
           <div data-lane-step
-               class="relative h-14 rounded border touch-none select-none"
+               class="relative h-20 rounded border touch-none select-none"
                :class="[laneCellClass(c.s, c.i), c.s.notes?.length ? 'cursor-ns-resize hover:brightness-125' : '']"
                :title="`Step ${c.i + 1}${c.s.notes?.length ? `: ${label(c.s)} — drag up / down to change the note (by the key's degrees)` : ': no note'}`"
                @pointerdown="onLaneDown($event, c.i)" @pointermove="onLaneMove" @pointerup="onLaneUp" @pointercancel="onLaneUp">
@@ -197,22 +195,23 @@ const label = (s) => {
     <!-- the pattern: a click turns a step on / off (its notes kept); the background is its velocity -->
     <div v-else class="grid gap-1 content-start" :style="{ gridTemplateColumns: `repeat(${Math.min(steps.length, 16)}, minmax(0, 1fr))` }">
       <button v-for="(s, i) in steps" :key="i" type="button"
-           class="h-6 rounded border flex items-center justify-center text-[10px] font-mono font-bold truncate cursor-pointer hover:brightness-125"
+           class="h-9 rounded border flex items-center justify-center text-[11px] font-mono font-bold truncate cursor-pointer hover:brightness-125"
            :class="stepClass(s, i)" :title="stepTitle(s, i)" @click="toggleStep(i)">
         {{ label(s) }}
       </button>
     </div>
 
-    <!-- the controls: the pattern and Generate's settings (the edit panel's, saved per bank) on the left;
-         Vary, P1, P2 and GEN on the right -->
-    <div class="mt-2 flex flex-wrap items-end gap-x-4 gap-y-1 text-[10px] font-mono">
-      <div class="flex-1 min-w-0 flex flex-col gap-2">
-        <div class="flex flex-wrap items-center gap-3">
+    <!-- the controls — left: PATTERN (how the bank plays) and GEN (what Generate writes: the settings used
+         most; Key, Scale and Chords in short, set in a modal); right: P1 / P2 (top) and Vary next to GEN -->
+    <div class="mt-2 flex items-start gap-4 text-[10px] font-mono" data-seq-controls>
+      <div class="flex-1 min-w-0 flex flex-col gap-3.5">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1" data-seq-row="pattern">
+          <span class="w-12 shrink-0 text-[9px] font-black uppercase tracking-widest text-neutral-600">Pattern</span>
           <div class="flex items-center gap-1.5" title="Steps (right-click: MIDI Learn)"
                @contextmenu.prevent="openMenu($event, { name: L('steps'), label: LL('Steps') })">
             <span class="text-neutral-500 uppercase">Steps</span>
             <input v-model.number="numSteps" type="range" min="2" :max="stepsMax"
-                   class="w-28 h-1 accent-amber-500 bg-neutral-800 rounded-lg appearance-none cursor-pointer" />
+                   class="w-24 h-1 accent-amber-500 bg-neutral-800 rounded-lg appearance-none cursor-pointer" />
             <span class="w-5 text-right font-bold text-amber-400">{{ numSteps }}</span>
           </div>
           <div class="flex items-center gap-1.5" title="Time: steps per beat (right-click: MIDI Learn)"
@@ -232,8 +231,11 @@ const label = (s) => {
                       :class="sequenceDirection === dir ? 'bg-amber-600 text-black' : 'text-neutral-500 hover:text-neutral-300'">{{ DIR_ICON[dir] }}</button>
             </div>
           </div>
+          <SeqViewSelect :lane="lane" />
         </div>
-        <div class="flex flex-wrap items-center gap-3">
+
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1" data-seq-row="gen">
+          <span class="w-12 shrink-0 text-[9px] font-black uppercase tracking-widest text-neutral-600">Gen</span>
           <!-- the bank's style: what Generate (and the Rig's GEN on this lane's row) writes -->
           <select v-model="selectedStyle" title="Style (this bank): what Generate (and the Rig's GEN) writes · right-click: MIDI Learn (a knob sweeps the styles, a note / pad the next)"
                   @contextmenu.prevent="openMenu($event, { name: L('style'), label: LL('Style') })"
@@ -241,7 +243,7 @@ const label = (s) => {
             <option v-for="st in STYLE_NAMES" :key="st" :value="st">{{ st }}</option>
           </select>
           <div class="flex items-center gap-0.5" title="Octave: where Generate writes the pattern · Range: the octaves it spans from there (− below, + above)">
-            <span class="text-[9px] text-neutral-500 uppercase">Oct</span>
+            <span class="text-neutral-500 uppercase mr-1">Oct</span>
             <select v-model="selectedOctave"
                     class="bg-neutral-900 border border-neutral-700 rounded px-1 py-0.5 font-bold text-amber-200 cursor-pointer [color-scheme:dark]">
               <option v-for="o in [0, 1, 2, 3, 4, 5, 6, 7, 8]" :key="o" :value="o">{{ o }}</option>
@@ -251,25 +253,24 @@ const label = (s) => {
               <option v-for="r in [-3, -2, -1, 0, 1, 2, 3]" :key="r" :value="r">{{ r >= 0 ? '+' + r : r }}</option>
             </select>
           </div>
-          <SeqViewSelect :lane="lane" />
-          <div class="flex items-center gap-1.5"
-               :title="`Key — CP: the Chord Prog's key and chords, Gen writes in its key (detected from the slot, or the chain when on${cpKey ? ': ' + cpKey.label : ''}) · Own: the lane's key (${selectedKey} ${selectedScale}), it follows the notes routed to it · Key: only a note or chord played into it (the lowest note held moves it, a chord held is the one Fit CHD fits to; the Chord Prog ignored) · Stay: the pattern as written, it follows nothing`">
+          <!-- Key, Scale, Chords: in short; a click opens them -->
+          <button type="button" data-seq-gen-more
+                  class="flex items-center gap-1.5 px-1.5 py-0.5 rounded border border-neutral-700 hover:border-amber-500/60 min-w-0"
+                  title="Key, Scale and Chords for Generate — click to set them · right-click: MIDI Learn of the Key (CP / Own / Key / Stay, as on the Rig)"
+                  @click="genMoreOpen = true" @contextmenu.prevent="openMenu($event, keyLearn)">
             <span class="text-neutral-500 uppercase">Key</span>
-            <div class="flex rounded bg-black/40 border border-neutral-800 p-0.5">
-              <button v-for="m in SEQ_KEY_MODES" :key="m" :class="seg(uiStore.seqKeyMode[lane] === m)" :title="SEQ_KEY_MODE_HINT[m]"
-                      @click="uiStore.seqKeyMode[lane] = m">{{ SEQ_KEY_MODE_LABEL[m] }}</button>
-            </div>
-            <span class="font-bold text-amber-400">{{ uiStore.seqKeyMode[lane] === 'cp' ? (cpKey ? cpKey.label : '—') : uiStore.seqKeyMode[lane] === 'stay' ? 'as written' : `${selectedKey} ${selectedScale}` }}</span>
-          </div>
-          <!-- Scale: the lane's own, or the Sequencer Scale shared by the lanes on Seq (lib/seq-scale.ts) -->
-          <div class="flex items-center gap-1.5"
-               :title="`Scale — Own: this lane's key / scale · Seq: the Sequencer Scale (${uiStore.seqScale.key} ${uiStore.seqScale.scale}), shared by every lane on Seq: changed in one, it changes in all (EDIT: Scale) · Key CP still follows the Chord Prog`">
-            <span class="text-neutral-500 uppercase">Scale</span>
-            <div class="flex rounded bg-black/40 border border-neutral-800 p-0.5">
-              <button :class="seg(!scaleFollows)" @click="setScaleFollow(false)">Own</button>
-              <button :class="seg(scaleFollows)" @click="setScaleFollow(true)">Seq</button>
-            </div>
-          </div>
+            <span class="font-bold text-amber-400 truncate">{{ keyText }}</span>
+            <template v-if="!ownGen">
+              <span class="text-neutral-500 uppercase">Chd</span>
+              <span class="font-bold text-amber-400">{{ chordText }}</span>
+            </template>
+            <span class="text-neutral-400">⋯</span>
+          </button>
+        </div>
+
+        <!-- what Generate fills and how: Density (Arp: its notes), Melody, Rhythm -->
+        <div v-if="isArp || !ownGen" class="flex flex-wrap items-center gap-x-3 gap-y-1" data-seq-row="shape">
+          <span class="w-12 shrink-0 text-[9px] font-black uppercase tracking-widest text-neutral-600">Shape</span>
           <template v-if="isArp">
             <div class="flex items-center gap-1.5" title="Arpeggio: its order, and its notes — 1-3-5 / +7: the key's chord (moved onto each chord when following the Chord Prog) · Scale: every note of the scale">
               <span class="text-neutral-500 uppercase">Arp</span>
@@ -295,17 +296,6 @@ const label = (s) => {
               <button v-for="m in [['line', 'Line'], ['classic', 'Cls']]" :key="m[0]" :class="seg(melodyMode === m[0])" @click="melodyMode = m[0]">{{ m[1] }}</button>
             </div>
           </div>
-          <div v-if="!ownGen" class="flex items-center gap-1.5"
-               title="Chords — Off: single notes (Melody) · Chd: chords on the scale, from the style's progressions · Alt: chords and single notes (the chord's tones) in turn · Poly: notes per chord (1–4)">
-            <span class="text-neutral-500 uppercase">Chd</span>
-            <div class="flex rounded bg-black/40 border border-neutral-800 p-0.5">
-              <button v-for="m in [['off', 'Off'], ['chords', 'Chd'], ['alt', 'Alt']]" :key="m[0]" :class="seg(chordMode === m[0])" @click="chordMode = m[0]">{{ m[1] }}</button>
-            </div>
-            <select v-if="chordsEnabled" v-model.number="maxPolyphony" title="Poly: notes per chord"
-                    class="bg-neutral-900 border border-neutral-700 rounded px-1 py-0.5 font-bold text-amber-400 outline-none cursor-pointer [color-scheme:dark]">
-              <option v-for="n in [1, 2, 3, 4]" :key="n" :value="n">{{ n }}</option>
-            </select>
-          </div>
           <div v-if="!ownGen" class="flex items-center gap-1.5" title="Rhythm — Weighted: the strong steps first, Sync moves them to the weak steps · Euclid: Density's onsets spread evenly, Rot turns them · Random: any step">
             <span class="text-neutral-500 uppercase">Rhy</span>
             <div class="flex rounded bg-black/40 border border-neutral-800 p-0.5">
@@ -327,39 +317,88 @@ const label = (s) => {
         </div>
       </div>
 
-      <div class="flex items-end gap-3 shrink-0">
-        <div data-seq-knob="vary" class="flex flex-col items-center gap-0.5"
-             title="Vary: the share of the pattern Generate replaces (100 = all new); the Rig's Shift + GEN uses it (right-click: MIDI Learn · double-click: 100)"
-             @contextmenu.prevent="openMenu($event, { name: L('vary'), label: LL('Vary') })">
-          <span class="text-[10px] uppercase font-bold text-neutral-300">Vary</span>
-          <KnobDial :model-value="varyAmount" :min="0" :max="100" :step="5" :default-val="100" :size="KNOB_SIZE" :color="KNOB_AMBER"
-                    :show-value="false" @update:model-value="v => (varyAmount = v)" />
-          <span class="h-4 font-bold text-amber-400">{{ pct(varyAmount) }}</span>
-        </div>
-        <div v-for="p in P_ROWS" :key="p.n" :data-seq-knob="`p${p.n}`"
-             class="flex flex-col items-center gap-0.5"
-             :title="`P${p.n} (CC ${p.cc.value}, chosen in EDIT): Generate takes the preset's value, moved at random by RND% — + up toward 127, − down toward 0 (double-click: 0)`">
-          <span class="text-[10px] uppercase font-bold text-neutral-300">P{{ p.n }}</span>
-          <KnobDial :model-value="p.v.value" :min="-100" :max="100" :step="1" :default-val="0" :size="KNOB_SIZE" :color="KNOB_AMBER"
-                    :show-value="false" @update:model-value="v => (p.v.value = v)" />
-          <div class="h-4 flex items-center gap-1">
-            <span class="font-bold text-amber-400">{{ signed(p.v.value) }}</span>
-            <button type="button" class="px-1 rounded border border-amber-500/50 text-amber-400 font-bold leading-none hover:bg-amber-500/10"
-                    :title="`Regenerate P${p.n} only — the notes and the rhythm stay`" @click.stop="regenerateParams(`p${p.n}`)">↻</button>
+      <div class="flex items-start gap-3 shrink-0">
+        <!-- P1 / P2: their RND% (CC chosen in EDIT), → MAP under them -->
+        <div class="flex flex-col items-center gap-1">
+          <div class="flex items-start gap-3">
+            <div v-for="p in P_ROWS" :key="p.n" :data-seq-knob="`p${p.n}`"
+                 class="flex flex-col items-center gap-0.5"
+                 :title="`P${p.n} (CC ${p.cc.value}, chosen in EDIT): Generate takes the preset's value, moved at random by RND% — + up toward 127, − down toward 0 (double-click: 0)`">
+              <span class="text-[10px] uppercase font-bold text-neutral-300">P{{ p.n }}</span>
+              <KnobDial :model-value="p.v.value" :min="-100" :max="100" :step="1" :default-val="0" :size="KNOB_SIZE" :color="KNOB_AMBER"
+                        :show-value="false" @update:model-value="v => (p.v.value = v)" />
+              <div class="h-4 flex items-center gap-1">
+                <span class="font-bold text-amber-400">{{ signed(p.v.value) }}</span>
+                <button type="button" class="px-1 rounded border border-amber-500/50 text-amber-400 font-bold leading-none hover:bg-amber-500/10"
+                        :title="`Regenerate P${p.n} only — the notes and the rhythm stay`" @click.stop="regenerateParams(`p${p.n}`)">↻</button>
+              </div>
+            </div>
           </div>
-        </div>
-        <div class="flex flex-col items-end gap-1">
           <button v-if="isMain" type="button" class="px-1.5 rounded border font-bold" @click="seqMapOpen = true"
                   :class="liveMap.seqParamsBlock && liveMap.seqParamsBlock !== 'off' ? 'border-amber-500/60 text-amber-400' : liveMap.seqParamsBlock !== 'off' ? 'border-emerald-500/50 text-emerald-300' : 'border-neutral-800 text-neutral-400 hover:text-white'"
                   :title="liveMap.seqParamsHint || `P1 / P2 → Map slots: ${liveMap.seqRoutes.length} track(s) — click to edit`">
             → MAP{{ liveMap.seqParamsBlock && liveMap.seqParamsBlock !== 'off' ? ' ⚠' : '' }}
           </button>
+        </div>
+        <!-- Vary: the share of the pattern GEN replaces — next to it -->
+        <div class="flex items-start gap-2 pl-3 border-l border-neutral-800">
+          <div data-seq-knob="vary" class="flex flex-col items-center gap-0.5"
+               title="Vary: the share of the pattern Generate replaces (100 = all new); the Rig's Shift + GEN uses it (right-click: MIDI Learn · double-click: 100)"
+               @contextmenu.prevent="openMenu($event, { name: L('vary'), label: LL('Vary') })">
+            <span class="text-[10px] uppercase font-bold text-neutral-300">Vary</span>
+            <KnobDial :model-value="varyAmount" :min="0" :max="100" :step="5" :default-val="100" :size="KNOB_SIZE" :color="KNOB_AMBER"
+                      :show-value="false" @update:model-value="v => (varyAmount = v)" />
+            <span class="h-4 font-bold text-amber-400">{{ pct(varyAmount) }}</span>
+          </div>
           <button data-seq-gen title="Generate: a new pattern by these settings (Vary: the share replaced) — the bank before is kept as a session take"
-                  class="px-3 py-2 rounded border border-amber-300 bg-amber-500 text-black text-[13px] font-black uppercase hover:bg-amber-300"
+                  class="mt-4 px-3 py-2 rounded border border-amber-300 bg-amber-500 text-black text-[13px] font-black uppercase hover:bg-amber-300"
                   @click="generateSequence">Gen</button>
         </div>
         <SeqMapModal v-if="seqMapOpen" @close="seqMapOpen = false" />
       </div>
     </div>
+
+    <!-- Key, Scale and Chords for Generate (the Gen row's ⋯) -->
+    <ModalShell v-if="genMoreOpen" title="Gen · Key, Scale, Chords" size="sm" minimal z-class="z-[1100]" @close="genMoreOpen = false">
+      <div class="flex flex-col gap-5 p-5 text-[11px] font-mono" data-seq-gen-modal>
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center gap-2" title="Right-click: MIDI Learn (as the Rig's Key)" @contextmenu.prevent="openMenu($event, keyLearn)">
+            <span class="w-12 text-neutral-500 uppercase">Key</span>
+            <div class="flex rounded bg-black/40 border border-neutral-800 p-0.5">
+              <button v-for="m in SEQ_KEY_MODES" :key="m" :class="seg(uiStore.seqKeyMode[lane] === m)" :title="SEQ_KEY_MODE_HINT[m]"
+                      @click="uiStore.seqKeyMode[lane] = m">{{ SEQ_KEY_MODE_LABEL[m] }}</button>
+            </div>
+            <span class="font-bold text-amber-400">{{ keyText }}</span>
+          </div>
+          <p class="pl-14 text-[10px] text-neutral-500 leading-snug">{{ SEQ_KEY_MODE_HINT[uiStore.seqKeyMode[lane]] }}</p>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center gap-2">
+            <span class="w-12 text-neutral-500 uppercase">Scale</span>
+            <div class="flex rounded bg-black/40 border border-neutral-800 p-0.5">
+              <button :class="seg(!scaleFollows)" @click="setScaleFollow(false)">Own</button>
+              <button :class="seg(scaleFollows)" @click="setScaleFollow(true)">Seq</button>
+            </div>
+          </div>
+          <p class="pl-14 text-[10px] text-neutral-500 leading-snug">Own: this lane's key / scale ({{ selectedKey }} {{ selectedScale }}) · Seq: the Sequencer Scale ({{ uiStore.seqScale.key }} {{ uiStore.seqScale.scale }}), shared by every lane on Seq. Key CP still follows the Chord Prog.</p>
+        </div>
+        <div v-if="!ownGen" class="flex flex-col gap-1.5">
+          <div class="flex items-center gap-2">
+            <span class="w-12 text-neutral-500 uppercase">Chd</span>
+            <div class="flex rounded bg-black/40 border border-neutral-800 p-0.5">
+              <button v-for="m in [['off', 'Off'], ['chords', 'Chd'], ['alt', 'Alt']]" :key="m[0]" :class="seg(chordMode === m[0])" @click="chordMode = m[0]">{{ m[1] }}</button>
+            </div>
+            <template v-if="chordsEnabled">
+              <span class="text-neutral-500 uppercase">Poly</span>
+              <select v-model.number="maxPolyphony" title="Poly: notes per chord"
+                      class="bg-neutral-900 border border-neutral-700 rounded px-1 py-0.5 font-bold text-amber-400 outline-none cursor-pointer [color-scheme:dark]">
+                <option v-for="n in [1, 2, 3, 4]" :key="n" :value="n">{{ n }}</option>
+              </select>
+            </template>
+          </div>
+          <p class="pl-14 text-[10px] text-neutral-500 leading-snug">Off: single notes (Melody) · Chd: chords on the scale, from the style's progressions · Alt: chords and single notes in turn · Poly: notes per chord.</p>
+        </div>
+      </div>
+    </ModalShell>
   </div>
 </template>

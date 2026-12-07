@@ -71,11 +71,13 @@ const showChordRoot = computed(() => chordRootInFlow(midiStore.routingMatrix, mi
         <button :class="[btn, 'flex-1 min-w-0 whitespace-nowrap truncate', btnIdle]" :title="syncButton.title" @click="cycleSync"
                 @contextmenu="isRigApp(focused.id) && learnMenu($event, `rig_sync_${focused.id}`, `${focused.label} Trigger sync`)">Sync {{ syncButton.text }}</button>
       </div>
-      <button :class="[btn, 'w-full mt-1.5', btnIdle]" title="Fade In on the Play, Fade Out on the Stop — per MIDI channel" @click="fadesOpen = true">Fade In / Fade Out</button>
-      <!-- Live's Play starts the armed slots — off to listen back to a take in Live (lib/rig-live.ts rigFollowPlay) -->
-      <button :class="[btn, 'w-full mt-1.5', rigFollowPlay ? btnIdle : 'bg-red-600/30 border-red-500/60 text-red-200']"
-              title="On: Live's Play starts the armed slots · Off: Live's Play starts nothing (to listen back to a take) — the clock stays locked, pads still start their slots"
-              @click="toggleFollowPlay">Live Play: {{ rigFollowPlay ? 'starts slots' : 'off (listen back)' }}</button>
+      <div class="flex gap-1.5 mt-1.5">
+        <button :class="[btn, 'flex-1 min-w-0 whitespace-nowrap truncate', btnIdle]" title="Fade In on the Play, Fade Out on the Stop — per MIDI channel" @click="fadesOpen = true">Fades</button>
+        <!-- Live's Play starts the armed slots — off to listen back to a take in Live (lib/rig-live.ts rigFollowPlay) -->
+        <button :class="[btn, 'flex-1 min-w-0 whitespace-nowrap truncate', rigFollowPlay ? btnIdle : 'bg-red-600/30 border-red-500/60 text-red-200']"
+                title="Live Play — On: Live's Play starts the armed slots · Off (listen back): Live's Play starts nothing, to listen back to a take — the clock stays locked, pads still start their slots"
+                @click="toggleFollowPlay">Live Play {{ rigFollowPlay ? 'On' : 'Off' }}</button>
+      </div>
     </section>
   </template>
   <template v-else-if="only === 'template'">
