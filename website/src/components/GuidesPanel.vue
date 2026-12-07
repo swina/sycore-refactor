@@ -143,7 +143,7 @@ const renderedHtml = computed(() => {
     return id ? `href="#" data-guide="${id}"` : match
   })
   // Prefix image src paths — handles relative ../../help/guides/ paths
-  html = html.replace(/src="\.\.\/\.\.\/help\/guides\//g, 'src="/help/guides/')
+  html = html.replace(/src="\.\.\/\.\.\/(?:public\/)?help\/guides\//g, 'src="/help/guides/')
   return html
 })
 
