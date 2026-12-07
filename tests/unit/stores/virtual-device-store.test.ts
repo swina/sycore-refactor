@@ -156,6 +156,24 @@ describe('useVirtualDeviceStore', () => {
     expect(vd.soundsOf('X3')).toHaveLength(1)
   })
 
+  it('SOUNDS (one control): a press steps through the pads with a sound (wraps), a knob picks by value', async () => {
+    const vd = useVirtualDeviceStore()
+    vd.saveSound('X3', 'One', 0)
+    vd.saveSound('X3', 'Three', 2)
+    vd.saveSound('X3', 'Six', 5)
+    await vd.stepSound('X3', 1)
+    expect(vd.selectedSlotOf('X3')).toBe(0)       // none selected: the first with a sound
+    await vd.stepSound('X3', 1)
+    expect(vd.selectedSlotOf('X3')).toBe(2)       // empty pads skipped
+    await vd.stepSound('X3', 1)
+    await vd.stepSound('X3', 1)
+    expect(vd.selectedSlotOf('X3')).toBe(0)       // wraps
+    await vd.setSoundFromCc('X3', 127)
+    expect(vd.selectedSlotOf('X3')).toBe(5)
+    await vd.setSoundFromCc('X3', 50)
+    expect(vd.selectedSlotOf('X3')).toBe(2)
+  })
+
   it('keeps sounds per channel, up to 8 each', () => {
     const vd = useVirtualDeviceStore()
     vd.setChannel('X3', 2)

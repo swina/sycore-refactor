@@ -343,6 +343,14 @@ export function applyParamValue(fieldName, val, fromNote = false, stores = {}) {
       if (buttonEdges.fires(fieldName, val, fromNote, performance.now())) vd.stepCategory(device, 1)
       return
     }
+    // SOUNDS (one control for the 8 pads): a knob picks a pad with a sound by value, a button / note steps
+    if (p.kind === 'sound') {
+      const mode = fromNote ? 'button' : categoryMode.classify(fieldName, val)
+      if (mode === 'knob') { vd.setSoundFromCc(device, val); return }
+      if (mode === 'skip') return
+      if (buttonEdges.fires(fieldName, val, fromNote, performance.now())) vd.stepSound(device, 1)
+      return
+    }
     // a CC button: momentary fires on its press only, toggle on every press (auto-detected)
     if (!buttonEdges.fires(fieldName, val, fromNote, performance.now())) return
     if (p.kind === 'slot') vd.recallSlot(device, p.slot)

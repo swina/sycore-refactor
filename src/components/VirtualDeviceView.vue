@@ -145,7 +145,10 @@ watch(selectedSlot, (i) => {
 })
 
 
-// a slot's MIDI Learn mark: learning now (orange) / mapped (teal)
+// SOUNDS: one MIDI Learn for the 8 pads (vdp_sound, as CATEGORY — a button / note steps, a knob picks)
+const SOUND_PARAM = vdpActionParam('sound')
+// a pad's mark: the old per-pad learn (vdp_slot_<n>, still working) when mapped, else none — the
+// Sounds control's mark is on its label
 function slotMark(i) {
   const name = vdpSlotParam(i, device.value)
   if (mappingStore.learningParamName === name) return 'bg-orange-500 animate-pulse'
@@ -190,7 +193,7 @@ function openCcTable() {
         <div v-if="deviceOptions.length && !showCategories" class="flex items-center gap-0.5">
           <button v-for="b in [['device_prev', -1, 'Previous'], ['device_next', 1, 'Next']]" :key="b[0]"
             class="relative p-1 rounded hover:bg-white/10 text-neutral-400 hover:text-white disabled:opacity-30"
-            :disabled="vd.devices.length < 2" :title="`${b[2]} virtual instrument (right-click: MIDI Learn)`"
+            :disabled="vd.devices.length < 2" :title="`${b[2]} virtual instrument (right-click: MIDI Learn of Sounds — one control: a button steps the pads, a knob picks)`"
             @click="vd.stepDevice(b[1])"
             @contextmenu.prevent="learnMenu($event, vdpActionParam(b[0]), `Device ${b[1] < 0 ? '▼' : '▲'}`, true)">
             <component :is="b[1] < 0 ? ChevronDown : ChevronUp" class="w-3.5 h-3.5" />
@@ -296,18 +299,20 @@ function openCcTable() {
         </div>
 
         <!-- Sounds: the channel's 8 saved slots as pads on the face (click: select & recall; right-click:
-             MIDI Learn — the same params as the Sounds pads below, so one mapping drives both) -->
+             MIDI Learn of Sounds: one control for the 8 pads, as CATEGORY — the same param as the Sounds pads below) -->
         <div class="flex items-center gap-2 mt-1.5 px-1">
-          <span class="text-[9px] font-black uppercase tracking-widest text-neutral-800 shrink-0">Sounds</span>
+          <span class="relative text-[9px] font-black uppercase tracking-widest text-neutral-800 shrink-0 cursor-context-menu"
+                title="Sounds — right-click: MIDI Learn (one control: a button / note steps to the next pad with a sound, a knob picks one)"
+                @contextmenu.prevent="learnMenu($event, SOUND_PARAM, 'Sounds (next / pick)', true)">Sounds<span v-if="learnMark(SOUND_PARAM)" class="absolute -top-0.5 -right-2 w-1.5 h-1.5 rounded-full" :class="learnMark(SOUND_PARAM)" /></span>
           <div class="flex-1 grid grid-cols-8 gap-1 min-w-0">
             <button v-for="(s, i) in soundSlots" :key="'face-' + (s?.id ?? i)"
               class="relative flex flex-col items-center min-w-0 rounded-md px-1 pt-1 pb-0.5 border shadow transition-colors"
               :class="selectedSlot === i
                 ? 'bg-gradient-to-b from-neutral-600 to-neutral-800 border-neutral-900 text-neutral-50'
                 : 'bg-gradient-to-b from-neutral-400 to-neutral-600 border-neutral-700 text-neutral-900 hover:from-neutral-300'"
-              :title="s ? `Slot ${i + 1}: ${s.name} — recall on CH ${channel + 1} (right-click: MIDI Learn)` : `Slot ${i + 1}: empty — select it to save here (right-click: MIDI Learn)`"
+              :title="s ? `Slot ${i + 1}: ${s.name} — recall on CH ${channel + 1} (right-click: MIDI Learn of Sounds — one control: a button steps the pads, a knob picks)` : `Slot ${i + 1}: empty — select it to save here (right-click: MIDI Learn of Sounds — one control: a button steps the pads, a knob picks)`"
               @click="onSlotClick(i, s)"
-              @contextmenu.prevent="learnMenu($event, vdpSlotParam(i, device), `Sound slot ${i + 1}`)">
+              @contextmenu.prevent="learnMenu($event, SOUND_PARAM, 'Sounds (next / pick)', true)">
               <span class="w-1.5 h-1.5 rounded-full mb-0.5"
                 :class="selectedSlot === i ? 'bg-(--lcd-bright) shadow-[0_0_4px_var(--lcd-bright)]' : (s ? 'bg-neutral-800/70' : 'bg-neutral-700/30')"
                 :style="{ '--lcd-bright': theme.bright }" />
@@ -348,7 +353,7 @@ function openCcTable() {
         </p>
         <div v-else class="grid grid-cols-8 gap-x-2 gap-y-2">
           <div v-for="row in controls" :key="row.cc" class="relative flex flex-col items-center min-w-0"
-            :title="`${row.name || 'CC ' + row.cc} · CC ${row.cc} → CH ${channel + 1} (right-click: MIDI Learn)`"
+            :title="`${row.name || 'CC ' + row.cc} · CC ${row.cc} → CH ${channel + 1} (right-click: MIDI Learn of Sounds — one control: a button steps the pads, a knob picks)`"
             @contextmenu.prevent="learnMenu($event, vdpCcParam(device, row.cc), row.name || `CC ${row.cc}`)">
             <KnobDial :model-value="vd.getCc(device, row.cc, channel)" :min="0" :max="127" :step="1" :default-val="VD_CC_DEFAULT" :size="44"
               :show-value="false" :color="theme.accent" @change="v => onDial(row.cc, v)" />
@@ -394,10 +399,10 @@ function openCcTable() {
         <div class="grid grid-cols-4 sm:grid-cols-8 gap-1">
           <template v-for="(s, i) in soundSlots" :key="s?.id ?? 'empty-' + i">
             <div v-if="s"
-              @contextmenu.prevent="learnMenu($event, vdpSlotParam(i, device), `Sound slot ${i + 1}`)"
+              @contextmenu.prevent="learnMenu($event, SOUND_PARAM, 'Sounds (next / pick)', true)"
               class="relative flex items-center rounded border pl-1.5 pr-4 py-1 text-[10px] font-mono cursor-pointer transition-colors truncate"
               :class="selectedSlot === i ? 'border-(--lcd-bright) bg-(--lcd-text)/20 text-(--lcd-bright) ring-1 ring-(--lcd-bright)/60' : 'border-(--lcd-text)/40 text-(--lcd-text) hover:border-(--lcd-text)/80'"
-              :title="`Pad ${i + 1}: ${s.name} — select & recall on CH ${channel + 1}: ${s.preset?.soundName ?? 'no preset'} + ${Object.keys(s.cc).length} mapped controls (right-click: MIDI Learn)`"
+              :title="`Pad ${i + 1}: ${s.name} — select & recall on CH ${channel + 1}: ${s.preset?.soundName ?? 'no preset'} + ${Object.keys(s.cc).length} mapped controls (right-click: MIDI Learn of Sounds — one control: a button steps the pads, a knob picks)`"
               @click="onSlotClick(i, s)">
               <span class="truncate">{{ s.name }}</span>
               <span v-if="slotMark(i)" class="absolute top-0.5 left-0.5 w-1 h-1 rounded-full" :class="slotMark(i)" />
@@ -406,8 +411,8 @@ function openCcTable() {
               </button>
             </div>
             <div v-else
-              @contextmenu.prevent="learnMenu($event, vdpSlotParam(i, device), `Sound slot ${i + 1}`)"
-              :title="`Pad ${i + 1}: empty — select it to save here (right-click: MIDI Learn)`"
+              @contextmenu.prevent="learnMenu($event, SOUND_PARAM, 'Sounds (next / pick)', true)"
+              :title="`Pad ${i + 1}: empty — select it to save here (right-click: MIDI Learn of Sounds — one control: a button steps the pads, a knob picks)`"
               @click="onSlotClick(i, null)"
               class="relative rounded border border-dashed py-1 text-[10px] font-mono text-center cursor-pointer"
               :class="selectedSlot === i ? 'border-(--lcd-bright) text-(--lcd-bright) bg-(--lcd-text)/15' : 'border-(--lcd-text)/25 text-(--lcd-text)/40 hover:border-(--lcd-text)/60'">

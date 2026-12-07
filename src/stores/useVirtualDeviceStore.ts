@@ -382,7 +382,31 @@ export const useVirtualDeviceStore = defineStore('virtualDevice', () => {
     return selectSlot(device, slot)
   }
 
+  // ── SOUNDS learned as one control (vdp_sound): the pads holding a sound of the selected channel ──
+  const filledSlots = (device: string) => soundsOf(device, channel(device)).map(s => s.slot)
+
+  /** SOUNDS button: the next / previous pad with a sound (wraps); nothing when the channel has none. */
+  function stepSound(device: string, dir: number): Promise<void> {
+    const list = filledSlots(device)
+    if (!list.length) return Promise.resolve()
+    const cur = selectedSlotOf(device)
+    const i = cur == null ? -1 : list.indexOf(cur)
+    const next = i < 0
+      ? (dir > 0 ? list.find(s => cur == null || s > cur) ?? list[0] : [...list].reverse().find(s => cur == null || s < cur) ?? list[list.length - 1])
+      : list[(i + dir + list.length) % list.length]
+    return selectSlot(device, next)
+  }
+
+  /** SOUNDS knob: the pads with a sound spread over 0..127; recalled only when the value enters another one. */
+  function setSoundFromCc(device: string, value: number): Promise<void> {
+    const list = filledSlots(device)
+    if (!list.length) return Promise.resolve()
+    const slot = list[Math.min(list.length - 1, Math.floor((value / 128) * list.length))]
+    return selectedSlotOf(device) === slot ? Promise.resolve() : selectSlot(device, slot)
+  }
+
   return {
+    stepSound, setSoundFromCc,
     selectedDevice, ccValues, sounds, browseScope, devices, activeDevice, lastRecalledId, recallSlot, soundAt, stepDevice, setDeviceFromCc,
     selectedSlot, selectedSlotOf, selectSlot, lcdThemeId, lcdThemes, lcdThemeOf, setLcdTheme,
     ccTable, isCcMapped, bankOf, channels, channel, setChannel, stepChannel, presetState, stepPreset,

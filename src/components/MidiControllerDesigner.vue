@@ -913,7 +913,7 @@ import {
   createControl,
 } from '@/lib/midi-controller-presets'
 import { MIDI_ACTION_GROUPS, isContinuousAction, actionLabel, parseViCcAction } from '@/lib/app-midi-actions'
-import { vdpCcParam, vdpSlotParam } from '@/lib/virtual-device'
+import { vdpCcParam } from '@/lib/virtual-device'
 import { findLayoutForDevice } from '@/lib/controller-layout-library'
 import { useMidiFeedback } from '@/composables/useMidiFeedback'
 import { applyParamValue } from '@/composables/useMidiCCListener'
@@ -1113,7 +1113,6 @@ const deviceGroups = computed(() => [...midiStore.virtualInstruments]
     const cc = [...(vi.ccTable ?? [])].sort((a, b) => byText(a.name ?? '', b.name ?? ''))
     const sections = [
       { label: 'Virtual Device · CC table', items: cc.map(row => ({ paramName: vdpCcParam(vi.name, row.cc), label: `${row.name || 'CC'} (CC ${row.cc})` })) },
-      { label: 'Virtual Device · sound slots', items: Array.from({ length: 8 }, (_, i) => ({ paramName: vdpSlotParam(i, vi.name), label: `Sound slot ${i + 1}` })) },
       { label: 'CC (MIDI action)', items: cc.map(row => ({ action: `vi_cc:${vi.name}:${row.cc}`, label: actionLabel(`vi_cc:${vi.name}:${row.cc}`, midiStore.virtualInstruments) })) },
       // One toggle per channel: that channel in the instrument's Multi-CH out (its MIDI FLOW card)
       { label: 'Channels (Multi-CH out)', items: Array.from({ length: 16 }, (_, ch) => ({ action: `vi_ch:${vi.name}:${ch}`, label: actionLabel(`vi_ch:${vi.name}:${ch}`, midiStore.virtualInstruments) })) },
