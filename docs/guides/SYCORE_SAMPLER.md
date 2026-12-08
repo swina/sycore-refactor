@@ -129,7 +129,7 @@ Send levels to the shared reverb and delay buses.
 
 ### Loop
 
-<img src="../../help/guides/sycore-sampler-loop.png"/>
+<img src="../../help/guides/sycore-sampler-loo.png"/>
 
 | Control | Range | Default | Notes |
 |---------|-------|---------|-------|

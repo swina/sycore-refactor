@@ -64,7 +64,7 @@ The canvas is drawn entirely in `<canvas>` with two rendering paths:
 
 - Drawn once per user interaction (note edit, range drag, zoom change).
 - Out-of-range regions are shaded with 55% black overlay.
-- Selected note is rendered in red with a glow outline.
+- Selected notes are rendered in red with a glow outline.
 - **Orange handle (▲):** range start — drag to set IN point.
 - **Orange-red handle (▲):** range end — drag to set OUT point.
 - Playback playhead (hot pink) animates left-to-right via RAF loop during playback.
@@ -84,10 +84,17 @@ A 36px wide canvas on the left edge shows pitch names (C4, B3, …). It redraws 
 | Action | Result |
 |--------|--------|
 | **Click note** | Selects it; opens inline editor; sends a short MIDI preview |
-| **Drag note** | Moves it in time (X) and pitch (Y) |
+| **Shift + Click note** | Adds it to the selection, or takes it out |
+| **Drag a box on empty space** | Selects the notes it touches (Shift: added to the selection) |
+| **Ctrl + A** | Selects all the notes |
+| **Drag note** | Moves it — with the others selected, all together — in time (X, by 1/16 steps; hold **Alt** for free) and pitch (Y); the group stops at the edges and keeps its shape |
+| **↑ / ↓** | The selection a semitone up / down (**Shift**: an octave) |
+| **← / →** | The selection a 1/16 earlier / later |
+| **Delete / Backspace** | Deletes the selection |
+| **Esc** | Deselects |
 | **Ctrl + Click empty** | Adds a new note at the grid-snapped position |
-| **Right-click note** | Opens delete context menu |
-| **Click empty space** | Deselects current note |
+| **Right-click note** | Opens delete context menu (on a selected note: deletes the whole selection) |
+| **Click empty space** | Deselects |
 | **Drag range handle** | Adjusts IN/OUT crop boundaries |
 
 ---
@@ -96,7 +103,9 @@ A 36px wide canvas on the left edge shows pitch names (C4, B3, …). It redraws 
 
 <img src="../../help/guides/sycore-midi-capture-edit.png"/>
 
-Appears at the bottom of the panel when a note is selected. Changes apply **live** to the piano roll without confirmation.
+Appears at the bottom of the panel when a note is selected. Changes apply **live** to the piano roll without confirmation. The keys work once the piano roll has been clicked.
+
+With **several notes selected** it shows the last one clicked and says how many are selected: **Pitch** moves all of them by the same step, **Vel** and **Dur** are set on each one, the bin deletes them all.
 
 | Field | Control |
 |-------|---------|

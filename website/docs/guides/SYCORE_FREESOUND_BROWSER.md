@@ -6,7 +6,7 @@
 
 ## Setup — API Key
 
-The Freesound Browser requires a personal API key from freesound.org. The key is stored in your user profile and is never shared.
+The Freesound Browser requires a personal API key from freesound.org. The key is stored in your **personal profile**, encrypted with its password (see [Personal profile](./SYCORE_PERSONAL_PROFILE.md)): nobody else using this computer can use it. As a guest, the browser asks you to create a profile or log in.
 
 
 ### Getting a key
@@ -20,12 +20,12 @@ The Freesound Browser requires a personal API key from freesound.org. The key is
 <img src="../../help/guides/sycore-freesound.org-browser-apikey.png"/>
 
 
-1. Open the **User Profile** panel — click the user icon in the footer or press the profile button
+1. Open the **Personal profile** panel — click the user icon in the footer (log in first, or create a profile)
 2. Scroll to the **Freesound API Key** section
 3. Paste your key into the input field (toggle the eye icon to reveal/hide it)
 4. Click **Save** — a green "API key configured" confirmation appears
 
-Once saved the key is written to your Firestore profile and restored automatically on every login. If no key is configured, the Freesound Browser opens to an amber warning screen with a direct link back to profile settings.
+Once saved the key is sealed in your profile and unlocked by your password at every login (in a new tab: **Personal profile › Unlock**). If no key is configured, the Freesound Browser opens to an amber warning screen with a direct link back to profile settings.
 
 ---
 

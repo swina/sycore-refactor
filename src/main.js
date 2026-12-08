@@ -27,6 +27,8 @@ applyTheme(readStoredTheme())
 import App from './App.vue'
 import SynthApp from './views/SynthApp.vue'
 import { reportQuota } from '@/lib/big-storage'
+// SY_DEMO_EXPORT() in the console: this browser's state for the guide screenshots (scripts/guide-shots)
+import '@/lib/demo-state'
 
 // A localStorage save that doesn't fit (the ~5 MB per site full): said on screen once
 // (StorageQuotaBanner.vue) instead of each app's save failing silently; the error goes on as before.

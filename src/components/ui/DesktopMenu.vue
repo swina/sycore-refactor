@@ -39,10 +39,10 @@ const btn = 'p-1 rounded text-neutral-500 hover:text-neutral-100 transition-colo
 </script>
 
 <template>
-  <div ref="root" class="relative flex items-center gap-1">
+  <div ref="root" class="relative flex items-center gap-1" data-desktop-menu>
     <button class="flex items-center gap-1 px-2 py-1 rounded-full border border-neutral-700 text-[9px] font-black uppercase tracking-widest text-neutral-300 hover:text-white max-w-[11rem]"
             :title="ws.currentDesktop ? `Desktop: ${ws.currentDesktop.name} — your desktops (apps, places, sizes)` : 'Your desktops: open apps, place them, then Save'"
-            @click="open = !open">
+            data-desktop-menu-button @click="open = !open">
       <Monitor class="w-3 h-3 shrink-0" />
       <span class="truncate">{{ ws.currentDesktop?.name ?? 'Unsaved' }}</span>
       <ChevronUp class="w-3 h-3 shrink-0" :class="open ? '' : 'rotate-180'" />
@@ -53,7 +53,7 @@ const btn = 'p-1 rounded text-neutral-500 hover:text-neutral-100 transition-colo
     <div v-if="open" class="absolute bottom-full mb-2 left-0 w-64 rounded-lg border border-white/10 bg-neutral-950 shadow-2xl p-1.5 z-[500] text-[11px]">
       <div class="px-1.5 pb-1 text-[9px] font-black uppercase tracking-widest text-neutral-500">Desktops</div>
       <div v-if="!ws.desktops.length" class="px-1.5 py-2 text-neutral-500 leading-snug">None yet. Open the apps you want, place and size them, then <b class="text-neutral-300">Save as…</b></div>
-      <div v-for="d in ws.desktops" :key="d.id" class="group flex items-center gap-1 rounded px-1.5 py-1 cursor-pointer"
+      <div v-for="d in ws.desktops" :key="d.id" :data-desktop="d.name" class="group flex items-center gap-1 rounded px-1.5 py-1 cursor-pointer"
            :class="d.id === ws.currentDesktopId ? 'bg-synth-neon/15 text-synth-neon' : 'text-neutral-300 hover:bg-white/5'" @click="load(d)">
         <Check class="w-3 h-3 shrink-0" :class="d.id === ws.currentDesktopId ? '' : 'opacity-0'" />
         <span class="flex-1 min-w-0 truncate font-bold">{{ d.name }}</span>

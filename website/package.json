@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "test -f ../scripts/sync-guides.mjs && node ../scripts/sync-guides.mjs || true",
     "build": "vite build",
     "preview": "vite preview"
   },

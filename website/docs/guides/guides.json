@@ -1,0 +1,310 @@
+{
+  "_about": "The guides' index, by workspace (docs/plans/guides-revision.md G2): read by the app's and the website's Guides panel and written into INDEX.md by `npm run guides:sync`. Edit here only.",
+  "groups": [
+    {
+      "label": "Start here",
+      "color": "text-synth-neon",
+      "items": [
+        {
+          "id": "manifesto",
+          "label": "Manifesto — why SY.CORE exists",
+          "file": "MANIFESTO",
+          "desc": "Why SY.CORE exists — the personal story, principles, and the role of AI as a tool"
+        },
+        {
+          "id": "workspaces",
+          "label": "Workspaces",
+          "file": "SYCORE_WORKSPACES",
+          "badge": "New",
+          "desc": "Home and the six workspaces (MIDI Flow, Studio, Arranger, Performance, Sound Design, Desktop): what each opens, how to switch, your desktops"
+        },
+        {
+          "id": "start-here",
+          "label": "Connecting MIDI Devices",
+          "file": "SYCORE_MIDI_SETUP",
+          "desc": "Step-by-step setup — connect hardware, register devices, route, map controls"
+        },
+        {
+          "id": "generative",
+          "label": "Generative Engines (GEN)",
+          "file": "SYCORE_GENERATIVE_ENGINES",
+          "desc": "Drums, sequences, basslines, chord progressions and songs written for you: shared styles, one key, GEN on stage"
+        },
+        {
+          "id": "commercial",
+          "label": "Product Overview",
+          "file": "SYCORE_COMMERCIAL_PRESENTATION",
+          "desc": "Full product overview — the problem, the solution, and the ecosystem"
+        },
+        {
+          "id": "advantages",
+          "label": "SY.CORE Advantages",
+          "file": "SYCORE_ADVANTEGES",
+          "desc": "Why a browser-based app beats traditional desktop software"
+        },
+        {
+          "id": "entrepreneurs",
+          "label": "Note for Entrepreneurs",
+          "file": "SYCORE_FOR_ENTERPRENEURS",
+          "desc": "Licensing notice regarding preset distribution"
+        }
+      ]
+    },
+    {
+      "label": "MIDI Flow",
+      "color": "text-blue-400",
+      "items": [
+        {
+          "id": "midi-flow",
+          "label": "MIDI Flow",
+          "file": "SYCORE_MIDI_FLOW",
+          "desc": "The routing canvas: devices, apps and cables, note-range and channel filters, per-instrument latch"
+        },
+        {
+          "id": "midi-devices",
+          "label": "Devices",
+          "file": "SYCORE_MIDI_DEVICES",
+          "desc": "Auto-discover and register your devices; rename virtual instruments"
+        },
+        {
+          "id": "controller-designer",
+          "label": "Controller Designer",
+          "file": "SYCORE_MIDI_CONTROLLER_DESIGNER",
+          "desc": "Your controllers' layouts and what each control does — templates for MIDI Mix, Launchpad Mini, Launchkey 49"
+        },
+        {
+          "id": "keyboard-split",
+          "label": "Keyboard Split",
+          "file": "SYCORE_KEYBOARD_SPLIT",
+          "desc": "A controller split into note ranges, each on its own MIDI channel"
+        },
+        {
+          "id": "arpeggiator",
+          "label": "Arpeggiator",
+          "file": "SYCORE_ARPEGGIATOR",
+          "desc": "Note patterns from held chords — a routable MIDI Flow app"
+        },
+        {
+          "id": "note-latch",
+          "label": "Note Latch",
+          "file": "SYCORE_NOTE_LATCH",
+          "desc": "Holds incoming notes after key release — Max Notes, FIFO / BLOCK"
+        },
+        {
+          "id": "chord-root",
+          "label": "Chord Root",
+          "file": "SYCORE_CHORD_ROOT",
+          "desc": "The chord you play sends its root as a bass note (Cm → C, F/A → F), any inversion"
+        },
+        {
+          "id": "midi-general-settings",
+          "label": "General Settings",
+          "file": "SYCORE_MIDI_GENERAL_SETTINGS",
+          "desc": "Channel defaults, clock / transport, Block Incoming Clock Thru, Smart Latch"
+        },
+        {
+          "id": "midi-diagnostics",
+          "label": "MIDI Diagnostics",
+          "file": "SYCORE_MIDI_DIAGNOSTICS",
+          "badge": "Beta",
+          "desc": "Test your MIDI ports: doubled clock, a device stuck, echo loops, notes left on — and export a report"
+        }
+      ]
+    },
+    {
+      "label": "Studio",
+      "color": "text-amber-400",
+      "items": [
+        {
+          "id": "drum-machine",
+          "label": "Drum Machine",
+          "file": "SYCORE_DRUM_MACHINE",
+          "desc": "11 tracks × 16 steps, A–H banks, Fill, Repeater, styles, Euclidean, Bassline"
+        },
+        {
+          "id": "chord-progression-sequencer",
+          "label": "Chord Prog",
+          "file": "SYCORE_CHORD_PROG_SEQUENCER",
+          "desc": "Harmonic sequencer — 8 chainable slots, chord library and suggestions, MIDI import"
+        },
+        {
+          "id": "sequencer2",
+          "label": "Sequencer",
+          "file": "SYCORE_SEQUENCER",
+          "desc": "Main / Bass / Arp lanes, per-step octave / accent / probability, P1–P8 with per-lane targets"
+        },
+        {
+          "id": "sequencer-generate",
+          "label": "Sequencer — Generate",
+          "file": "SYCORE_SEQUENCER_GENERATE",
+          "desc": "Style, key / scale, density, rhythm, melody, chords; Vary / Mutate; links with Chord Prog, Rig and Map"
+        },
+        {
+          "id": "midi-capture",
+          "label": "Piano Roll",
+          "file": "SYCORE_MIDI_CAPTURE",
+          "desc": "Record, view, edit and export MIDI — capture clips from the Rig"
+        },
+        {
+          "id": "global-transport",
+          "label": "Global Transport",
+          "file": "SYCORE_GLOBAL_TRANSPORT",
+          "desc": "One shared clock that starts and stops every sequencer and sound engine together"
+        }
+      ]
+    },
+    {
+      "label": "Performance",
+      "color": "text-pink-400",
+      "items": [
+        {
+          "id": "audio-mixer",
+          "label": "Audio Mixer",
+          "file": "SYCORE_AUDIO_MIXER",
+          "desc": "Per-channel volume / mute / solo, EXT mode, MIDI mappable"
+        },
+        {
+          "id": "backing-track",
+          "label": "Backing Track Player",
+          "file": "SYCORE_BACKING_TRACK_PLAYER",
+          "desc": "Dual-slot playback with crossfade, playlist and MIDI sync"
+        }
+      ]
+    },
+    {
+      "label": "Sound Design",
+      "color": "text-emerald-400",
+      "items": [
+        {
+          "id": "microfreak",
+          "label": "Arturia MicroFreak Editor",
+          "file": "SYCORE_MICROFREAK_EDITOR",
+          "badge": "New",
+          "desc": "Read, edit, generate and write MicroFreak presets and sequences over SysEx; My presets"
+        },
+        {
+          "id": "sound-engine",
+          "label": "Roland S-1 Sound Engine",
+          "file": "SYCORE_SOUND_ENGINE_S1",
+          "desc": "Preset identity, real-time parameter control, modulation"
+        },
+        {
+          "id": "program-change",
+          "label": "Multi Sound (Program Change)",
+          "file": "SYCORE_DEVICE_PROGRAM_CHANGE",
+          "desc": "Banks and presets of every device — PC templates, imports (Virus, Analog Lab, K1, JSON)"
+        },
+        {
+          "id": "sampler",
+          "label": "Sampler",
+          "file": "SYCORE_SAMPLER",
+          "badge": "Beta",
+          "desc": "7-pad multi-bank sampler — velocity, pitch, ADSR, lo-fi, granular"
+        },
+        {
+          "id": "freesound-browser",
+          "label": "Freesound.org Browser",
+          "file": "SYCORE_FREESOUND_BROWSER",
+          "desc": "Search, preview and use sounds from freesound.org"
+        }
+      ]
+    },
+    {
+      "label": "Ableton Live",
+      "color": "text-cyan-400",
+      "items": [
+        {
+          "id": "ableton-guide",
+          "label": "Link & Rig Controller — Guide",
+          "file": "SYCORE_ABLETON_LIVE_GUIDE",
+          "desc": "SY.CORE Link devices, track layout and recording, Rig Controller"
+        },
+        {
+          "id": "ableton-overview",
+          "label": "SY.CORE for Ableton Live",
+          "file": "SYCORE_FOR_ABLETON_LIVE",
+          "desc": "For musicians: generate and play inside Live"
+        },
+        {
+          "id": "ableton-it",
+          "label": "SY.CORE per Ableton Live (IT)",
+          "file": "SYCORE_FOR_ABLETON_LIVE_IT",
+          "desc": "La stessa guida, in italiano"
+        }
+      ]
+    },
+    {
+      "label": "And also",
+      "color": "text-neutral-400",
+      "items": [
+        {
+          "id": "loop-machine",
+          "label": "Samples Machine",
+          "file": "SYCORE_LOOP_MACHINE",
+          "desc": "24-pad loop player with quantized starts, mixer and sets"
+        },
+        {
+          "id": "looper",
+          "label": "Audio Looper",
+          "file": "SYCORE_LOOPER",
+          "badge": "Beta",
+          "desc": "Sample-accurate looper for live playing"
+        },
+        {
+          "id": "audio-capture",
+          "label": "Audio Capture",
+          "file": "SYCORE_AUDIO_CAPTURE",
+          "desc": "Record audio inside SY.CORE"
+        },
+        {
+          "id": "instrument-cockpit",
+          "label": "DECK",
+          "file": "SYCORE_INSTRUMENT_COCKPIT",
+          "desc": "Performance console — controllers, apps and instruments"
+        },
+        {
+          "id": "live-pad",
+          "label": "Live Set",
+          "file": "SYCORE_LIVE_PERFORMANCE_PAD",
+          "desc": "Pad-based panel for sounds and sequences on stage"
+        },
+        {
+          "id": "live-timeline",
+          "label": "Live Timeline",
+          "file": "SYCORE_LIVE_TIMELINE",
+          "desc": "Arrangement timeline — segments, MIDI and tempo markers"
+        },
+        {
+          "id": "step-sequencer",
+          "label": "Step Sequencer",
+          "file": "SYCORE_STEP_SEQUENCER",
+          "desc": "Style-based algorithmic sequencer, 8 slots"
+        }
+      ]
+    },
+    {
+      "label": "Platform",
+      "color": "text-neutral-500",
+      "items": [
+        {
+          "id": "module-manager",
+          "label": "Module Manager & AI Settings",
+          "file": "SYCORE_MODULE_MANAGER",
+          "desc": "Which modules are on, and the AI providers for GEN"
+        },
+        {
+          "id": "personal-profile",
+          "label": "Personal profile (optional)",
+          "file": "SYCORE_PERSONAL_PROFILE",
+          "desc": "No registration needed; a profile only for notifications, Freesound and AI keys"
+        },
+        {
+          "id": "session",
+          "label": "User Session — Backup & Restore",
+          "file": "SYCORE_SESSION_MANAGER",
+          "desc": "All your data in one file, and back"
+        }
+      ]
+    }
+  ]
+}

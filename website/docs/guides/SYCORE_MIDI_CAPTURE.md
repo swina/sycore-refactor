@@ -64,7 +64,7 @@ The canvas is drawn entirely in `<canvas>` with two rendering paths:
 
 - Drawn once per user interaction (note edit, range drag, zoom change).
 - Out-of-range regions are shaded with 55% black overlay.
-- Selected note is rendered in red with a glow outline.
+- Selected notes are rendered in red with a glow outline.
 - **Orange handle (▲):** range start — drag to set IN point.
 - **Orange-red handle (▲):** range end — drag to set OUT point.
 - Playback playhead (hot pink) animates left-to-right via RAF loop during playback.
@@ -84,10 +84,17 @@ A 36px wide canvas on the left edge shows pitch names (C4, B3, …). It redraws 
 | Action | Result |
 |--------|--------|
 | **Click note** | Selects it; opens inline editor; sends a short MIDI preview |
-| **Drag note** | Moves it in time (X) and pitch (Y) |
+| **Shift + Click note** | Adds it to the selection, or takes it out |
+| **Drag a box on empty space** | Selects the notes it touches (Shift: added to the selection) |
+| **Ctrl + A** | Selects all the notes |
+| **Drag note** | Moves it — with the others selected, all together — in time (X, by 1/16 steps; hold **Alt** for free) and pitch (Y); the group stops at the edges and keeps its shape |
+| **↑ / ↓** | The selection a semitone up / down (**Shift**: an octave) |
+| **← / →** | The selection a 1/16 earlier / later |
+| **Delete / Backspace** | Deletes the selection |
+| **Esc** | Deselects |
 | **Ctrl + Click empty** | Adds a new note at the grid-snapped position |
-| **Right-click note** | Opens delete context menu |
-| **Click empty space** | Deselects current note |
+| **Right-click note** | Opens delete context menu (on a selected note: deletes the whole selection) |
+| **Click empty space** | Deselects |
 | **Drag range handle** | Adjusts IN/OUT crop boundaries |
 
 ---
@@ -96,7 +103,9 @@ A 36px wide canvas on the left edge shows pitch names (C4, B3, …). It redraws 
 
 <img src="../../help/guides/sycore-midi-capture-edit.png"/>
 
-Appears at the bottom of the panel when a note is selected. Changes apply **live** to the piano roll without confirmation.
+Appears at the bottom of the panel when a note is selected. Changes apply **live** to the piano roll without confirmation. The keys work once the piano roll has been clicked.
+
+With **several notes selected** it shows the last one clicked and says how many are selected: **Pitch** moves all of them by the same step, **Vel** and **Dur** are set on each one, the bin deletes them all.
 
 | Field | Control |
 |-------|---------|
@@ -184,7 +193,7 @@ In review the **Tema →** row extracts the patterns from the range (IN is bar 1
 
 - **Split** — **Auto**: notes struck together (3 or more within 50 ms) are chords, the rest is melody (a top note struck with the chord counts as the chord's). A **split note** (C3…C5): below it chords, from it up melody — for two hands.
 - **Chords → Chord Prog** — into the active slot: one chord per bar, two (½ bar each) when the harmony changes inside the bar; named from the notes (`Am`, `F`…), the voicing as played; the same chord on consecutive steps merged into 2 / 4 / 8 bars; a bar with no chord holds the one before (rests before the first chord). Up to 16 steps.
-- **Melody → Sequencer** — a bar per bank from the active one, at 1/16, the highest note on a step, long notes tied; with more than one bar the Sequencer's chain is set to those banks (Chain on / off left as it is). Up to bank H.
+- **Melody → Seq** — at 1/16, the highest note on a step, long notes tied (also over the bar line): up to **4 bars (64 steps, the Sequencer's most) in one bank**, the bank's steps set to the melody's length (2 bars → 32 steps); longer melodies go on in the next banks and the chain is set to them (Chain on / off left as it is). Up to bank H. A first menu picks the **lane** — **Seq Main**, **Seq Bass** or **Seq Arp** (each has its own banks A–H and chain); the next one picks where in it: **Active bank** (from the active bank on, replacing it — a Session take restores it) or **NEW SLOT** (the empty banks — no active step — in order, the first made active: nothing replaced; no empty bank, nothing written).
 
 Each extraction is a Session take: the slot / banks replaced can be restored. Quantize, crop and the note editor work before extracting.
 

@@ -19,6 +19,36 @@ The **workspace switch** is in the footer: **MIDI Flow | Studio | Arranger | Per
 | **MIDI Flow** | The setup, what goes where: **MIDI Flow** large on the left (devices grouped as Instruments / Virtual Instruments / Controllers, the canvas, the apps A–Z on the right), **Projects** on the right — the projects and the MIDI Flow setups: a click shows what is in one, **Load** loads it. MIDI Devices, the Virtual Device, the Controller Designer, the MIDI Manager, Live Input, the controller profiles, the FM-1 and the MIDI Monitor stay open when opened here. |
 | **Studio** | Composing and trying parts: the players, the Rig's controls and the Rig side by side (tiled, no overlap), every other panel closed, lighter visual effects. **Play** here never starts the song: each row loops the slot picked on it, so every slot can be tried on its own. A capture pad (Rig › Captures, or the Launchpad's C1–C8) opens in **MIDI Capture**'s Piano Roll with a right-click (it floats over Studio and Performance). |
 
+### What each one looks like
+
+**Home**
+
+<img src="../../public/help/guides/workspaces/workspaces-home.webp"/>
+
+**MIDI Flow**
+
+<img src="../../public/help/guides/workspaces/workspaces-midi-flow.webp"/>
+
+**Studio**
+
+<img src="../../public/help/guides/workspaces/workspaces-studio.webp"/>
+
+**Arranger**
+
+<img src="../../public/help/guides/workspaces/workspaces-arranger.webp"/>
+
+**Performance**
+
+<img src="../../public/help/guides/workspaces/workspaces-performance.webp"/>
+
+**Sound Design**
+
+<img src="../../public/help/guides/workspaces/workspaces-sound-design.webp"/>
+
+**Desktop**
+
+<img src="../../public/help/guides/workspaces/workspaces-desktop.webp"/>
+
 ### Desktop: your desktops
 
 In **Desktop**, the footer shows the desktop's menu next to the workspaces (**🖥 name ▴** and **💾**):
@@ -36,6 +66,8 @@ Switching never stops the music: the Drum Machine, Chord Prog and Sequencer play
 
 ## The song on stage (Performance)
 
+<img src="../../public/help/guides/workspaces/workspaces-performance.webp"/>
+
 The Session Browser shows the song as in EDIT — sections, lanes and their clips (the section playing in green, each clip's preset), Bar / Section / Now → Next, Play · Hold · Pause · Stop song (Stop rewinds: the next Play starts from the first section; Pause: Resume goes on from its section), M / S per lane, In / Out and X-fade (another song: fade out, X-fade bars of silence, fade in), ● Save presets (EDIT: the presets changed while it plays go into the clips), the Tracks / Capture / Samples lanes (a library backing track, the Rig's capture pads C1–C8, a sound from the Sound Folder Browser — right-click a Tracks / Samples slot) — without the **Slots** pane (dragging slots into the song: **EDIT** in its header). Everything goes to the Rig engine: it plays with the Rig panel closed.
 
 The **Audio Mixer** (Mixer button) has a thin header in Performance: its configuration name, EDIT (the full header: save / load, assignments) and the window buttons — the sliders get the room.
@@ -43,6 +75,8 @@ The **Audio Mixer** (Mixer button) has a thin header in Performance: its configu
 ---
 
 ## The Studio layout
+
+<img src="../../public/help/guides/workspaces/workspaces-studio.webp"/>
 
 | Column | Panels |
 |---|---|

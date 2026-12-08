@@ -39,8 +39,8 @@ It reads the bank **by itself** the first time it finds the MicroFreak: the tool
 | Where | What |
 |---|---|
 | Header | the MicroFreak's port, **CH** |
-| Toolbar | **Slot** (the current preset) and its name · **Load from synth** · **Bank / Sound Design** · **Send all** · Generator: character, **Generate**, **Matrix** keep / clean / generate · **Mutate** % · **Undo** · **Bank N** · **Probe** · **Auto** · **My presets** |
-| Auto bar | when Auto is on: what it does on the current slot |
+| Toolbar | **Slot** (the current preset) and its name · **Load from synth** · **New preset** · **Send all** · Generator: character, **Generate**, **Matrix** keep / clean / generate · **Mutate** % · **Undo** · **Bank N** · **Probe** · **Auto** · **My presets** |
+| Auto (i) | when Auto is on: what Auto does on the current slot, in a window (it blinks on a preset of the bank) |
 | Menu | **Write to slot** (with the count of changes not written), **On the synth**, **Snapshots**: dropdowns over the panel (click again, outside, or Esc to close) |
 | Panel — top | Glide, the **Mod Matrix** (with **CLEAN**), **Category** above **Snapshot**, **Preset − / +** and the **display** |
 | Panel — rows | Digital Oscillator, Analog Filter, Cycling Envelope · Arp / Seq (with **Oct − / +**), LFO, Envelope · Arp / Seq settings · Spice |
@@ -86,7 +86,7 @@ The ring tells where a value comes from: **teal** = as stored, **amber** = chang
 
 - **Generate**: a new sound of the chosen character — oscillator, filter, envelopes, LFO in ranges that suit it, heard at once.
   - It **names** the sound to fit it (*Velvet Pad*, *Sub Rumble*, *Glass Keys*…) and sets its **category**, unless you typed a name yourself. The display marks both with an amber dot until written.
-  - With a preset loaded (or in Sound Design) it also sets the LEDs that suit the character (Cycling Env mode, LFO shape, filter type), Paraphonic, and **Preset volume** at its highest (factory presets often sit low).
+  - With a preset loaded (or on a new preset) it also sets the LEDs that suit the character (Cycling Env mode, LFO shape, filter type), Paraphonic, and **Preset volume** at its highest (factory presets often sit low).
   - The bipolar **Filter amt** is never set left of its centre (Mutate doesn't cross it either).
 - **Matrix** (next to Generate) — what Generate does to the Mod Matrix: **generate** (default) a Matrix that suits the character, 1–6 cells, with Assign destinations to match; **clean** every amount to 0; **keep** the previous one.
 - **Mutate**: moves the current sound by up to the % on the slider; **locked** knobs stay. With Matrix *generate*, the Matrix moves too.
@@ -106,7 +106,7 @@ The ring tells where a value comes from: **teal** = as stored, **amber** = chang
 | **Texture** | granular: slow Cycling Env in Loop, random LFO on start and density |
 | **Free** | anything |
 
-The knobs are heard at once; the **Matrix is heard once written** (Write, Auto, or Sound Design › Generate, which writes at once).
+The knobs are heard at once; the **Matrix is heard once written** (Write, Auto, or New preset › Generate, which writes at once).
 
 ### Mod Matrix and Assign
 
@@ -130,21 +130,21 @@ The Matrix, its Assign destinations, the LEDs, Amp Mod and the Arp / Seq setting
 
 The unit's own **Octave** buttons move only its keyboard: notes arriving over MIDI play as sent. **Oct − / +** on the panel (±3, right of the Arp / Seq knobs) moves **every note SY.CORE sends** to the MicroFreak, from any app. A note sounding when you change it ends on its own pitch. Click the LEDs to go back to 0. It stays on with the editor closed, until the app reloads.
 
-## Make a new preset — Sound Design
+## Make a new preset — New preset
 
-Click **Sound Design** in the toolbar and choose where to start. The synth goes to the **first free Init slot**, which becomes the current slot:
+Click **New preset** in the toolbar and choose where to start from the menu. The synth goes to the **first free Init slot**, which becomes the current slot:
 
 | Start | What you get |
 |---|---|
-| **1. Init** | the Init sound. Nothing is written until you change something |
-| **2. Copy current preset** | the preset in the editor, with your changes, copied there at once |
-| **3. Generate** | a new sound of the generator's character, Matrix included, written there |
+| **From Init** | the Init sound. Nothing is written until you change something |
+| **Copy of the current one** | the preset in the editor, with your changes, copied there at once |
+| **Generate a …** | a new sound of the generator's character, Matrix included, written there |
 
-<img src="../../public/help/guides/sound-design/microfreak-sound-design.webp"/>
+<img src="../../public/help/guides/sound-design/microfreak-new-preset.webp"/>
 
-Then shape the sound, **name it** in Write to slot, and **Write** (or let Auto do it). Once named, the slot is no longer Init: the next Sound Design takes the next free one. **Bank** (next to Sound Design) is plain browsing; choosing another preset ends Sound Design.
+Then shape the sound, **name it** in Write to slot, and **Write** (or let Auto do it). Once named, the slot is no longer Init: the next New preset takes the next free one. While you work on it the button reads **New preset · 471** (the slot); choosing another preset (Preset − / +, the Slot field, Multi Sound) goes back to plain browsing.
 
-**The Init template.** The MicroFreak's Init slots are empty (it makes the Init sound itself), so SY.CORE **ships the Init sound**: Sound Design works on any empty slot from the first time. Only if a write from it is refused (another firmware), capture your unit's own, once: select an empty Init slot on the unit, press **Save** into the **same slot** keeping the name **Init**, then load that slot in the editor.
+**The Init template.** The MicroFreak's Init slots are empty (it makes the Init sound itself), so SY.CORE **ships the Init sound**: New preset works on any empty slot from the first time. Only if a write from it is refused (another firmware), capture your unit's own, once: select an empty Init slot on the unit, press **Save** into the **same slot** keeping the name **Init**, then load that slot in the editor.
 
 ## Store it — Write to slot and Auto
 
@@ -165,21 +165,37 @@ The **Write to slot** menu writes the current preset with **everything you chang
 
 After a write the synth plays that slot, Filter Amt is sent again, and the preset is added to the MicroFreak's bank list in **Multi Sound** (and so in the **Virtual Device**).
 
-- **A preset of the bank** is never written: Write is off. To keep changes to it, **Sound Design › Copy current preset**.
+- **A preset of the bank** is never written: Write is off. To keep changes to it, **New preset › Copy of the current one**.
 - **Overwriting**: a slot named **Init** is written without a question; a free slot with another name (one you made earlier) asks once — always **Editor → MicroFreak**.
 
 ### Auto
 
-**Auto** (toolbar, remembered) writes for you. A bar under the toolbar says what it does on the current slot:
+**Auto** (toolbar, remembered) writes for you. When it is on, the **(i)** next to it opens a window with what it does on the current slot (it blinks when the slot is a preset of the bank):
 
 - **A free slot (yours)**: every change is written live. Matrix, Assign and LEDs about 0.3 s after a change (a dragged cell when you release it), knobs 1.5 s after you stop turning — the synth reloads the slot so you **hear it at once**.
-- **A preset of the bank**: you hear the knobs live (CC), and the preset is **never overwritten**. To keep your changes press **Save** on the MicroFreak, or **new preset** in the bar: the current sound is copied to the first free Init slot and Auto goes on there.
+- **A preset of the bank**: you hear the knobs live (CC), and the preset is **never overwritten**. To keep your changes press **Save** on the MicroFreak, or **New preset** in the (i) window: the current sound is copied to the first free Init slot and Auto goes on there.
 
 <img src="../../public/help/guides/sound-design/microfreak-auto.webp"/>
 
-On a slot not named Init, the question comes at Auto's first write, once per slot; **Cancel** turns Auto off. Changing preset drops a write not yet done. If a write fails, Auto turns itself off.
+**My presets** (the slots SY.CORE wrote) are yours too: Write, Auto and the Sequence Generator's Write work there, also on an Init slot inside the bank once written and renamed. One still holding the name SY.CORE gave it is rewritten without a question. On another slot not named Init, the question comes at Auto's first write, once per slot; **Cancel** turns Auto off. Changing preset drops a write not yet done. If a write fails, Auto turns itself off.
 
 ## Sequences
+
+### The Sequence Generator
+
+**Sequence Generator** is a section of the panel, under Arp / Seq settings: it makes a **new** pattern for the MicroFreak, apart from the Sequencer — it does not show the preset's own Seq A / B unless you load one (below). It is folded to its title row (click the arrow to open it), and folds again each time the preset changes; Preview and GEN work folded too.
+
+0. **Preset Seq A / Seq B** (shown when the loaded preset holds a sequence, e.g. one recorded on the unit) — loads it into the generator: its notes, chords, ties, velocities, Cutoff lane, length and Time. Edit it, Preview it, and **Write** puts it back (to the same Seq; a free slot only).
+1. **SEQ / BAS / ARP** — start from that Sequencer lane's settings (style, key, octave, density…). They are copied: changing them here never changes the lane.
+2. Set **Pattern** (Steps, Time — the MicroFreak's Sync divisions —, **Cutoff**: each step's Cutoff and how far it moves; its **Gen** makes only the Cutoff again on the pattern you have — notes, velocities and mutes stay, also for a preset's own Seq A / B loaded; **Gate → Decay**: see below), **Gen** (Style, Key, Oct) and **Shape** (Density, Melody, Rhythm, Chords up to 4 notes), then **GEN**. The steps work as the Sequencer's: drag a step up / down to change its note (by the key's degrees), click / drag across the bar under it for the velocity, **M** mutes it. **Density** works live, also while it plays: lower it and the weakest steps go, raise it and the strong empty steps come in; back where GEN made it, the pattern is as it was.
+3. **▶ Preview** plays it in a loop to the MicroFreak over MIDI, at SY.CORE's tempo, on the preset loaded — nothing is written. Change preset while it plays to hear the pattern on others; GEN again and the new pattern is heard at once.
+4. Keep it:
+   - **Preset › Seq A / B › Write** — written into the current preset (with the panel's changes), the sequencer on, its length and Time (synced) set, Cutoff on mod lane 1. Same rules as Write to slot: a free slot only.
+   - **Sequencer › lane › Copy** — into the lane's first empty bank, with the view's settings, named by the style (e.g. `Acid-C` on the pads and the Rig), made active (History keeps it).
+
+<img src="../../public/help/guides/sound-design/microfreak-sequence-generator.webp"/>
+
+The generator keeps its pattern and settings in this browser.
 
 ### Sequence from SY.CORE
 
@@ -189,7 +205,9 @@ The MicroFreak keeps two sequences per preset, **A** and **B** (64 steps each). 
 2. In the editor, **Write to slot › Sequence from SY.CORE**: the lane, **Seq A / B**, **Write sequence**. The lane's current bank goes to the current slot (with the panel's changes); the sequencer is turned on, its length set, that sequence selected.
 3. On the unit: Play.
 
-Carried over: each step's notes (chords up to 4), velocity, rests, ties (legato), and **P1 → Cutoff** on modulation lane 1. Not carried: the step's gate % (the MicroFreak has one Gate). More than 64 steps: the first 64.
+Carried over: each step's notes (chords up to 4), velocity, rests, ties (legato), and **P1 → Cutoff** on modulation lane 1. More than 64 steps: the first 64.
+
+**Gate → Decay.** The MicroFreak has one Gate for the whole sequence: a step has no gate of its own. With **Gate → Decay** on (Pattern row), each step's gate — the blue bar under it, click / drag across to set it — is written as the **Envelope's Decay** on a modulation lane (after Cutoff, or lane 1 without it), as if you had turned Decay / Rel while recording on the unit: short gate, short Decay. The slider is the Decay a 100 % gate gets (% of the knob): **25 %** (the default) at 80 BPM, 1/16 sounds as the Preview; slower steps want more, faster less — the **(i)** next to it says how to set it by ear. It works with **Sustain low** (with Sustain high the Decay changes little), and a note can't sound longer than the sequence's Gate; **Preview** moves the Decay the same way (CC 106). A preset's Seq A / B with a Decay lane loads back with its gates (the longest Decay = 100 %).
 
 **Tempo**: written **synced** at the lane's **Time** (1/1 … 1/32T). With **Send MIDI Clock** on (MIDI Settings › Clock & Transport) the MicroFreak plays at SY.CORE's tempo; a Time it doesn't have (dotted, 1/64) is shown amber and leaves its Rate as it is.
 
@@ -208,6 +226,8 @@ A preset stores **no BPM**: with Arp / Seq **Sync off** it plays at its own Rate
 **My presets** (toolbar) keeps your own presets in a file and puts them back, without MIDI Control Center:
 
 - **Export**: *Find my presets* lists the slots that can be yours (written by SY.CORE, or free slots no longer named **Init**). Tick them, **Export**: each is read whole, sequences included (about 2 s a preset), into `microfreak-my-presets-<date>.json`. The bank's presets are not read or touched.
+- **Which presets are yours**: every preset SY.CORE writes carries a small mark inside it (it stays when you Save on the unit), so the editor knows it on any browser — it becomes one of My presets as soon as it is loaded. Presets written before, from elsewhere or with MIDI Control Center: **Mark as mine** slots *from … to …* writes each back as it is with the mark (Init slots skipped, asked first). Use it only on your own presets.
+- **Delete**: the bin next to a preset in the Export list deletes it (asked first; it cannot be undone — export it before): the Init sound is written there, named Init, and the slot is free again.
 - **Restore**: *Open file…*, tick the presets, **Add to the MicroFreak**: each is **added** on the next slot named Init — never over a preset of the bank — then read back and compared, and listed in Multi Sound. With no Init slot left it stops and says how many were added.
 
 <img src="../../public/help/guides/sound-design/microfreak-my-presets.webp"/>
