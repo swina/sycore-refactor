@@ -165,6 +165,7 @@ const sortedDevices = computed(() =>
 
 <template>
   <div
+    data-midi-devices
     class="fixed select-none"
     :style="panelStyle"
     @mousedown.capture="bringToFront"
@@ -236,6 +237,7 @@ const sortedDevices = computed(() =>
         <div
           v-for="d in sortedDevices"
           :key="d.id"
+          :data-device-card="d.name"
           :class="[
             'rounded-xl border p-4 flex flex-col gap-3 transition-colors',
             d.online
@@ -400,6 +402,7 @@ const sortedDevices = computed(() =>
           <div
             v-for="v in midiStore.virtualInstruments"
             :key="v.name"
+            :data-virtual-card="v.name"
             class="rounded-xl border border-amber-500/20 bg-neutral-900/60 p-4 flex flex-col gap-3 mb-2"
           >
             <div class="flex items-center gap-3">
@@ -475,9 +478,6 @@ const sortedDevices = computed(() =>
                     <optgroup v-if="CATALOG_TEMPLATES.length" label="Built-in catalog (program_change.json)" class="bg-black">
                       <option v-for="t in CATALOG_TEMPLATES" :key="t.id" :value="t.id" class="bg-black" :title="t.description">{{ t.label }}</option>
                     </optgroup>
-                <optgroup v-if="CATALOG_TEMPLATES.length" label="Built-in catalog (program_change.json)" class="bg-black">
-                  <option v-for="t in CATALOG_TEMPLATES" :key="t.id" :value="t.id" class="bg-black" :title="t.description">{{ t.label }}</option>
-                </optgroup>
                   </select>
                 </div>
               </div>
