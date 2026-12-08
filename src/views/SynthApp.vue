@@ -64,6 +64,7 @@ import MidiLoggerPanel from '@/components/MidiLoggerPanel.vue'
 import Fm1EmulatorPanel from '@/components/Fm1EmulatorPanel.vue'
 import VirtualDevicePanel from '@/components/VirtualDevicePanel.vue'
 import AudioDiagnosticsPanel from '@/components/AudioDiagnosticsPanel.vue'
+import MidiDiagnosticsPanel from '@/components/MidiDiagnosticsPanel.vue'
 import RigControllerPanel from '@/components/RigControllerPanel.vue'
 import { installControllerProfiles } from '@/core/midi/controller-profiles'
 import { installLedFeedback } from '@/core/midi/led-feedback-service'
@@ -237,6 +238,7 @@ const simpleTogglePanels = [
   { openId: 'about', focusKey: 'about', component: AboutModal, transition: null },
   { openId: 'fm1-emulator', focusKey: 'fm1Emulator', component: Fm1EmulatorPanel, transition: null },
   { openId: 'audio-diagnostics', focusKey: 'audioDiagnostics', component: AudioDiagnosticsPanel, transition: null },
+  { openId: 'midi-diagnostics', focusKey: 'midiDiagnostics', component: MidiDiagnosticsPanel, transition: null },
   { openId: 'virtual-device', focusKey: 'virtualDevice', component: VirtualDevicePanel, transition: null },
   { openId: 'rig-controller', focusKey: 'rigController', component: RigControllerPanel, transition: null },
   { openId: 'live-map', focusKey: 'liveMap', component: LiveMapPanel, transition: null },

@@ -3,7 +3,7 @@ import {
   Mic, FolderOpen, Clock, Drum, ListMusic,
   Cpu, Headphones, Play, LayoutGrid, KeyboardMusic, Activity, Network,
   Gamepad2, Heart, User, HelpCircle, Mail, BookOpen, RotateCw,
-  Settings, Repeat, SlidersHorizontal, History, Settings2, Sparkles, Bot, Grid3X3, SplitSquareHorizontal, Anchor,
+  Settings, Repeat, SlidersHorizontal, History, Settings2, Sparkles, Bot, Grid3X3, SplitSquareHorizontal, Anchor, Stethoscope,
 } from 'lucide-vue-next'
 import type { ModuleManifest, ModuleCategory } from './types'
 
@@ -77,6 +77,7 @@ export const moduleRegistry: ModuleManifest[] = [
   { id: 'live-input', label: 'Live Input', icon: Mic, category: 'audio-tools', badge: 'Beta', bg: '/audio-capture-mixer.jpg' },
   { id: 'audio-mixer', label: 'Audio Mixer', icon: SlidersHorizontal, category: 'audio-tools', showOnLauncher: false },
   { id: 'audio-diagnostics', label: 'Audio Diagnostics', icon: Activity, category: 'audio-tools', bg: '/audio-capture-mixer.jpg', badge: 'Beta' },
+  { id: 'midi-diagnostics', label: 'MIDI Diagnostics', icon: Stethoscope, category: 'midi-config', bg: '/midi-core-engine.png', badge: 'Beta' },
   { id: 'midi-performance', label: 'MIDI Performance', icon: Network, category: 'midi-config', showOnLauncher: false, badge: 'Legacy' },
   { id: 'routing', label: 'MIDI Routing', icon: Cable, category: 'midi-config', showOnLauncher: false },
   { id: 'midilearn', label: 'MIDI Mapping', icon: Radio, category: 'midi-config', showOnLauncher: false },

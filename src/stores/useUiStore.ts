@@ -83,6 +83,7 @@ export interface PanelVisibility {
   isAiAgentOpen: boolean
   isFm1EmulatorOpen: boolean
   isAudioDiagnosticsOpen: boolean
+  isMidiDiagnosticsOpen: boolean
   isVirtualDevicePanelOpen: boolean
   isRigControllerOpen: boolean
   isLiveMapOpen: boolean
@@ -196,6 +197,7 @@ export const useUiStore = defineStore('ui', () => {
   const isAiAgentOpen                 = ref(false)
   const isFm1EmulatorOpen             = ref(false)
   const isAudioDiagnosticsOpen        = ref(false)
+  const isMidiDiagnosticsOpen         = ref(false)
   const isVirtualDevicePanelOpen      = ref(false)
   const isRigControllerOpen           = ref(false)
   const isLiveMapOpen                 = ref(false)
@@ -355,6 +357,7 @@ export const useUiStore = defineStore('ui', () => {
     aiAgent:               () => isAiAgentOpen.value,
     fm1Emulator:           () => isFm1EmulatorOpen.value,
     audioDiagnostics:      () => isAudioDiagnosticsOpen.value,
+    midiDiagnostics:       () => isMidiDiagnosticsOpen.value,
     virtualDevice:         () => isVirtualDevicePanelOpen.value,
     rigController:         () => isRigControllerOpen.value,
     liveMap:               () => isLiveMapOpen.value,
@@ -423,6 +426,7 @@ export const useUiStore = defineStore('ui', () => {
     aiAgent:               isAiAgentOpen,
     fm1Emulator:           isFm1EmulatorOpen,
     audioDiagnostics:      isAudioDiagnosticsOpen,
+    midiDiagnostics:       isMidiDiagnosticsOpen,
     virtualDevice:         isVirtualDevicePanelOpen,
     rigController:         isRigControllerOpen,
     liveMap:               isLiveMapOpen,
@@ -524,6 +528,7 @@ export const useUiStore = defineStore('ui', () => {
     isAiAgentOpen.value = false
     isFm1EmulatorOpen.value = false
     isAudioDiagnosticsOpen.value = false
+    isMidiDiagnosticsOpen.value = false
     isVirtualDevicePanelOpen.value = false
     isRigControllerOpen.value = false
     isLiveMapOpen.value = false
@@ -609,6 +614,7 @@ export const useUiStore = defineStore('ui', () => {
     'ai-agent': isAiAgentOpen,
     'fm1-emulator': isFm1EmulatorOpen,
     'audio-diagnostics': isAudioDiagnosticsOpen,
+    'midi-diagnostics': isMidiDiagnosticsOpen,
     'virtual-device': isVirtualDevicePanelOpen,
     'rig-controller': isRigControllerOpen,
     'live-map': isLiveMapOpen,
@@ -807,7 +813,7 @@ export const useUiStore = defineStore('ui', () => {
     isMainMenuOpen, mainMenuSelectedIndex, isSideMenuOpen, isSessionOpen, isLooperOpen, isMidiMatrixOpen, isAboutOpen,
     isMidiPerformanceOpen, isProgramChangeBrowserOpen, isDeviceProgramChangePanelOpen, isMidiMonitorOpen, isSoundEngineOpen, isGuidesOpen, isChordProgOpen, isAudioMixerOpen, isSoundFolderBrowserOpen, soundFolderAssignTarget,
     isFreesoundBrowserOpen, isLoopMachineOpen, isDrumMachineOpen, isSamplerOpen, isLiveInputOpen, isMidiControllerDesignerOpen,
-    isMidiDevicesOpen, isInstrumentCockpitOpen, isAiAgentOpen, isFm1EmulatorOpen, isAudioDiagnosticsOpen, isVirtualDevicePanelOpen, isRigControllerOpen, isLiveMapOpen, isRigControlsOpen, isChordNowOpen, isSessionTakesOpen, isSessionBrowserOpen, isMicroFreakEditorOpen, isSoundDevicesOpen, isProjectsListOpen, isHomeOpen,
+    isMidiDevicesOpen, isInstrumentCockpitOpen, isAiAgentOpen, isFm1EmulatorOpen, isAudioDiagnosticsOpen, isMidiDiagnosticsOpen, isVirtualDevicePanelOpen, isRigControllerOpen, isLiveMapOpen, isRigControlsOpen, isChordNowOpen, isSessionTakesOpen, isSessionBrowserOpen, isMicroFreakEditorOpen, isSoundDevicesOpen, isProjectsListOpen, isHomeOpen,
     isLivePerformancePadOpen, isLiveTimelineOpen, isHelpSlideshowOpen, isCaptureRecording,
     showUnifiedMidiManager, unifiedMidiManagerTab, isMidiWizardOpen, isMidiFlowOpen, midiFlowTab,
     midiActionsActiveTab, midiActionsSelectedDevice, enabledControllerDesignerPresetIds,

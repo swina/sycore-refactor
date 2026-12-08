@@ -12,6 +12,7 @@
  * preserved so consumers need only update their import path.
  */
 
+import { outTracker } from '@/lib/midi-diagnostics';
 import { userKey } from '@/lib/userKey';
 import type {
   DeviceRegistration,
@@ -138,6 +139,7 @@ function patchOutputSend(): void {
   const send = MIDIOutput.prototype.send;
   MIDIOutput.prototype.send = function (this: MIDIOutput, data: number[] | Uint8Array, ts?: number) {
     traceNotesOff(this.name ?? '?', data);
+    outTracker.observe(this.name ?? '?', data);   // MIDI Diagnostics: clocks per port, notes sounding
     return send.call(this, data, ts);
   } as typeof send;
 }
