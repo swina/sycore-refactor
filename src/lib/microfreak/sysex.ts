@@ -304,11 +304,13 @@ export function slotLayoutFromScan(scan: ScanRow[], at?: string): SlotLayout | n
 
 /**
  * May slot `preset` (1-based) be written: with a Sync layout, a slot after the bank's presets or
- * one named Init; without, 449..512. (A slot not named Init on the unit still asks first.)
+ * one named Init; without, 449..512 — and, either way, the user's own presets (`mine`: the slots SY.CORE
+ * wrote, My presets — an Init slot inside the bank stays the user's once written and renamed).
+ * (A slot not named Init on the unit still asks first.)
  */
-export const isWritableSlot = (preset: number, layout?: SlotLayout | null) =>
+export const isWritableSlot = (preset: number, layout?: SlotLayout | null, mine?: readonly number[] | null) =>
   Number.isInteger(preset) && preset >= 1 && preset <= PRESET_SLOTS &&
-  (layout ? preset >= layout.firstFree || layout.inits.includes(preset) : preset >= WRITABLE_FIRST)
+  ((layout ? preset >= layout.firstFree || layout.inits.includes(preset) : preset >= WRITABLE_FIRST) || !!mine?.includes(preset))
 
 /** The first slot that may be written (the first Init of the Sync; 449 without one), null: none. */
 export function firstWritableSlot(layout?: SlotLayout | null): number | null {

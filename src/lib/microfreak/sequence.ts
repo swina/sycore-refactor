@@ -8,12 +8,15 @@
 // A step: [0..3] notes (MIDI, FF = none; a chord fills them in order) · [4..7] velocities (one per
 // note) · [8..11] mod lanes 1–4, a value 0..254 (absolute: the parameter's position; FF is never
 // written — the unit's "none": a lane of FF / ~54% values was not heard, 2026-12-06) · [12] gate:
-// 01 note, 02 tied into the next step, 00 rest / empty · [13] 01 where lane 1 holds a value (13–15:
-// lanes' flags, only lane 1 seen) · [14..15] 00.
+// 01 note, 02 tied into the next step, 00 rest / empty · [13] the lanes holding a value on this step, a bit
+// each (01 lane 1, 03 lanes 1 and 2: Decay recorded on the unit as lane 2, 451, 2026-12-08; a value 00 with its
+// bit set is a value) · [14..15] 00.
 //   rest (Hold): notes FF, velocities 00 × 4, gate 00 · never written: notes FF, velocities 64 × 4.
-// A trailer: [0..7] the mod lanes' parameters, 2 bytes each (FF FF none; Cutoff = 01 01) ·
-// `32 10 <?> <01: the sequence selected>` · 00 00 00 00 A5 00 (the 3rd byte: 00 / 01 in the
-// unit's recordings, 00 for both in factory preset 1 — left as it is).
+// A trailer: [0..7] the mod lanes' parameters, 2 bytes each (FF FF none; Cutoff = 01 01, Env Decay / Rel = 02 06) ·
+// `32 10 <?> <01: the sequence selected>` · 00 00 00 00 <A5: recorded> 00 (the 3rd byte: 00 / 01 in the
+// unit's recordings, 00 for both in factory preset 1 — left as it is). The A5: in every sequence recorded on
+// the unit, FF in one never recorded (454's Seq B, the Init slots) — written FF, the unit did not play a
+// sequence SY.CORE wrote (468 "Fat Floor", 2026-12-07): written A5 since — it plays (464, checked 2026-12-07).
 import { unpack7, pack7, parsePresetStream, findParam, setParamValue, type Rows } from './sysex'
 
 export type SeqId = 'A' | 'B'
@@ -25,10 +28,13 @@ const SEQ_AT: Record<SeqId, { steps: number; trailer: number }> = {
   B: { steps: 3022, trailer: 4046 },
 }
 const MAGIC = [0x32, 0x10]
+/** The trailer's byte 16: A5 = a sequence recorded (the unit plays it), FF = never recorded. */
+const RECORDED_AT = 16
+const RECORDED = 0xa5
 /** A mod lane value's top: FF stays unwritten (the unit's "none", as for notes). */
 export const MOD_MAX = 254
 /** Mod lane parameter codes known (the rest: recorded on the unit, to map). */
-export const MOD_TARGETS: Record<string, number> = { Cutoff: 0x0101 }
+export const MOD_TARGETS: Record<string, number> = { Cutoff: 0x0101, Decay: 0x0206 }
 
 export type Gate = 'note' | 'tie' | 'rest' | 'empty'
 export interface MfStep {
@@ -70,7 +76,7 @@ export function readSequence(b: Uint8Array, id: SeqId): MfSequence {
     for (let i = 0; i < 4; i++) if (b[o + i] !== 0xff) { notes.push(b[o + i]); velocities.push(b[o + 4 + i]) }
     const g = b[o + 12]
     const gate: Gate = g === 1 ? 'note' : g === 2 ? 'tie' : b[o + 4] === 0x64 && !notes.length ? 'empty' : 'rest'
-    const mod = [0, 1, 2, 3].map(l => (l === 0 ? (b[o + 13] ? b[o + 8] : null) : b[o + 8 + l] || null))
+    const mod = [0, 1, 2, 3].map(l => ((b[o + 13] >> l) & 1 ? b[o + 8 + l] : null))
     steps.push({ notes, velocities, gate, mod })
   }
   const lanes = [0, 1, 2, 3].map(l => {
@@ -83,7 +89,7 @@ export function readSequence(b: Uint8Array, id: SeqId): MfSequence {
 /**
  * Writes `steps` (at most 64; the rest written empty) as sequence `id` of an unpacked preset, its
  * lanes' parameters `lanes`; `select`: the unit plays this one (the other unselected).
- * Lanes 2–4 have values only where their flags are known: lane 1 only, for now.
+ * A step's lane value is written where that lane has a parameter (its bit set in byte 13).
  */
 export function writeSequence(b: Uint8Array, id: SeqId, steps: MfStep[], lanes: (number | null)[] = [null, null, null, null], select = true) {
   check(b)
@@ -100,14 +106,19 @@ export function writeSequence(b: Uint8Array, id: SeqId, steps: MfStep[], lanes: 
       b[o + 4 + i] = Math.max(1, Math.min(127, Math.round(s.velocities[i] ?? s.velocities[0] ?? 100)))
     }
     b[o + 12] = n ? (s.gate === 'tie' ? 2 : 1) : 0
-    const m = s.mod?.[0]
-    if (m != null && lanes[0] != null) { b[o + 8] = Math.max(0, Math.min(MOD_MAX, Math.round(m))); b[o + 13] = 1 }
+    for (let l = 0; l < 4; l++) {
+      const m = s.mod?.[l]
+      if (m != null && lanes[l] != null) { b[o + 8 + l] = Math.max(0, Math.min(MOD_MAX, Math.round(m))); b[o + 13] |= 1 << l }
+    }
   }
   for (let l = 0; l < 4; l++) {
-    const v = l === 0 ? lanes[0] : null                 // lanes 2–4: not written until their flags are known
+    const v = lanes[l] ?? null
     b[at.trailer + 2 * l] = v == null ? 0xff : (v >> 8) & 0xff
     b[at.trailer + 2 * l + 1] = v == null ? 0xff : v & 0xff
   }
+  // recorded: what the unit marks on a sequence it recorded (FF, as never written, it is not played);
+  // a sequence of empty steps only is left as it was
+  if (steps.some(x => x && x.gate !== 'empty')) b[at.trailer + RECORDED_AT] = RECORDED
   if (select) for (const other of ['A', 'B'] as SeqId[]) b[SEQ_AT[other].trailer + 11] = other === id ? 1 : 0
 }
 
@@ -158,35 +169,53 @@ export interface SyStep {
   /** the note held over this many next steps */
   tieSteps?: number
   param1Value?: number
+  /** how long the note sounds in its step, % (the Sequencer's gate) */
+  gate?: number
 }
 
 /**
  * A Sequencer bank's steps as a MicroFreak sequence (64 steps at most, chords at 4 notes).
  * A tie holds the note over the next inactive steps (tied, the last one a plain note); into an
  * active step it is a legato (gate tied). `p1ToCutoff`: P1 (0..127) recorded on lane 1 as Cutoff.
+ * `gateToDecay` (1..100): each note's gate % as the Envelope's Decay on the next lane — gate 100 % puts the Decay
+ * knob at that % of its travel, shorter gates lower (the MicroFreak has one Gate for the sequence: with Sustain
+ * low, the Decay is what makes a step's note short or long). The steps a tie holds take the note's.
  */
-export function stepsFromSequencer(src: SyStep[], numSteps: number, opts: { p1ToCutoff?: boolean } = {}): { steps: MfStep[]; length: number; lanes: (number | null)[] } {
+export function decayValue(gate: number | undefined, amount: number): number {
+  const g = Math.max(0, Math.min(100, gate ?? 75)) / 100
+  return Math.round(g * (Math.max(0, Math.min(100, amount)) / 100) * MOD_MAX)
+}
+
+export function stepsFromSequencer(src: SyStep[], numSteps: number, opts: { p1ToCutoff?: boolean; gateToDecay?: number | null } = {}): { steps: MfStep[]; length: number; lanes: (number | null)[] } {
   const length = Math.max(1, Math.min(SEQ_STEPS, Math.round(numSteps), src.length))
   const steps: MfStep[] = Array.from({ length }, restStep)
   const mod = (s: SyStep | undefined) => (opts.p1ToCutoff && s && typeof s.param1Value === 'number' ? Math.round((Math.max(0, Math.min(127, s.param1Value)) * MOD_MAX) / 127) : null)
+  // the lanes: Cutoff first, Decay next (lane 1 when Cutoff is off)
+  const lanes: (number | null)[] = [null, null, null, null]
+  const cutLane = opts.p1ToCutoff ? 0 : -1
+  if (cutLane >= 0) lanes[cutLane] = MOD_TARGETS.Cutoff
+  const decLane = opts.gateToDecay != null ? cutLane + 1 : -1
+  if (decLane >= 0) lanes[decLane] = MOD_TARGETS.Decay
+  const withDecay = (m: (number | null)[], v: number | null) => { const out = [...m]; if (decLane >= 0) out[decLane] = v; return out }
   for (let k = 0; k < length; k++) {
     const s = src[k]
-    if (opts.p1ToCutoff) steps[k].mod = [mod(s), null, null, null]
+    if (cutLane >= 0) { const m = [...steps[k].mod]; m[cutLane] = mod(s); steps[k].mod = m }   // a held step keeps its Decay
     if (!s?.active || !s.notes?.length || steps[k].gate !== 'rest') continue
     const notes = [...new Set(s.notes.filter(n => Number.isFinite(n)))].slice(0, 4)
     if (!notes.length) continue
     const velocities = notes.map(() => Math.max(1, Math.min(127, Math.round(s.velocity ?? 100))))
-    steps[k] = { ...steps[k], notes, velocities, gate: 'note' }
+    const dec = decLane >= 0 ? decayValue(s.gate, opts.gateToDecay!) : null
+    steps[k] = { ...steps[k], notes, velocities, gate: 'note', mod: withDecay(steps[k].mod, dec) }
     const tie = Math.max(0, Math.round(s.tieSteps ?? 0))
     let last = k
     for (let j = k + 1; j <= k + tie && j < length; j++) {
       if (src[j]?.active && src[j].notes?.length) { steps[last].gate = 'tie'; break }   // legato into the next note
       steps[last].gate = 'tie'
-      steps[j] = { ...steps[j], notes: [...notes], velocities: [...velocities], gate: 'note' }
+      steps[j] = { ...steps[j], notes: [...notes], velocities: [...velocities], gate: 'note', mod: withDecay(steps[j].mod, dec) }
       last = j
     }
   }
-  return { steps, length, lanes: [opts.p1ToCutoff ? MOD_TARGETS.Cutoff : null, null, null, null] }
+  return { steps, length, lanes }
 }
 
 /** What a preset's sequences hold (the editor's display): per sequence the steps with a note (a tie

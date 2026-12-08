@@ -33,7 +33,6 @@ import { journaled, laneTakeApp } from '@/lib/session-takes'
 import { useLocalStorage } from '@/composables/useLocalStorage'
 import { S1_CC_MAP } from '@/constants/s1-config'
 import { useSyncStore } from '@/stores/useSyncStore'
-import { nextArpIndex, defaultArpPatternState } from '@/lib/arp-patterns'
 import { StepScheduler, createWorkerTicker, chaseNote, VoiceLedger, noteOffDecideAt } from '@/core/midi/step-scheduler'
 import { externalGrid } from '@/core/midi/external-grid'
 import { intGrid } from '@/core/midi/int-grid'
@@ -44,11 +43,7 @@ import { audioTimeToPerfMs, perfMsToAudioTime } from '@/lib/audio-clock'
 import { userKey } from '@/lib/userKey'
 import { rigReports, rigLaneRows } from '@/lib/rig-live'
 import { degreeShift, transposeDiatonic, fitToChord, seqFitOf, alignShift, chordPcs } from '@/lib/seq-gen/harmony'
-import { pickOnsets, euclidOnsets, randomOnsets } from '@/lib/seq-gen/rhythm'
-import { melodyLine, motifLength, repeatOnsets, arpDegrees } from '@/lib/seq-gen/melody'
-import { berlinLine, sweepShape } from '@/lib/seq-gen/berlin'
-import { chordSteps } from '@/lib/seq-gen/chords'
-import { bassLine, BASS_STYLES } from '@/lib/seq-gen/bass'
+import { motifLength } from '@/lib/seq-gen/melody'
 import { mixSteps, mutateAmount, varyFromMidi } from '@/lib/seq-gen/mutate'
 import { paramValue, paramLinear, linCycleSteps, normParamShape } from '@/lib/seq-gen/params'
 import { progressionKey, progressionKeyDetail } from '@/lib/chord-key'
@@ -62,117 +57,11 @@ import { pickFromMidi, stepList } from '@/lib/midi-pick'
 import { laneScaleSource } from '@/lib/seq-key-mode'
 import { sameSeqScale } from '@/lib/seq-scale'
 import { seqStepRec, tieTarget, snapNoteToScale, SREC_GATE_TIE_MAX } from '@/lib/seq-step-rec'
+import { generatePattern } from '@/lib/seq-gen/generate'
 
-export const DEFAULT_STEP = {
-  active: false,
-  notes: [60],
-  velocity: 100,
-  gate: 75,
-  tieSteps: 0,
-  param1Value: 64,
-  param2Value: 64,
-  // P3–P8 (lib/seq-param-targets.ts: sent only to the lane's targets table)
-  param3Value: 64,
-  param4Value: 64,
-  param5Value: 64,
-  param6Value: 64,
-  param7Value: 64,
-  param8Value: 64,
-  edited: false,
-  octave: 4,
-  accent: false,
-  probability: 100,
-}
-
-export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-
-// Row order for the 12-note-bar grid — B at top down to C at bottom, per
-// docs/plans/modular/new-step-sequencer.md's layout. Semitone index into
-// NOTE_NAMES for each row, top to bottom.
-export const GRID_SEMITONES = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
-
-export const STYLES = {
-  House: { steps: 16, density: 0.50, octaves: [3, 4], velMin: 80, velMax: 110, gateMin: 40, gateMax: 70 },
-  Techno: { steps: 16, density: 0.65, octaves: [2, 3], velMin: 95, velMax: 127, gateMin: 35, gateMax: 70, accentGrid: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false] },
-  HipHop: { steps: 16, density: 0.40, octaves: [2, 4], velMin: 65, velMax: 105, gateMin: 40, gateMax: 80 },
-  Acid: { steps: 16, density: 0.75, octaves: [2, 3], velMin: 80, velMax: 127, gateMin: 30, gateMax: 65, slideProbability: 0.25 },
-  Funk: { steps: 16, density: 0.50, octaves: [3, 4], velMin: 75, velMax: 120, gateMin: 35, gateMax: 55, accentGrid: [true, false, false, true, false, false, true, false, false, true, false, false, true, false, false, false] },
-  Jazz: { steps: 16, density: 0.45, octaves: [3, 5], velMin: 55, velMax: 100, gateMin: 35, gateMax: 90 },
-  Ambient: { steps: 16, density: 0.22, octaves: [4, 5], velMin: 35, velMax: 75, gateMin: 75, gateMax: 100 },
-  'Drum&Bass': { steps: 32, density: 0.55, octaves: [2, 4], velMin: 85, velMax: 127, gateMin: 30, gateMax: 50 },
-  Minimal: { steps: 16, density: 0.28, octaves: [3, 4], velMin: 70, velMax: 95, gateMin: 30, gateMax: 50 },
-  Latin: { steps: 16, density: 0.55, octaves: [3, 4], velMin: 75, velMax: 115, gateMin: 30, gateMax: 60, accentGrid: [true, false, false, true, false, true, false, false, true, false, false, true, false, true, false, false] },
-  Industrial: { steps: 16, density: 0.65, octaves: [1, 3], velMin: 100, velMax: 127, gateMin: 38, gateMax: 55 },
-  Reggae: { steps: 16, density: 0.40, octaves: [3, 4], velMin: 70, velMax: 105, gateMin: 35, gateMax: 65, accentGrid: [false, false, false, false, true, false, false, false, false, false, false, false, true, false, false, false] },
-  Pop: { steps: 16, density: 0.55, octaves: [3, 4], velMin: 80, velMax: 115, gateMin: 45, gateMax: 75, accentGrid: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false] },
-  Rock: { steps: 16, density: 0.60, octaves: [2, 4], velMin: 90, velMax: 127, gateMin: 35, gateMax: 65, accentGrid: [true, false, false, true, true, false, false, true, true, false, false, true, true, false, false, false] },
-  Electronic: { steps: 16, density: 0.50, octaves: [3, 4], velMin: 85, velMax: 115, gateMin: 30, gateMax: 60, accentGrid: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false] },
-  // aligned with the Drum Machine's and the Chord Prog's styles (gen-styles.ts)
-  Trap: { steps: 16, density: 0.35, octaves: [3, 5], velMin: 80, velMax: 120, gateMin: 30, gateMax: 85, accentGrid: [true, false, false, false, false, false, false, false, false, false, true, false, false, false, false, false] },
-  EDM: { steps: 16, density: 0.60, octaves: [3, 5], velMin: 90, velMax: 122, gateMin: 40, gateMax: 70, accentGrid: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false] },
-  Urban: { steps: 16, density: 0.45, octaves: [3, 4], velMin: 70, velMax: 110, gateMin: 45, gateMax: 85, accentGrid: [true, false, false, false, false, false, true, false, false, false, false, false, true, false, false, false] },
-  Arpeggio: { steps: 16, density: 1, octaves: [4, 5], velMin: 90, velMax: 110, gateMin: 60, gateMax: 80 },
-  // every step, short notes, a root pedal under a repeated cell (seq-gen/berlin.ts)
-  'Berlin School': { steps: 16, density: 1, octaves: [2, 3], velMin: 88, velMax: 102, gateMin: 35, gateMax: 50 },
-  // bass lines (seq-gen/bass.ts; the Bass lane's styles): chord tones on the strong steps
-  'Root-5-Oct': { steps: 16, density: 1, octaves: [2, 2], velMin: 90, velMax: 116, gateMin: 50, gateMax: 70 },
-  Offbeat: { steps: 16, density: 1, octaves: [2, 2], velMin: 90, velMax: 116, gateMin: 35, gateMax: 45 },
-  'Acid Slide': { steps: 16, density: 1, octaves: [2, 2], velMin: 78, velMax: 127, gateMin: 50, gateMax: 60 },
-  Walking: { steps: 16, density: 1, octaves: [2, 2], velMin: 84, velMax: 112, gateMin: 80, gateMax: 90 },
-}
-export { BASS_STYLES }
-/** Styles with their own generator: Density, Melody, Rhythm and chords don't apply. */
-export const OWN_GEN_STYLES = ['Arpeggio', 'Berlin School', ...BASS_STYLES]
-
-export const SCALES = {
-  'Major': [0, 2, 4, 5, 7, 9, 11],
-  'Minor': [0, 2, 3, 5, 7, 8, 10],
-  'Harmonic Min': [0, 2, 3, 5, 7, 8, 11],
-  'Pentatonic Maj': [0, 2, 4, 7, 9],
-  'Pentatonic Min': [0, 3, 5, 7, 10],
-  'Blues': [0, 3, 5, 6, 7, 10],
-  'Dorian': [0, 2, 3, 5, 7, 9, 10],
-  'Phrygian': [0, 1, 3, 5, 7, 8, 10],
-  'Lydian': [0, 2, 4, 6, 7, 9, 11],
-  'Mixolydian': [0, 2, 4, 5, 7, 9, 10],
-  'Locrian': [0, 1, 3, 5, 6, 8, 10],
-  'Whole Tone': [0, 2, 4, 6, 8, 10],
-  'Hungarian Min': [0, 2, 3, 6, 7, 8, 11],
-  'Chromatic': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
-}
-
-export const STYLE_PROGRESSIONS = {
-  House: [[0, 4, 7, 4, 0, 4, 7, 4],
-    [0, 2, 4, 5, 7, 5, 4, 2],
-    [0, 4, 5, 7, 5, 4, 0],[0, 3, 4, 3], [0, 5, 3, 4]],
-  Techno: [[0, 2, 4, 5, 7, 5, 4, 2],
-    [0, 7, 0, 7, 0, 7, 0, 7],
-    [0, 3, 7, 10, 7, 3, 0],[0, 6, 5, 6], [0, 3, 0, 3]],
-  HipHop: [ [0, 3, 5, 6, 5, 3, 0],
-    [0, 2, 3, 5, 7, 5, 3, 2],
-    [0, 3, 5, 7, 8, 7, 5, 3],[0, 3, 4, 0], [1, 4, 0, 4]],
-  Acid: [[0, 1, 3, 4, 6, 4, 3, 1],
-    [0, 2, 3, 5, 7, 5, 3, 2],
-    [0, 1, 2, 3, 4, 3, 2, 1],[0, 6, 0, 6], [0, 3, 5, 3]],
-  Funk: [[0, 3, 0, 4], [1, 4, 0, 0]],
-  Jazz: [[1, 4, 0, 5], [0, 5, 1, 4]],
-  Ambient: [[0, 2, 3, 2], [0, 1, 3, 0]],
-  'Drum&Bass': [ [0, 2, 4, 5, 7, 9, 5, 4],
-    [0, 3, 5, 7, 8, 5, 3, 0],
-    [0, 2, 3, 5, 7, 5, 3, 2],[0, 6, 5, 6], [0, 3, 0, 5]],
-  Minimal: [[0, 3, 0, 6], [0, 6, 0, 3]],
-  Latin: [[0, 3, 4, 0], [0, 4, 3, 4]],
-  Industrial: [[0, 1, 6, 8, 6, 1, 0],
-    [0, 2, 6, 8, 6, 2, 0],
-    [0, 1, 4, 6, 8, 6, 4, 1],[0, 1, 0, 6], [0, 6, 5, 0]],
-  Reggae: [[0, 3, 4, 3], [0, 4, 3, 0]],
-  Pop: [[0, 4, 5, 3], [0, 5, 3, 4]],
-  Rock: [[0, 6, 3, 0], [0, 3, 4, 0]],
-  Electronic: [[0, 2, 3, 5, 7, 5, 3, 2], [0, 3, 5, 4], [0, 5, 3, 4]],
-  Trap: [[0, 5, 3, 0], [0, 6, 5, 6], [0, 0, 5, 3]],
-  EDM: [[0, 4, 5, 3], [5, 3, 0, 4], [0, 5, 3, 4]],
-  Urban: [[0, 3, 4, 3], [1, 4, 0, 5], [0, 5, 1, 4]],
-}
+// the generation constants (lib/seq-gen/styles.js), re-exported here as before
+export { DEFAULT_STEP, NOTE_NAMES, GRID_SEMITONES, STYLES, BASS_STYLES, OWN_GEN_STYLES, SCALES, STYLE_PROGRESSIONS } from '@/lib/seq-gen/styles'
+import { DEFAULT_STEP, NOTE_NAMES, STYLES, OWN_GEN_STYLES, SCALES } from '@/lib/seq-gen/styles'
 
 function buildChordNotes(scaleDegree, scaleIntervals, keyMidi, octave, voices) {
   const baseNote = (octave + 1) * 12 + keyMidi
@@ -1173,148 +1062,20 @@ function createSequencerEngine(lane = 'main') {
     regenerateParams(`p${k}`)
   }
 
+  /** A new pattern by the lane's settings (lib/seq-gen/generate.js); nothing when it can't make one. */
   function _generateFresh() {
-    const styleCfg = STYLES[selectedStyle.value]
-    const keyIdx = NOTE_NAMES.indexOf(selectedKey.value)
-    const scaleIntervals = SCALES[selectedScale.value] ?? SCALES['Major']
-
-    const octMin = octaveRange.value >= 0 ? selectedOctave.value : selectedOctave.value + octaveRange.value
-    const octMax = octaveRange.value >= 0 ? selectedOctave.value + octaveRange.value : selectedOctave.value
-    const finalOctMin = Math.max(0, Math.min(8, octMin))
-    const finalOctMax = Math.max(0, Math.min(8, octMax))
-    // P1–P8 of a generated step, in every mode: the base for the CC, moved by RND% (seq-gen/params.ts)
-    const p1Base = paramBase(1)
-    const genParams = genAllParams
-
-    if (selectedStyle.value === 'Arpeggio') {
-      const arpMode = arpModeForGen.value
-      const allNotes = []
-      // the tonic chord's notes (default; following the Chord Prog moves them onto each chord), or the scale
-      const arpIntervals = arpDegrees(scaleIntervals, arpNotes.value).map(d => scaleIntervals[d])
-      for (let oct = finalOctMin; oct <= finalOctMax; oct++) {
-        const root = (oct + 1) * 12 + keyIdx
-        for (const interval of arpIntervals) {
-          const note = root + interval
-          if (note >= 0 && note <= 127) allNotes.push(note)
-        }
-      }
-      if (allNotes.length === 0) return
-
-      const patternState = defaultArpPatternState()
-      const ordered = []
-      for (let i = 0; i < numSteps.value; i++) {
-        const noteIdx = nextArpIndex(arpMode, patternState, allNotes.length)
-        ordered.push(allNotes[noteIdx])
-      }
-
-      steps.value = Array(numSteps.value).fill(null).map((_, i) => ({
-        ...DEFAULT_STEP,
-        active: true,
-        notes: [ordered[i]],
-        octave: finalOctMin,
-        velocity: styleCfg.velMin + Math.floor(Math.random() * (styleCfg.velMax - styleCfg.velMin + 1)),
-        gate: 75,
-        ...genParams(),
-        edited: true,
-      }))
-      basePatternLength.value = numSteps.value
-      return
-    }
-
-    if (selectedStyle.value === 'Berlin School') {
-      const line = berlinLine({ steps: numSteps.value, keyPc: Math.max(0, keyIdx), scale: scaleIntervals, octMin: finalOctMin })
-      steps.value = line.map((b, i) => {
-        // the downbeats a little harder, the pedal a little softer
-        let velocity = styleCfg.velMin + Math.floor(Math.random() * (styleCfg.velMax - styleCfg.velMin + 1))
-        if (i % 4 === 0) velocity = Math.min(127, velocity + 14)
-        if (b.pedal) velocity = Math.max(1, velocity - 6)
-        const gate = styleCfg.gateMin + Math.floor(Math.random() * (styleCfg.gateMax - styleCfg.gateMin + 1))
-        // P1 sweeps (the style's filter opening and closing across the pattern): RND% is how far, 0 → +50
-        const p1Var = param1Variation.value || 50
-        const sweep = sweepShape(i, line.length)
-        return { ...DEFAULT_STEP, active: true, notes: [b.note], octave: Math.floor(b.note / 12) - 1, velocity, gate, tieSteps: 0,
-          ...genParams(), param1Value: paramValue(p1Base, p1Var, () => sweep), edited: true }
-      })
-      basePatternLength.value = numSteps.value
-      return
-    }
-
-    if (BASS_STYLES.includes(selectedStyle.value)) {
-      const line = bassLine({ style: selectedStyle.value, steps: numSteps.value, keyPc: Math.max(0, keyIdx), scale: scaleIntervals, oct: finalOctMin })
-      steps.value = line.map(b => b.active
-        ? { ...DEFAULT_STEP, active: true, notes: [b.note], octave: Math.floor(b.note / 12) - 1, velocity: b.velocity, gate: b.gate,
-            tieSteps: b.tie ? 1 : 0, accent: b.accent, ...genParams(), edited: true }
-        : { ...DEFAULT_STEP, active: false, notes: [b.note], octave: Math.floor(b.note / 12) - 1, ...genParams() })
-      basePatternLength.value = numSteps.value
-      return
-    }
-
-    // which steps play (seq-gen/rhythm.ts): Weighted — strong steps first, the style's accents, Sync —,
-    // Euclid (Density = its pulses, turned by Rot), or Random (as before)
-    const onsetsFor = (n, count) => rhythmMode.value === 'euclid'
-      ? euclidOnsets(n, count, euclidRotation.value)
-      : rhythmMode.value === 'random'
-        ? randomOnsets(n, count)
-        : pickOnsets(n, count, { styleGrid: styleCfg.accentGrid, sync: syncopation.value })
-
-    if (chordsEnabled.value) {
-      // Chords / Alt (seq-gen/chords.ts): the style's progression over the pattern, Density = how many
-      // steps play (picked by Rhythm, like the melodic mode), each the chord of its region; Alt: chord and
-      // note in turn. No ties: a step lasts its gate, so Density is what you hear.
-      const progressions = STYLE_PROGRESSIONS[selectedStyle.value] ?? [[0, 3, 4, 0]]
-      const progression = progressions[Math.floor(Math.random() * progressions.length)]
-      const onsets = onsetsFor(numSteps.value, Math.round(numSteps.value * (genDensity.value / 100)))
-      const gen = chordSteps({
-        steps: numSteps.value, onsets, progression, keyPc: Math.max(0, keyIdx), scale: scaleIntervals,
-        octave: finalOctMin, noteOctave: Math.min(finalOctMax, finalOctMin + 1),
-        voices: maxPolyphony.value, alt: chordAlt.value,
-      })
-      steps.value = Array(numSteps.value).fill(null).map((_, i) => {
-        const g = gen.get(i)
-        if (!g) return { ...DEFAULT_STEP, active: false, octave: selectedOctave.value }
-        let velocity = styleCfg.velMin + Math.floor(Math.random() * (styleCfg.velMax - styleCfg.velMin + 1))
-        if (g.change) velocity = Math.min(127, Math.floor(velocity * 1.1))
-        const gate = styleCfg.gateMin + Math.floor(Math.random() * (styleCfg.gateMax - styleCfg.gateMin + 1))
-        return { ...DEFAULT_STEP, active: true, notes: g.notes, octave: Math.floor(g.notes[0] / 12) - 1, velocity, gate, tieSteps: 0, ...genParams(), edited: true }
-      })
-    } else {
-      const numActive = Math.round(numSteps.value * (genDensity.value / 100))
-      // Line (default): a motif — its block's rhythm repeated — and a melodic walk (seq-gen/melody.ts);
-      // Classic: every step its own (the generator before)
-      const line = melodyMode.value !== 'classic'
-      const motifLen = line ? motifLength(numSteps.value) : numSteps.value
-      const activeIndices = motifLen < numSteps.value
-        ? repeatOnsets(onsetsFor(motifLen, Math.round(numActive * motifLen / numSteps.value)), motifLen, numSteps.value)
-        : onsetsFor(numSteps.value, numActive)
-      const lineNotes = line
-        ? melodyLine({ steps: numSteps.value, onsets: activeIndices, keyPc: Math.max(0, keyIdx), scale: scaleIntervals, octMin: finalOctMin, octMax: finalOctMax, motifLen })
-        : null
-
-      steps.value = Array(numSteps.value).fill(null).map((_, i) => {
-        const active = activeIndices.has(i)
-        const accentHit = styleCfg.accentGrid ? styleCfg.accentGrid[i % styleCfg.accentGrid.length] : false
-        let notes = [60]
-        let octave = selectedOctave.value
-        if (active && lineNotes?.has(i)) {
-          const n = lineNotes.get(i)
-          notes = [n]
-          octave = Math.floor(n / 12) - 1
-        } else if (active) {
-          octave = finalOctMin + Math.floor(Math.random() * (finalOctMax - finalOctMin + 1))
-          const rootMidi = (octave + 1) * 12 + keyIdx
-          const interval = scaleIntervals[Math.floor(Math.random() * scaleIntervals.length)]
-          notes = [rootMidi + interval]
-        }
-        const velRange = styleCfg.velMax - styleCfg.velMin
-        let velocity = active ? styleCfg.velMin + Math.floor(Math.random() * (velRange + 1)) : 0
-        if (active && accentHit) velocity = Math.min(127, Math.floor(velocity * 1.15))
-        const gateRange = styleCfg.gateMax - styleCfg.gateMin
-        const gate = active ? styleCfg.gateMin + Math.floor(Math.random() * (gateRange + 1)) : 0
-        const tieSteps = active && styleCfg.slideProbability && Math.random() < styleCfg.slideProbability ? 1 : 0
-      
-        return { ...DEFAULT_STEP, active, notes, octave, velocity, gate, tieSteps, ...genParams(), edited: active }
-      })
-    }
+    const out = generatePattern({
+      style: selectedStyle.value, key: selectedKey.value, scale: selectedScale.value,
+      octave: selectedOctave.value, octaveRange: octaveRange.value, numSteps: numSteps.value,
+      arpMode: arpModeForGen.value, arpNotes: arpNotes.value,
+      rhythmMode: rhythmMode.value, euclidRotation: euclidRotation.value, syncopation: syncopation.value,
+      density: genDensity.value, melodyMode: melodyMode.value,
+      chordsEnabled: chordsEnabled.value, chordAlt: chordAlt.value, maxPolyphony: maxPolyphony.value,
+      // P1–P8 of a generated step, in every mode: the base for the CC, moved by RND% (seq-gen/params.ts)
+      genParams: genAllParams, p1Base: paramBase(1), p1Variation: param1Variation.value,
+    })
+    if (!out) return
+    steps.value = out
     basePatternLength.value = numSteps.value
   }
 

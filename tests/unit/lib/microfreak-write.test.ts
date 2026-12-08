@@ -1,3 +1,4 @@
+import { withOwnMark, hasOwnMark } from '@/lib/microfreak/own-mark'
 import { describe, it, expect, vi } from 'vitest'
 
 const inputs: any[] = []
@@ -120,7 +121,8 @@ describe('MicroFreak preset write', () => {
     expect((await reader.writePreset(10, { name: 'X', category: 0, rows })).stage).toBe('guard')
     const r = await reader.writePreset(448, { name: 'Revert to Iron', category: 9, rows })
     expect(r).toEqual({ ok: true, previous: 'Init' })
-    expect(stored).toEqual(rows)
+    expect(stored).toEqual(withOwnMark(rows))                                // SY.CORE's mark in (own-mark.ts)
+    expect(hasOwnMark(stored)).toBe(true)
     const sent = out.send.mock.calls.length
     expect((await reader.writePreset(448, { name: 'Revert to Iron', category: 9, rows }, { overwrite: true, verify: false })).ok).toBe(true)
     expect(out.send.mock.calls.length - sent).toBe(1 + 3 + 146)             // name check + write, no read-back
@@ -129,4 +131,16 @@ describe('MicroFreak preset write', () => {
     expect(again.error).toMatch(/not Init/)
     reader.dispose()
   }, 20000)
+})
+
+describe('isWritableSlot: My presets', () => {
+  it('a slot SY.CORE wrote stays writable — inside the bank too, with or without a Sync layout', async () => {
+    const { isWritableSlot: w } = await import('@/lib/microfreak/sysex')
+    const layout = { presets: 300, firstFree: 301, inits: [60] }
+    expect(w(120, layout)).toBe(false)
+    expect(w(120, layout, [120])).toBe(true)
+    expect(w(121, layout, [120])).toBe(false)
+    expect(w(10, null, [10])).toBe(true)
+    expect(w(10, null)).toBe(false)
+  })
 })

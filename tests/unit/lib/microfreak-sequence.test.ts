@@ -123,3 +123,49 @@ describe('the sequences of a preset, for the editor display', () => {
     expect(sequencesSummary((b454 as any).rows.slice(0, 48))).toBeNull()
   })
 })
+
+import p468 from '../../fixtures/microfreak-preset-468.json'
+describe('MicroFreak sequences: the recorded mark', () => {
+  it('a written sequence is marked recorded (trailer byte 16 = A5, as the unit\'s own) — 468 had FF and did not play', () => {
+    const before = unpack7((p468 as any).rows)
+    expect(before[3004 + 16]).toBe(0xff)
+    const steps = sequenceFromRows((p468 as any).rows, 'A').steps
+    const b = unpack7(rowsWithSequence((p468 as any).rows, 'A', steps, { length: 16 }))
+    expect(b[3004 + 16]).toBe(0xa5)
+    expect(b[4046 + 16]).toBe(0xff)              // Seq B: not written, left as it was
+  })
+})
+
+// Decay recorded on the unit as lane 2 (451, Seq B, 2026-12-08): byte 13 a bit per lane, lane code 02 06
+import d451 from '../../fixtures/microfreak-preset-451-decay.json'
+import { decayValue, MOD_MAX } from '@/lib/microfreak/sequence'
+describe('MicroFreak sequences: the Decay lane', () => {
+  it('reads lane 2 (Decay) where its bit is set', () => {
+    const b = sequenceFromRows((d451 as any).rows, 'B')
+    expect(b.lanes).toEqual([MOD_TARGETS.Cutoff, MOD_TARGETS.Decay, null, null])
+    expect(b.steps.slice(0, 5).map(s => s.mod[1])).toEqual([0, null, 0x03, 0x15, 0x24])   // step 2: bit off, no value
+    expect(b.steps[0].mod[0]).toBe(0x6a)
+    expect(sequenceFromRows((d451 as any).rows, 'A').lanes).toEqual([MOD_TARGETS.Cutoff, null, null, null])
+  })
+  it('writes it back byte for byte', () => {
+    const orig = unpack7((d451 as any).rows)
+    const b = new Uint8Array(orig)
+    for (const id of ['A', 'B'] as const) { const s = readSequence(orig, id); writeSequence(b, id, s.steps, s.lanes, false) }
+    expect(Array.from(b)).toEqual(Array.from(orig))
+  })
+  it('Gate → Decay: each note its gate as the Decay, on the lane after Cutoff (lane 1 without it)', () => {
+    const src: SyStep[] = [
+      { active: true, notes: [48], velocity: 100, gate: 100, tieSteps: 1, param1Value: 64 },
+      { active: false, notes: [], velocity: 0 },
+      { active: true, notes: [50], velocity: 100, gate: 25 },
+      { active: false, notes: [], velocity: 0 },
+    ]
+    const r = stepsFromSequencer(src, 4, { p1ToCutoff: true, gateToDecay: 40 })
+    expect(r.lanes).toEqual([MOD_TARGETS.Cutoff, MOD_TARGETS.Decay, null, null])
+    expect(r.steps.map(s => s.mod[1])).toEqual([decayValue(100, 40), decayValue(100, 40), decayValue(25, 40), null])  // the tie keeps the note's
+    expect(decayValue(100, 40)).toBe(Math.round(0.4 * MOD_MAX))
+    const only = stepsFromSequencer(src, 4, { gateToDecay: 40 })
+    expect(only.lanes).toEqual([MOD_TARGETS.Decay, null, null, null])
+    expect(only.steps[2].mod[0]).toBe(decayValue(25, 40))
+  })
+})

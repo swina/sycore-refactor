@@ -27,6 +27,20 @@ export function rememberMySlot(slot: number, name: string): void {
   mySlots.value = { ...mySlots.value, [slot]: name }
 }
 
+/** A slot no longer the user's (deleted: back to Init). */
+export function forgetMySlot(slot: number): void {
+  if (!(slot in mySlots.value)) return
+  const next = { ...mySlots.value }
+  delete next[slot]
+  mySlots.value = next
+}
+
+/** The Sync layout once `slot` is Init again: a slot inside the bank becomes one of its free Init slots. */
+export function layoutWithInit(layout: SlotLayout | null, slot: number): SlotLayout | null {
+  if (!layout || slot >= layout.firstFree || layout.inits.includes(slot)) return layout
+  return { ...layout, inits: [...layout.inits, slot].sort((a, b) => a - b) }
+}
+
 const isInitName = (n: string | null | undefined) => /^init$/i.test((n ?? '').trim())
 
 /** The slots that may be the user's, in order: written by SY.CORE, and the bank's free area (to check by name). */

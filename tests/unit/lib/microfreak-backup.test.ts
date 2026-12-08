@@ -27,3 +27,16 @@ describe('My presets: export / restore (no MCC)', () => {
     expect(JSON.parse(f).format).toBe(BACKUP_FORMAT)
   })
 })
+
+import { forgetMySlot, layoutWithInit, rememberMySlot as remember, mySlots as mine } from '@/lib/microfreak/backup'
+describe('My presets: Delete', () => {
+  it('the slot is forgotten; inside the bank it becomes one of its Init slots', () => {
+    remember(120, 'Fat Floor')
+    forgetMySlot(120)
+    expect(mine.value[120]).toBeUndefined()
+    const l = { presets: 300, firstFree: 301, inits: [60] }
+    expect(layoutWithInit(l, 120)!.inits).toEqual([60, 120])
+    expect(layoutWithInit(l, 400)).toBe(l)            // after the bank: free already
+    expect(layoutWithInit(null, 120)).toBeNull()
+  })
+})

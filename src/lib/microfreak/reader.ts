@@ -7,6 +7,7 @@ import {
   nameWriteMessage, writeBeginMessage, writeStartMessage, dataWriteMessage, isAck, isWritableSlot, writableLabel, cleanName,
   CHUNKS_HEAD, CHUNKS_FULL, PRESET_SLOTS, type Reply, type Rows, type ScanRow, type SlotLayout,
 } from './sysex'
+import { withOwnMark } from './own-mark'
 
 export interface ReadPreset { preset: number; name: string | null; category: number | null; rows: Rows }
 
@@ -161,14 +162,17 @@ export function createMicroFreakReader(out: MIDIOutput, opts: ReaderOptions = {}
   /**
    * Writes a whole preset (146 rows) to slot `index` (0-based), as MIDI Control Center does: name,
    * begin, start, the rows, each acknowledged before the next. Only slots 449..512, and only an
-   * "Init" slot unless `overwrite`. Then reads it back and compares (unless `verify: false`).
+   * "Init" slot unless `overwrite`. Then reads it back and compares (unless `verify: false`). SY.CORE's mark goes in
+   * (own-mark.ts) unless `mark: false`.
    */
-  async function writePreset(index: number, p: { name: string; category: number; rows: Rows }, o: { overwrite?: boolean; verify?: boolean; layout?: SlotLayout | null } = {}): Promise<WriteResult> {
+  async function writePreset(index: number, p: { name: string; category: number; rows: Rows }, o: { overwrite?: boolean; verify?: boolean; layout?: SlotLayout | null; mine?: readonly number[] | null; mark?: boolean } = {}): Promise<WriteResult> {
     const slot = index + 1
-    if (!isWritableSlot(slot, o.layout)) return { ok: false, stage: 'guard', error: `slot ${slot} is not writable (only ${writableLabel(o.layout)})` }
+    if (!isWritableSlot(slot, o.layout, o.mine)) return { ok: false, stage: 'guard', error: `slot ${slot} is not writable (only ${writableLabel(o.layout)})` }
     if (p.rows.length !== CHUNKS_FULL) return { ok: false, stage: 'guard', error: `a preset is ${CHUNKS_FULL} rows, got ${p.rows.length}` }
     const name = cleanName(p.name)
     if (!name) return { ok: false, stage: 'guard', error: 'empty name' }
+    // SY.CORE's mark in (own-mark.ts: the preset known as the user's on any browser) — not on a slot given back (Init)
+    const rows = o.mark === false ? p.rows : withOwnMark(p.rows)
     const previous = await readName(index)
     if (previous === undefined) return { ok: false, stage: 'guard', error: 'no reply from the MicroFreak' }
     if (!o.overwrite && !/^init$/i.test((previous ?? '').trim())) return { ok: false, stage: 'guard', previous, error: `slot ${slot} holds "${previous}", not Init` }
@@ -177,9 +181,9 @@ export function createMicroFreakReader(out: MIDIOutput, opts: ReaderOptions = {}
     if (!(await ack(nameWriteMessage(index, name, p.category, 0x3d)))) return { ok: false, stage: 'name', previous, error: 'no acknowledgement of the name' }
     if (!(await ack(writeBeginMessage(index, 0x3e)))) return { ok: false, stage: 'begin', previous, error: 'no acknowledgement of the write begin' }
     if (!(await ack(writeStartMessage()))) return { ok: false, stage: 'start', previous, error: 'no acknowledgement of the data start' }
-    for (let i = 0; i < p.rows.length; i++) {
+    for (let i = 0; i < rows.length; i++) {
       if (stopped) return { ok: false, stage: 'data', previous, error: `stopped at row ${i} — the slot is incomplete` }
-      if (!(await ack(dataWriteMessage(p.rows[i], i, p.rows.length), 3000))) {
+      if (!(await ack(dataWriteMessage(rows[i], i, rows.length), 3000))) {
         log(`Write ${slot}: row ${i} not acknowledged.`)
         return { ok: false, stage: 'data', previous, error: `row ${i} not acknowledged — the slot is incomplete` }
       }
@@ -188,7 +192,7 @@ export function createMicroFreakReader(out: MIDIOutput, opts: ReaderOptions = {}
     await wait(50)
     const back = await readPreset(index, CHUNKS_FULL, false, 0)
     if (!back || back.rows.length !== CHUNKS_FULL) return { ok: false, stage: 'verify', previous, error: 'written, but the read-back failed' }
-    const bad = back.rows.findIndex((r, i) => r.some((b, k) => b !== p.rows[i][k]))
+    const bad = back.rows.findIndex((r, i) => r.some((b, k) => b !== rows[i][k]))
     if (bad >= 0) return { ok: false, stage: 'verify', previous, error: `written, but row ${bad} reads back different` }
     if ((back.name ?? '') !== name) return { ok: false, stage: 'verify', previous, error: `written, but the name reads "${back.name}"` }
     return { ok: true, previous }

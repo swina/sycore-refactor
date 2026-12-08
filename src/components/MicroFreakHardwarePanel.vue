@@ -177,8 +177,9 @@ function spiceDown(e) {
 }
 
 // the panel is drawn at W×H and scaled to fit the window (width and height), so the
-// editor's status line stays in view; below 0.5 the body scrolls instead
-const W = 1020, H = 560
+// editor's status line stays in view; below 0.5 the body scrolls instead. The Sequence section
+// (slot) never changes its size: it takes the room between Arp / Seq settings and Spice, scrolling in it
+const W = 1020, H = 664
 const host = ref(null)
 const scale = ref(1)
 let ro = null
@@ -203,7 +204,7 @@ const rows = {
 <template>
   <div ref="host" class="w-full h-full">
     <div :style="{ width: `${W * scale}px`, height: `${H * scale}px` }" class="mx-auto">
-      <div class="mf-panel origin-top-left" :style="{ width: `${W}px`, height: `${H}px`, transform: `scale(${scale})` }">
+      <div class="mf-panel origin-top-left flex flex-col" :style="{ width: `${W}px`, height: `${H}px`, transform: `scale(${scale})` }">
         <!-- Top: logo + display -->
         <div class="flex items-center justify-between px-6 pt-3 h-[112px]">
           <div class="flex items-center gap-8">
@@ -419,8 +420,12 @@ const rows = {
           </div>
         </div>
 
+        <!-- Row 4: Sequence (the editor's MicroFreakSequenceView) -->
+        <div v-if="$slots.sequence" class="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-6 mt-2 pb-1" data-mf-panel-seq><slot name="sequence" /></div>
+        <div v-else class="flex-1" />
+
         <!-- Bottom strip: Spice -->
-        <div class="absolute left-0 right-0 bottom-0 h-[58px] mf-strip flex items-center px-6 gap-4">
+        <div class="shrink-0 h-[30px] mf-strip flex items-center px-6 gap-4">
           <span class="text-[11px] font-bold tracking-widest text-amber-200/80">SPICE</span>
           <div class="relative w-[260px] h-[18px] rounded bg-black/60 border border-amber-700/60 cursor-ew-resize" :class="knobMark('spice')" :title="`Spice — CC ${P.spice.cc} (right-click: MIDI Learn)`" @mousedown.prevent="spiceDown" @contextmenu.prevent="learnKnob($event, 'spice')">
             <div class="absolute inset-y-0 left-0 rounded" :style="{ width: `${(values.spice / 127) * 100}%`, background: ring('spice'), opacity: 0.75 }" />

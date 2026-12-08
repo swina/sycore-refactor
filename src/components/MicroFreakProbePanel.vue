@@ -1,6 +1,7 @@
 <script setup>
 // MicroFreak preset read probe — checks, on a real unit, what the
-// reverse-engineered SysEx read gives back. Read-only: it never writes.
+// reverse-engineered SysEx read gives back. Read-only, but for the Mark test (it writes one test preset
+// on an Init slot, as the editor's Write does: guarded, read back).
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { Download, Loader2, Square, Search, ListOrdered } from 'lucide-vue-next'
 import { midiService } from '@/core/midi/midi-service'
@@ -9,6 +10,11 @@ import {
 } from '@/lib/microfreak/sysex'
 import { createMicroFreakReader, microFreakOutput } from '@/lib/microfreak/reader'
 import { sequenceFromRows, MOD_TARGETS } from '@/lib/microfreak/sequence'
+import { markRows, checkMarks, nameReplyFields, MARK_NAME } from '@/lib/microfreak/mark-probe'
+import { BUNDLED_INIT_TEMPLATE } from '@/lib/microfreak/init-template'
+import { mfSlotLayout } from '@/lib/microfreak/layout'
+import { mySlots } from '@/lib/microfreak/backup'
+import { firstWritableSlot, parseReply } from '@/lib/microfreak/sysex'
 
 // embedded: inside the MicroFreak Editor (its device and slot as the start values; busy: the editor
 // is talking to the synth, no read meanwhile)
@@ -163,6 +169,120 @@ function download(text, filename) {
   URL.revokeObjectURL(a.href)
 }
 
+// ── Mark test (2026-12-07): does a mark in the zones no dump uses survive the unit's own save? ──
+const markSlot = ref(firstWritableSlot(mfSlotLayout.value) ?? 512)
+const markResult = ref(null)        // [{ zone, label, state, read }]
+const nameSlots = ref('')
+const nameRows = ref([])            // [{ slot, name, fields }]
+
+async function writeMarked() {
+  log.value = []; markResult.value = null
+  if (!BUNDLED_INIT_TEMPLATE) { note('No Init template shipped: nothing to write.'); return }
+  const r = await begin()
+  if (!r) return
+  const slot = Math.max(1, Math.min(PRESET_SLOTS, markSlot.value | 0))
+  const opts = { verify: true, layout: mfSlotLayout.value, mine: Object.keys(mySlots.value).map(Number), mark: false }
+  const preset = { name: MARK_NAME, category: 0, rows: markRows(BUNDLED_INIT_TEMPLATE) }
+  try {
+    note(`Writing "${MARK_NAME}" (marked) to slot ${slot}…`)
+    let w = await r.writePreset(slot - 1, preset, opts)
+    // the test again on its own slot: over it, no question
+    if (!w.ok && w.stage === 'guard' && (w.previous ?? '').trim() === MARK_NAME) w = await r.writePreset(slot - 1, preset, { ...opts, overwrite: true })
+    note(w.ok ? `Written and read back identical: slot ${slot} "${MARK_NAME}", the marks in. Now on the MicroFreak: load ${slot}, turn a knob, Save on ${slot}; then Check marks.` : `Not written: ${w.error}`)
+  } catch (e) {
+    note(`Error: ${e?.message ?? e}`)
+  } finally {
+    end()
+  }
+}
+
+async function checkMarked() {
+  log.value = []; markResult.value = null
+  const r = await begin()
+  if (!r) return
+  const slot = Math.max(1, Math.min(PRESET_SLOTS, markSlot.value | 0))
+  try {
+    note(`Reading slot ${slot}…`)
+    const p = await r.readPreset(slot - 1, CHUNKS_FULL)
+    if (!p || p.rows.length !== CHUNKS_FULL) { note('Read incomplete.'); return }
+    dump.value = { ...p, replies: [...r.replies], readAt: new Date().toISOString() }
+    markResult.value = checkMarks(p.rows)
+    note(`Slot ${slot} "${p.name}": ${markResult.value.map(m => `${m.zone} ${m.state}`).join(' · ')}.`)
+  } catch (e) {
+    note(`Error: ${e?.message ?? e}`)
+  } finally {
+    end()
+  }
+}
+
+async function readNameFields() {
+  log.value = []; nameRows.value = []
+  // "1, 300, 440-470": slots and ranges
+  const list = [...new Set(nameSlots.value.split(/[\s,;]+/).flatMap(t => {
+    const m = /^(\d+)-(\d+)$/.exec(t)
+    if (!m) return [Number(t)]
+    const [a, b] = [Number(m[1]), Number(m[2])].sort((x, y) => x - y)
+    return Array.from({ length: Math.min(512, b - a + 1) }, (_, i) => a + i)
+  }).filter(n => Number.isInteger(n) && n >= 1 && n <= PRESET_SLOTS))]
+  if (!list.length) { note('Give the slots, e.g. 1, 300, 449, 512.'); return }
+  const r = await begin()
+  if (!r) return
+  try {
+    for (const slot of list) {
+      if (r.stopped) break
+      r.clearReplies()
+      const name = await r.readName(slot - 1)
+      if (name === undefined) { note(`Slot ${slot}: no reply.`); break }
+      const raw = r.replies.map(h => h.split(' ').map(x => parseInt(x, 16))).find(b => parseReply(b)?.kind === 'name')
+      nameRows.value = [...nameRows.value, { slot, name, fields: raw ? nameReplyFields(raw) : '—' }]
+    }
+    note(`${nameRows.value.length} name replies read.`)
+  } catch (e) {
+    note(`Error: ${e?.message ?? e}`)
+  } finally {
+    end()
+  }
+}
+
+// Can chunk 42 (SY.CORE's mark, own-mark.ts) be asked for directly — name + ID, then that one chunk — or only after
+// 0..41? Direct: the Sync can tell a My preset with one request more per slot.
+const chunkTest = ref(null)         // { slot, direct, inOrder, same, msDirect, msInOrder }
+async function testDirectChunk() {
+  log.value = []; chunkTest.value = null
+  const r = await begin()
+  if (!r) return
+  const slot = Math.max(1, Math.min(PRESET_SLOTS, markSlot.value | 0))
+  try {
+    note(`Slot ${slot}: chunks 0..42 in order…`)
+    let t = performance.now()
+    const full = await r.readPreset(slot - 1, 43)
+    const msInOrder = Math.round(performance.now() - t)
+    if (!full || full.rows.length !== 43) { note('Read in order incomplete.'); return }
+    note(`Slot ${slot}: name + ID, then chunk 42 only…`)
+    t = performance.now()
+    const head = await r.readPreset(slot - 1, 0)
+    const one = head ? await r.readChunks(42, 43) : []
+    const msDirect = Math.round(performance.now() - t)
+    const direct = one[0] ?? null
+    const same = !!direct && direct.every((b, k) => b === full.rows[42][k])
+    // what came back may be chunk 0 (the counter is not an address): say so
+    const isChunk0 = !!direct && direct.every((b, k) => b === full.rows[0][k])
+    chunkTest.value = { slot, same, isChunk0, msDirect, msInOrder, direct: direct ? hex(direct) : null, inOrder: hex(full.rows[42]) }
+    note(same ? `Chunk 42 read directly = in order (${msDirect} ms vs ${msInOrder} ms): the Sync can check the mark with one request per slot.`
+      : !direct ? 'Chunk 42 asked directly: no reply.'
+      : isChunk0 ? 'Chunk 42 asked directly: the unit sent chunk 0 — only in order.'
+      : 'Chunk 42 asked directly: another row came back — only in order.')
+  } catch (e) {
+    note(`Error: ${e?.message ?? e}`)
+  } finally {
+    end()
+  }
+}
+
+function exportMarkTest() {
+  download(JSON.stringify({ slot: markSlot.value, marks: markResult.value, chunkTest: chunkTest.value, names: nameRows.value, dump: dump.value, at: new Date().toISOString() }, null, 2), `microfreak-mark-test_${new Date().toISOString().slice(11, 19).replace(/:/g, '')}.json`)
+}
+
 let unsubState = null
 onMounted(() => {
   refreshPorts()
@@ -225,6 +345,54 @@ onUnmounted(() => { unsubState?.(); end() })
           <Download class="w-3.5 h-3.5" /> Export scan
         </button>
         <span class="text-[10px] text-neutral-400 font-mono">{{ status }}</span>
+      </section>
+
+      <section class="bg-neutral-900 border border-violet-500/30 rounded-xl p-3 flex flex-col gap-2" data-mf-mark-test>
+        <h4 class="text-[10px] font-black uppercase tracking-widest text-violet-300">Mark test <span class="text-neutral-500 normal-case tracking-normal">· does the unit keep a mark of SY.CORE's?</span></h4>
+        <p class="text-[11px] text-neutral-400 leading-snug">
+          1 · Write a test preset "{{ MARK_NAME }}" (the Init sound) on an Init slot, with a mark in the parts of the dump the unit doesn't use.
+          2 · On the MicroFreak: load that slot, turn any knob, <b>Save on the same slot</b> (keep the name).
+          3 · Check marks: read it back. Then Export results and send me the file.
+        </p>
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="flex items-center gap-1 text-[10px] text-neutral-500">Slot
+            <input v-model.number="markSlot" type="number" min="1" :max="PRESET_SLOTS" class="w-16 bg-neutral-950 border border-neutral-700 rounded px-1.5 py-0.5 font-mono text-xs text-violet-300" />
+          </label>
+          <button @click="writeMarked" :disabled="busy || !outName || props.busy" data-mf-mark-write
+            class="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-black text-[11px] font-bold disabled:opacity-40">1 · Write test preset</button>
+          <button @click="checkMarked" :disabled="busy || !outName || props.busy" data-mf-mark-check
+            class="px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-[11px] disabled:opacity-40">3 · Check marks</button>
+          <button @click="testDirectChunk" :disabled="busy || !outName || props.busy" data-mf-mark-chunk
+            title="Reads chunk 42 of the slot in order, then asks for it directly (name + ID, then chunk 42): the same row → the Sync can tell SY.CORE's presets cheaply"
+            class="px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-[11px] disabled:opacity-40">Chunk 42 direct?</button>
+        </div>
+        <table v-if="markResult" class="text-[11px] font-mono">
+          <tr v-for="m in markResult" :key="m.zone">
+            <td class="pr-3 text-neutral-400">{{ m.label }}</td>
+            <td class="pr-3 font-bold" :class="m.state === 'kept' ? 'text-emerald-400' : m.state === 'cleared' ? 'text-rose-400' : 'text-amber-300'">{{ m.state }}</td>
+            <td class="text-neutral-600">{{ m.read }}</td>
+          </tr>
+        </table>
+        <p v-if="chunkTest" class="text-[11px] font-mono" :class="chunkTest.same ? 'text-emerald-400' : 'text-amber-300'">
+          Chunk 42 direct: {{ chunkTest.same ? 'same as in order' : chunkTest.isChunk0 ? 'chunk 0 came back' : chunkTest.direct ? 'another row' : 'no reply' }} · {{ chunkTest.msDirect }} ms vs {{ chunkTest.msInOrder }} ms in order
+        </p>
+        <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-neutral-800">
+          <label class="flex items-center gap-1 text-[10px] text-neutral-500" title="A factory preset (e.g. 1, 300), an Init slot, one saved on the unit, one written by MIDI Control Center, the test slot">Name replies of slots
+            <input v-model="nameSlots" placeholder="1, 300, 440-512" class="w-48 bg-neutral-950 border border-neutral-700 rounded px-1.5 py-0.5 font-mono text-xs text-violet-300" />
+          </label>
+          <button @click="readNameFields" :disabled="busy || !outName || props.busy" data-mf-mark-names
+            class="px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-[11px] disabled:opacity-40">Read</button>
+          <button v-if="markResult || nameRows.length || chunkTest" @click="exportMarkTest" data-mf-mark-export
+            class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-[11px]"><Download class="w-3 h-3" /> Export results</button>
+        </div>
+        <table v-if="nameRows.length" class="text-[11px] font-mono">
+          <tr class="text-neutral-600"><td class="pr-3 text-right">slot</td><td class="pr-3">name</td><td>bytes 9..20 (bank prog · 11..18 · cat 33)</td></tr>
+          <tr v-for="n in nameRows" :key="n.slot">
+            <td class="pr-3 text-right text-neutral-500">{{ n.slot }}</td>
+            <td class="pr-3">{{ n.name ?? '—' }}</td>
+            <td class="text-violet-300">{{ n.fields }}</td>
+          </tr>
+        </table>
       </section>
 
       <section v-if="log.length" class="bg-neutral-950 border border-neutral-800 rounded-xl p-3 font-mono text-[10px] text-neutral-400">

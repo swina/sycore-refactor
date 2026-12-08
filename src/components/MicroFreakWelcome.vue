@@ -60,7 +60,7 @@ const emit = defineEmits(['allow-sysex', 'generate', 'close'])
     <div class="flex items-center gap-3 pt-1">
       <button :disabled="!found || !sysex || busy"
         class="flex items-center gap-2 px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[12px] font-black uppercase tracking-wider disabled:opacity-40"
-        title="A new Pad, made by SY.CORE, written on the MicroFreak's first free Init slot (Sound Design › Generate)"
+        title="A new Pad, made by SY.CORE, written on the MicroFreak's first free Init slot (New preset › Generate)"
         @click="emit('generate')">
         <Sparkles class="w-4 h-4" /> Generate a Pad
       </button>
