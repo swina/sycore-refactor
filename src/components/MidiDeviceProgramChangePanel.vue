@@ -26,6 +26,7 @@ import { MidiSource, midiService } from '@/core/midi/midi-service'
 import { FM1_OUTPUT, fm1Firmware } from '@/lib/fm1-bridge'
 import { fm1PartChannels } from '@/lib/fm1-firmwares'
 import catalogIndex from '@/data/program_change/program_change.json'
+import { catalogKeyOf } from '@/constants/pc-templates'
 import { catalogPcAddress } from '@/lib/pc-address'
 import { createMicroFreakReader, microFreakOutput } from '@/lib/microfreak/reader'
 import { bankFromScan, slotLayoutFromScan } from '@/lib/microfreak/sysex'
@@ -226,16 +227,11 @@ function selectHistoryPreset(preset) {
 // Standard JSON, Kawai K1, Roland S-1) never show one at all. Devices with
 // no template assigned (unset — nobody has migrated them yet) keep today's
 // fuzzy-match behavior unchanged.
-const TEMPLATE_CATALOG_KEY = {
-  mfprojz: 'Arturia MicroFreak',
-  seqtrak: 'SEQTRAK-1',
-  'sycore-fmos': 'SY.CORE FMOS',
-}
 const catalogDevice = computed(() => {
   const dn = selectedDeviceName.value?.toLowerCase() ?? ''
   if (!dn) return null
   const tmpl = selectedReg.value?.pcTemplate
-  if (tmpl) return TEMPLATE_CATALOG_KEY[tmpl] ?? null
+  if (tmpl) return catalogKeyOf(tmpl) // a template's catalog (catalog:<key>: a catalog device chosen in MIDI Devices)
   return Object.keys(catalogIndex).find(k =>
     dn.includes(k.toLowerCase()) || k.toLowerCase().includes(dn)
   ) ?? null

@@ -8,7 +8,7 @@ import { useDeviceRegistry } from '@/composables/useDeviceRegistry'
 import { useMidiStore } from '@/stores/useMidiStore'
 import { useUiStore } from '@/stores/useUiStore'
 import { useDeviceImages } from '@/composables/useDeviceImages'
-import { PC_TEMPLATES } from '@/constants/pc-templates'
+import { PC_TEMPLATES, CATALOG_TEMPLATES } from '@/constants/pc-templates'
 import { ccTemplateFor } from '@/constants/cc-templates'
 
 const { devices, setDeviceType, removeDevice, clearOffline } = useDeviceRegistry()
@@ -333,6 +333,9 @@ const sortedDevices = computed(() =>
               >
                 <option value="" class="bg-black">— Auto (legacy) —</option>
                 <option v-for="t in PC_TEMPLATES" :key="t.id" :value="t.id" class="bg-black">{{ t.label }}</option>
+                <optgroup v-if="CATALOG_TEMPLATES.length" label="Built-in catalog (program_change.json)" class="bg-black">
+                  <option v-for="t in CATALOG_TEMPLATES" :key="t.id" :value="t.id" class="bg-black" :title="t.description">{{ t.label }}</option>
+                </optgroup>
               </select>
             </div>
 
@@ -469,6 +472,12 @@ const sortedDevices = computed(() =>
                   >
                     <option value="" class="bg-black">— Auto (legacy) —</option>
                     <option v-for="t in PC_TEMPLATES" :key="t.id" :value="t.id" class="bg-black">{{ t.label }}</option>
+                    <optgroup v-if="CATALOG_TEMPLATES.length" label="Built-in catalog (program_change.json)" class="bg-black">
+                      <option v-for="t in CATALOG_TEMPLATES" :key="t.id" :value="t.id" class="bg-black" :title="t.description">{{ t.label }}</option>
+                    </optgroup>
+                <optgroup v-if="CATALOG_TEMPLATES.length" label="Built-in catalog (program_change.json)" class="bg-black">
+                  <option v-for="t in CATALOG_TEMPLATES" :key="t.id" :value="t.id" class="bg-black" :title="t.description">{{ t.label }}</option>
+                </optgroup>
                   </select>
                 </div>
               </div>

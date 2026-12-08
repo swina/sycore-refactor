@@ -6,7 +6,9 @@
  */
 
 /** Per-device Program Change bank/patch template — see src/constants/pc-templates.ts */
-export type PcTemplateId = 'mfprojz' | 'roland-s1' | 'emulatorx3' | 'seqtrak' | 'json' | 'kawai-k1' | 'access-virus' | 'arturia' | 'sycore-fmos';
+export type PcTemplateId = 'mfprojz' | 'roland-s1' | 'emulatorx3' | 'seqtrak' | 'json' | 'kawai-k1' | 'access-virus' | 'arturia' | 'sycore-fmos'
+  /** a device of the built-in catalog (src/data/program_change/program_change.json), by its key */
+  | `catalog:${string}`;
 
 /** Last-sent Program Change state for one channel of a device — written by
  *  MidiDeviceProgramChangePanel.vue's recordChannelState(), read back to

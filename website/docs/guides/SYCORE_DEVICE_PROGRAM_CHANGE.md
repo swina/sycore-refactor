@@ -12,10 +12,77 @@
 | Mode | Trigger condition | Description |
 |---|---|---|
 | **Catalog mode** | Device name matches a key in `program_change.json` | Browse built-in sound banks with search/filter; one-click send. |
-| **PC Template mode** | Device has an assigned PC Template | Shows only that template's relevant catalog/import UI for the device. Templates include: Arturia MicroFreak, Roland S-1 Sound Engine, E-MU Emulator X3, Yamaha SEQTRAK, Kawai K1, Access Virus, Standard JSON. Devices with no template keep the default behavior. |
+| **PC Template mode** | Device has an assigned PC Template | Shows only that template's relevant catalog/import UI for the device. Templates include: Arturia MicroFreak, Roland S-1 Sound Engine, E-MU Emulator X3, Yamaha SEQTRAK, Kawai K1, Access Virus, Standard JSON, and every other device of the built-in catalog (e.g. NUX Mighty). Devices with no template keep the default behavior. |
 | **User-bank mode** | A user-imported bank is active | Same UX as catalog, but populated from local user data from any supported import format. |
 | **UI Device mode** | Device is routed from `MidiSource.UI` | Shows the app's internal Sound Library (preset history) instead of external catalogs. |
 | **Manual fallback** | No template assigned, no catalog match, no user banks | Raw MSB/LSB/PC number inputs with a Send button. |
+
+---
+
+## Your device's presets — two ways
+
+### 1. Import a JSON bank (in the app, no files to place)
+
+For one device (a synth, a virtual instrument, a multi-effect): the list stays in this browser.
+
+1. **MIDI Devices** › the device › **PC Template: Standard JSON**.
+2. Open **Multi Sound** on it (the **↗** on its card in MIDI Flow, or pick it in the panel's device list).
+3. **Import JSON** › the file › name the bank (the file's name by default) › Save.
+4. Its presets are in Multi Sound and in the **Virtual Device** of that device, with their categories.
+
+The file:
+
+```json
+[
+  { "pc": 1, "name": "Classic Lead", "category": "Lead" },
+  { "pc": 2, "name": "Warm Pad", "category": "Pad", "bankmsb": 1 }
+]
+```
+
+| Field | |
+|---|---|
+| `pc` | **1–128** — 1 is Program Change 0 on the wire. |
+| `name` | Required. |
+| `category` | Optional: the categories of the Virtual Device and the filter. |
+| `bankmsb` | Optional: Bank Select MSB (CC 0). The LSB (CC 32) is 0. |
+
+Entries without a valid `pc` or `name` are left out. **One bank goes to every device with the same PC Template**: two virtual instruments on "Standard JSON" get the same banks — leave the other one on *Auto*.
+
+### 2. Make a Program Change Template (built into SY.CORE)
+
+For a device every user may have: its presets ship with the app and the device gets its own **PC Template** in MIDI Devices.
+
+1. **The presets file** in `public/data/program_change/<folder>/` — e.g. `public/data/program_change/nux_mighty/presets.json`. It must be under `public/` (the panel downloads it from there); a copy under `src/data` alone is not seen.
+2. **The entry** in `src/data/program_change/program_change.json`: the device's name, its banks, each bank's file and how its fields read:
+
+```json
+"NUX Mighty": {
+    "Factory": {
+        "data": "./nux_mighty/presets.json",
+        "msb": false,
+        "lsb": false,
+        "category_field": "category",
+        "program_field": "pc",
+        "program_base": -1,
+        "offset": false,
+        "bank_size": false
+    }
+}
+```
+
+| Key | |
+|---|---|
+| the device's name (`"NUX Mighty"`) | The template's name in MIDI Devices. |
+| the bank's name (`"Factory"`) | One per bank (a device can have several: SEQTRAK's AWM2, DX, Drums, Sampler). |
+| `data` | `./<folder>/<file>.json`, under `public/data/program_change/`. |
+| `program_field` | The field holding the program: `"pc"` for files as in way 1, `"program"` for others. |
+| `program_base` | Added to it to get the 0-based Program Change: **-1** when it counts from 1 (`pc` 1–128), **0** when from 0. |
+| `msb` / `lsb` | `true`: send the preset's own `msb` / `lsb` fields as Bank Select; `false`: MSB = program ÷ 128, LSB 0. |
+| `category_field` | The field with the category (`"category"`). |
+
+3. **Run the app again** (dev server: it reloads by itself; deployed: a new build). The device appears in **MIDI Devices › PC Template** under **Built-in catalog**. Pick it on your device (whatever its port is called — e.g. "NUX NMP-03"): Multi Sound and the Virtual Device show its banks.
+
+Without a template picked (*Auto*), a catalog device is found only when the port's name contains its name (or the other way round): "NUX NMP-03" is not "NUX Mighty", so pick the template.
 
 ---
 
@@ -85,6 +152,10 @@ Sound data files are lazy-loaded at runtime via `fetch()` when a bank is selecte
 |---|---|
 | `Arturia MicroFreak` | New Presets 4 |
 | `SEQTRAK-1` | AWM2, DX, Drums, Sampler |
+| `SY.CORE FMOS` | Factory |
+| `NUX Mighty` | Factory |
+
+A catalog device without a template of its own is also a **PC Template** (`catalog:<key>`, under *Built-in catalog* in MIDI Devices) — see *Make a Program Change Template* above.
 
 User-imported banks are device-scoped and stored client-side; they are visually distinguished with a teal color scheme and a `FolderOpen` icon.
 

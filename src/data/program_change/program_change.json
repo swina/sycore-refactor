@@ -64,5 +64,17 @@
             "offset": false,
             "bank_size": false
         }
+    },
+    "NUX Mighty": {
+        "Factory": {
+            "data": "./nux_mighty/presets.json",
+            "msb": false,
+            "lsb": false,
+            "category_field": "category",
+            "program_field": "pc",
+            "program_base": -1,
+            "offset": false,
+            "bank_size": false
+        }
     }
 }

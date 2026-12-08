@@ -8,6 +8,7 @@
  * Change panel's per-template branching, so they can't drift out of sync.
  */
 import type { PcTemplateId } from '@/types/midi'
+import catalogIndex from '@/data/program_change/program_change.json'
 
 export interface PcTemplateMeta {
   id: PcTemplateId
@@ -26,3 +27,32 @@ export const PC_TEMPLATES: PcTemplateMeta[] = [
   { id: 'sycore-fmos', label: 'SY.CORE FMOS (FM-1)',     description: "SY.CORE's own FM-1 firmware: every engine's factory presets (Bank Select = engine, then Program Change)." },
   { id: 'arturia',    label: 'Arturia Analog Lab',        description: 'Import Analog Lab playlists from an Arturia db.db3 database — every playlist becomes its own bank.' },
 ]
+
+/** The built-in catalog's devices a template above already shows (their key in program_change.json). */
+export const TEMPLATE_CATALOG_KEY: Partial<Record<PcTemplateId, string>> = {
+  mfprojz: 'Arturia MicroFreak',
+  seqtrak: 'SEQTRAK-1',
+  'sycore-fmos': 'SY.CORE FMOS',
+}
+
+/** A catalog device as a PC Template: `catalog:<its key>`. */
+export const catalogTemplateId = (key: string): PcTemplateId => `catalog:${key}`
+/** The catalog key a template shows (a template above, or `catalog:<key>`); null: none. */
+export function catalogKeyOf(tmpl: string | null | undefined): string | null {
+  if (!tmpl) return null
+  if (tmpl.startsWith('catalog:')) {
+    const key = tmpl.slice('catalog:'.length)
+    return key in catalogIndex ? key : null
+  }
+  return TEMPLATE_CATALOG_KEY[tmpl as PcTemplateId] ?? null
+}
+
+/** Every other device of the catalog (program_change.json), as a PC Template: one added there shows up
+ *  in MIDI Devices' PC Template without a code change. Its files go in public/data/program_change/. */
+export const CATALOG_TEMPLATES: PcTemplateMeta[] = Object.keys(catalogIndex)
+  .filter(key => !Object.values(TEMPLATE_CATALOG_KEY).includes(key))
+  .map(key => ({
+    id: catalogTemplateId(key),
+    label: key,
+    description: `Built-in catalog: ${Object.keys((catalogIndex as Record<string, object>)[key]).join(', ')} (program_change.json).`,
+  }))
