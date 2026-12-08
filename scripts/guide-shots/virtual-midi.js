@@ -10,7 +10,9 @@ function installVirtualMidi({ unit = null, ports = { inputs: [], outputs: [] } }
   const NAME = [...(ports.outputs ?? [])].find(n => /microfreak/i.test(n)) ?? 'MicroFreak'
   const mkPort = (name, type, i) => ({
     id: `v-${type}-${i}`, name, manufacturer: '', type, state: 'connected', connection: 'open', version: '1',
-    onmidimessage: null, onstatechange: null, send() {}, clear() {},
+    onmidimessage: null, onstatechange: null, clear() {},
+    // what was sent, by port and status (window.__midiSent: for checks run on the virtual ports)
+    send(data) { const k = name + ':' + (data[0] >= 0xf0 ? data[0] : data[0] & 0xf0); const c = (window.__midiSent ??= {}); c[k] = (c[k] ?? 0) + 1 },
     addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true },
     open() { return Promise.resolve(this) }, close() { return Promise.resolve(this) },
   })

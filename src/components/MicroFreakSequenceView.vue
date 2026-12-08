@@ -43,6 +43,11 @@ const open = ref(false)
 watch(() => props.preset, () => { open.value = false })
 
 const midiStore = useMidiStore()
+// the unit's port as registered: SYNC (clock) / TRSP (Start / Stop) — what its own sequences follow
+const syncState = computed(() => {
+  const reg = midiStore.routingConfig?.registrations?.[props.device]
+  return reg ? { known: true, clock: !!(reg.outEnabled && reg.clock), transport: !!(reg.outEnabled && reg.transport) } : { known: false, clock: false, transport: false }
+})
 const saved = loadDraft()
 const from = ref(saved?.from ?? 'main')
 const s = ref({ ...(saved?.settings ?? settingsFromEngine(useSequencerEngine('main'))) })
@@ -272,6 +277,13 @@ const rowLbl = 'w-12 shrink-0 text-[9px] font-black uppercase tracking-widest te
     </div>
 
     <template v-if="open">
+      <!-- how the unit's own sequences follow SY.CORE: TRSP (Start / Stop) starts them with every Play; SYNC alone keeps them on tempo, played from the keys -->
+      <p class="mt-1.5 text-[10px] leading-snug" :class="syncState.transport ? 'text-amber-300/90' : 'text-neutral-500'" data-mf-seq-sync-note>
+        <template v-if="!syncState.known">The MicroFreak's sequences follow SY.CORE's clock with <b>SYNC</b> on in MIDI Flow; with <b>TRSP</b> on they also start at every Play.</template>
+        <template v-else-if="syncState.transport">TRSP is on: the MicroFreak's sequence starts by itself at every Play. To play it from the keys, turn <b>TRSP off</b> and keep <b>SYNC on</b> (its card in MIDI Flow) — on tempo, started by you.</template>
+        <template v-else-if="syncState.clock">SYNC on, TRSP off: its sequences follow SY.CORE's tempo and start from the keys.</template>
+        <template v-else>SYNC is off: its sequences run on the MicroFreak's own tempo. Turn <b>SYNC on</b> (its card in MIDI Flow) to have them on SY.CORE's tempo.</template>
+      </p>
       <!-- the steps, as the Sequencer's lanes: bar at its pitch (drag: the note), the note, velocity, Cutoff, M (mute) -->
       <div v-if="pages > 1" class="mt-2 flex items-center gap-1 text-[9px]" data-mf-seq-pages>
         <span class="text-neutral-500 uppercase mr-1">{{ page * PAGE + 1 }}–{{ Math.min((page + 1) * PAGE, shown.length) }} / {{ shown.length }}</span>

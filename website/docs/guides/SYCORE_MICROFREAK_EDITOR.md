@@ -181,6 +181,8 @@ After a write the synth plays that slot, Filter Amt is sent again, and the prese
 
 ## Sequences
 
+> **Clock and Start: how the MicroFreak's own sequences follow SY.CORE.** With **TRSP** (Start / Stop) on, the MicroFreak's sequence **starts by itself at every Play** of SY.CORE (any app playing). To **play the sequences from the keys**, turn **TRSP off** and keep **SYNC on** (the MicroFreak's card in MIDI Flow): they stay on SY.CORE's tempo and start when you play. SYNC off: they run on the MicroFreak's own tempo. The Sequence Generator, opened, says which of the three is set now; **Clock & sync** (⟳ in the footer) lists every device's Clock and Start / Stop.
+
 ### The Sequence Generator
 
 **Sequence Generator** is a section of the panel, under Arp / Seq settings: it makes a **new** pattern for the MicroFreak, apart from the Sequencer — it does not show the preset's own Seq A / B unless you load one (below). It is folded to its title row (click the arrow to open it), and folds again each time the preset changes; Preview and GEN work folded too.

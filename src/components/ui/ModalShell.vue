@@ -4,7 +4,7 @@ import { X } from 'lucide-vue-next'
 
 const props = defineProps({
   title:  { type: String, default: '' },
-  size:   { type: String, default: 'md' },   // sm | md | lg | full
+  size:   { type: String, default: 'md' },   // sm | md | lg | xl | full
   zClass: { type: String, default: 'z-modal' },
   // a minimal header: one small line, little padding (small settings modals)
   minimal: { type: Boolean, default: false },
@@ -16,6 +16,7 @@ const sizeMap = {
   sm:   'max-w-sm',
   md:   'max-w-md',
   lg:   'max-w-2xl',
+  xl:   'max-w-5xl',
   full: 'w-full h-full max-h-full rounded-none',
 }
 

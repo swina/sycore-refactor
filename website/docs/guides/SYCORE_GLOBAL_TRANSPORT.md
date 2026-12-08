@@ -1,14 +1,28 @@
 # Global Transport
 
-**Purpose:** Centralized playback coordinator that synchronizes multiple sequencers and sound engines to a shared Tone.js transport clock.
+> SY.CORE's own clock: it runs while any app plays. Each workspace has its own **Play**; the footer has **Stop** and the **Clock & sync** settings.
 
-## Overview
+## What the user sees
 
-The Global Transport replaces each sequencer managing its own Tone.Transport lifecycle with a shared coordinator. When any synced sequencer starts or stops, it acquires or releases a reference count on the transport. This ensures that:
+**Footer:** **Stop** · the **Clock & sync** button (⟳) · the position · **BPM**.
 
-- The transport stays running as long as at least one sequencer is active
-- The transport stops automatically when the last sequencer releases it
-- Sequencers that join after the transport is running can align to the next bar boundary
+- **Stop** stops every app and sends a MIDI Stop to the devices. Right-click: MIDI Learn (a Play All learned on a controller before still works: Play All / Stop All).
+- There is no Play All button any more: you play from each workspace (Studio's rows, Performance's Rig Controls / song, Arranger's Preview…).
+- **MIDI Start + Clock follow what plays**: when the first app starts, a **MIDI Start** goes out and the **clock** runs at the BPM to every device with **SYNC** (clock) / **TRSP** (Start / Stop) on; when the last app stops, a **MIDI Stop**. Not while following an external clock (Live, SY.CORE Link, a MIDI input): its clock is forwarded instead (*Forward clock to devices*).
+
+**Clock & sync** (⟳, a window: settings on the left, the devices on the right):
+
+| Setting | What it does |
+|---|---|
+| **Arm Record** | Records (MIDI Capture) when the transport starts — an app played, or the external clock's Start — and stops with it. The number: beats to wait. |
+| **Count-in** | Off / 1 / 2 bars before a Play on SY.CORE's own clock (Rig Controls, Instrument Cockpit, a learned Play All). Never on an external Start. |
+| **Clock › Source** | **Internal (INT)**: SY.CORE is the master. **EXT · Live (M4L)** (SY.CORE Link) or **EXT · a MIDI input**: follow it. |
+| **Start with the source's Play** | Only with an external source: which apps start on its Start (Step Sequencer, Sequencer, Chord Prog, Samples Machine, Drum Machine, Backing Track), each with its beats to wait; on the bar line. |
+| **On clock loss / Forward clock / Control Map** | As before (external source only). |
+| **Devices that get SY.CORE's clock** | A table: every device that gets SY.CORE's clock (CLK ●) and Start / Stop (TRSP ●) right now, by the same rules as the transport, with the MIDI Flow canvas' devices that get neither. The Note says why: *Clock twice → double tempo* (a port that gets it as an output and through a virtual instrument on it: turn SYNC off on one), *the clock source's loopback*, *Not in MIDI Flow (set in MIDI Devices)* — e.g. a controller still getting the clock —, *In MIDI Flow, SYNC / TRSP off*. A device that should follow and doesn't: SYNC / TRSP on its card in **MIDI Flow** (the link opens it). |
+| **SY.CORE Link** | The bridge to Ableton Live. |
+
+**Devices with their own sequencer** (MicroFreak, FM-1, SEQTRAK, a drum machine): with **TRSP** on their sequence starts at every Play; with **SYNC on and TRSP off** it follows the tempo and starts when you play it (from the keys).
 
 ## Architecture
 
@@ -30,12 +44,13 @@ The transport only stops when every participant has released it, preventing prem
 
 Located in the app footer, the TransportBar provides:
 
-- **Play All / Stop All button** — Starts or stops the global transport and triggers any synced sequencers
+- **Stop button** — stops every app (`stopAll`) and sends a MIDI Stop
 - **Position display** — Real-time bar:beat:sixteenth readout updated via `requestAnimationFrame`
 - **BPM input** — Controls the shared BPM (stored in `arpStore.arpBpm`)
-- **Sync configuration panel** (gear icon) — Toggles which apps are synced to the transport
+- **Clock & sync panel** (⟳) — see above
+- **MIDI Start + Clock** — `core/midi/clock-follows-play.ts`: a Start and the clock when `isRunning` turns on, a Stop when it turns off (not while following an external clock, not over a Start an app's Sync Transport sent)
 
-Right-click the Play All / Stop All button to MIDI Learn it via the context menu. This exposes `transport-play-all` as a MIDI-mappable action (see [MIDI Controller Designer](./SYCORE_MIDI_CONTROLLER_DESIGNER.md)).
+Right-click the Stop button to MIDI Learn it via the context menu. This exposes `transport-play-all` as a MIDI-mappable action (see [MIDI Controller Designer](./SYCORE_MIDI_CONTROLLER_DESIGNER.md)).
 
 ## Sync to Transport
 
@@ -47,7 +62,7 @@ Three sequencers can be synced to the global transport:
 | `syncChordProgToTransport` | Chord Prog Sequencer | `cp-start` / `cp-stop` |
 | `syncDrumMachineToTransport` | Drum Machine | `timeline-dm-start` / `timeline-dm-stop` |
 
-When **Play All** is pressed:
+When **Play All** runs (an external clock's Start, a learned Play All, the Live Timeline, Rig Controls' Play):
 1. `forceStopAll()` resets the transport to bar 0
 2. `acquireTransport()` starts Tone.Transport
 3. Each synced app receives its start event
@@ -62,7 +77,7 @@ When the transport is already running and a synced sequencer starts playing inde
 
 ### Count-in
 
-**Count-in** (sync panel, gear next to Play All): **Off / 1 bar / 2 bars**, remembered per user (`S1_SYNC_COUNT_IN`). A Play pressed in SY.CORE — Play All, its MIDI Learn, the Instrument Cockpit, Rig Controls' Play — first counts the bars (4/4, at the global BPM) as a full-screen countdown: the number of beats left, the downbeat in neon, one dot per beat. Then the apps start as usual. While counting, Play All reads `Count N`; Play again, Stop, or a click on the countdown cancels it and nothing starts. Visual only (no click sound). A Start from an external clock (Live's Play, a MIDI input's Start) start at once: the master owns the bar. Rig Controls' Play (Performance) counts in too when it plays Live (EXT, SY.CORE Link): the countdown at Live's tempo, then Live's Play is sent; the toolbar's Stop or a second press cancels it. `lib/count-in.ts`, `CountInOverlay.vue`.
+**Count-in** (Clock & sync panel): **Off / 1 bar / 2 bars**, remembered per user (`S1_SYNC_COUNT_IN`). A Play pressed in SY.CORE — Play All, its MIDI Learn, the Instrument Cockpit, Rig Controls' Play — first counts the bars (4/4, at the global BPM) as a full-screen countdown: the number of beats left, the downbeat in neon, one dot per beat. Then the apps start as usual. While counting, the footer's Stop reads `Count N`; Play again, Stop, or a click on the countdown cancels it and nothing starts. Visual only (no click sound). A Start from an external clock (Live's Play, a MIDI input's Start) start at once: the master owns the bar. Rig Controls' Play (Performance) counts in too when it plays Live (EXT, SY.CORE Link): the countdown at Live's tempo, then Live's Play is sent; the toolbar's Stop or a second press cancels it. `lib/count-in.ts`, `CountInOverlay.vue`.
 
 ### Sync Configuration
 

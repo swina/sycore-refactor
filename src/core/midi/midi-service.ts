@@ -517,6 +517,37 @@ export class MidiService {
     return targets;
   }
 
+  /**
+   * Who gets SY.CORE's clock / Start-Stop now, by the same rules as the transport (midi-transport.ts):
+   * the real outputs with Out + Clock / Transport on (not blocked: the clock source's loopback peer), and
+   * the virtual instruments (one per port). `doubled`: a port that gets the clock both as an output and
+   * through a virtual instrument on it — twice the tempo. For the clock settings' list.
+   */
+  syncReceivers(): { name: string; port: string | null; virtual: boolean; clock: boolean; transport: boolean; blocked: boolean; doubled: boolean }[] {
+    const regs = this.routingConfig?.registrations ?? {};
+    const rows: { name: string; port: string | null; virtual: boolean; clock: boolean; transport: boolean; blocked: boolean; doubled: boolean }[] = [];
+    const realClock = new Set<string>();
+    this.midiAccess?.outputs.forEach((out: any) => {
+      const c = regs[out.name];
+      if (!c?.outEnabled) return;
+      const blocked = !!this.syncOutputBlock?.(out.name);
+      const clock = !!c.clock && !blocked, transport = !!c.transport && !blocked;
+      if (clock) realClock.add(this.normPort(out.name));
+      rows.push({ name: out.name, port: out.name, virtual: false, clock, transport, blocked, doubled: false });
+    });
+    const clockV = new Set(this.getVirtualClockTargets()), transportV = new Set(this.getVirtualTransportTargets());
+    this.virtualOutputs.forEach((_fn, name) => {
+      const c = regs[name];
+      if (!c?.outEnabled) return;
+      const port = this.virtualOutputPorts.get(name) ?? null;
+      const blocked = !!this.syncOutputBlock?.(port ?? name);
+      const clock = clockV.has(name), transport = transportV.has(name);
+      rows.push({ name, port, virtual: true, clock, transport, blocked, doubled: clock && !!port && realClock.has(this.normPort(port)) });
+    });
+    for (const r of rows) if (!r.virtual && r.clock && rows.some(v => v.virtual && v.doubled && v.port && this.normPort(v.port) === this.normPort(r.name))) r.doubled = true;
+    return rows;
+  }
+
   getVirtualClockTargets(): string[] {
     return this.dedupedVirtualTargets('clock');
   }

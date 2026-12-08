@@ -941,7 +941,8 @@ function createChordProgEngine() {
 
   watch(() => store.isPlaying, (playing) => {
     if (midiStore.syncChordProgTransport) {
-      if (playing) midiStore.sendStart()
+      // (a Start already in force — another app playing, clock-follows-play.ts — is not sent again: it resets the devices)
+      if (playing) { if (!midiStore.isTransportPlaying) midiStore.sendStart() }
       else midiStore.sendStop()
     }
     if (syncStore.syncChordProgToAudioCapture) {
