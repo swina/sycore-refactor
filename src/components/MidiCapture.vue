@@ -14,6 +14,7 @@ import { applyThemeChords, applyThemeMelody } from '@/lib/theme-apply'
 import { SEQ_LANES, SEQ_LANE_CFG } from '@/lib/seq-lanes'
 import { noteLabel } from '@/lib/chord-detector'
 import { editNotesToClip, quantizeEditNotes, clipsToMidi } from '@/lib/rig-captures'
+import { notesInBox, snapDelta, clampMove, moveNotes, removeNotes } from '@/lib/piano-roll-select'
 import { MODE_SCALES } from '@/lib/chord-key'
 import { useRigCaptures } from '@/core/engines/rig-captures'
 import { HARMONY_LANES, HARMONY_LANE_LABEL, toggleHarmonyLane } from '@/lib/capture-harmony'
@@ -87,7 +88,7 @@ function setClipKey(patch) {
   const e = clipEdit.value
   if (e) captureStore.clipEdit = { ...e, key: { ...(e.key ?? { root: 0, scale: 'Major' }), ...patch } }
 }
-watch(clipEdit, v => { if (v) { clipMsg.value = ''; selectedNoteIdx.value = null; inlineEdit.value = null; nextTick(() => drawReviewPianoRoll()) } })
+watch(clipEdit, v => { if (v) { clipMsg.value = ''; selectedNoteIdx.value = null; setSelection([]); inlineEdit.value = null; nextTick(() => drawReviewPianoRoll()) } })
 // Quantize grid (sixteenths): 1/16, 1/8, 1/4; on a clip the note ends too
 const quantizeGrid = ref(1)
 const QUANTIZE_GRIDS = [[1, '1/16'], [2, '1/8'], [4, '1/4']]
@@ -108,7 +109,15 @@ const zoomX = ref(1)        // horizontal (time) zoom multiplier
 
 // Interaction state
 const ctxMenu = ref(null)        // { x, y, noteIdx }
-const selectedNoteIdx = ref(null) // index of selected note (shown red in piano roll)
+const selectedNoteIdx = ref(null) // the note in the editor below (the last one clicked); shown red with the others selected
+// Several notes selected (Shift+click, a box dragged on empty space, Ctrl+A): moved, edited, deleted together.
+// Indices into frozenNotes: cleared whenever the notes are replaced or reordered.
+const selected = ref(new Set())
+const setSelection = (idx) => { selected.value = new Set(idx) }
+// notes replaced from elsewhere (an import, a clip opened, the capture stopped): a selection past their end is dropped
+watch(() => frozenNotes.value.length, (len) => {
+  if ([...selected.value].some(i => i >= len) || (selectedNoteIdx.value ?? -1) >= len) { selectedNoteIdx.value = null; setSelection([]); inlineEdit.value = null }
+})
 const inlineEdit = ref(null)     // { pitch, velocity, duration } — live copy for the edit panel
 const isLooping = ref(false)
 const drag = ref(null) // { type, noteIdx?, startX, startY, origStartTime?, origPitch?, origMs? }
@@ -171,8 +180,25 @@ watch(inlineEdit, (val) => {
   if (inlineEditPaused || val === null || selectedNoteIdx.value === null) return
   const idx = selectedNoteIdx.value
   const notes = [...frozenNotes.value]
-  if (!notes[idx]) return
-  notes[idx] = { ...notes[idx], pitch: val.pitch, velocity: val.velocity, duration: val.duration }
+  const cur = notes[idx]
+  if (!cur) return
+  // several selected: what changed goes to all — Pitch moves them by the same step, Vel / Dur set on each
+  const others = [...selected.value].filter(i => i !== idx && notes[i])
+  if (others.length) {
+    const { dPitch } = clampMove(notes, [idx, ...others], 0, val.pitch - cur.pitch, -Infinity)
+    for (const i of others) {
+      notes[i] = {
+        ...notes[i],
+        pitch: notes[i].pitch + dPitch,
+        ...(val.velocity !== cur.velocity ? { velocity: val.velocity } : {}),
+        ...(val.duration !== cur.duration ? { duration: val.duration } : {}),
+      }
+    }
+    notes[idx] = { ...cur, pitch: cur.pitch + dPitch, velocity: val.velocity, duration: val.duration }
+    if (cur.pitch + dPitch !== val.pitch) { inlineEditPaused = true; val.pitch = cur.pitch + dPitch; nextTick(() => { inlineEditPaused = false }) }
+  } else {
+    notes[idx] = { ...cur, pitch: val.pitch, velocity: val.velocity, duration: val.duration }
+  }
   frozenNotes.value = notes
   nextTick(() => drawReviewPianoRoll())
 }, { deep: true })
@@ -783,7 +809,7 @@ function drawReviewPianoRoll() {
     const w = Math.max(2, Math.max(note.duration, 50) * pxPerMs)
     const y = pitchToY(note.pitch)
     const inRange = note.startTime >= abs0 + rangeStartMs.value && note.startTime < abs0 + rangeEndMs.value
-    const isSelected = i === selectedNoteIdx.value
+    const isSelected = i === selectedNoteIdx.value || selected.value.has(i)
 
     ctx.fillStyle = isSelected
       ? 'hsla(0, 85%, 62%, 0.95)'
@@ -815,6 +841,19 @@ function drawReviewPianoRoll() {
       ctx.restore()
     }
   })
+
+  // The selection box being dragged
+  if (drag.value?.type === 'box') {
+    const b = drag.value
+    const bx = Math.min(b.startX, b.x), by = Math.min(b.startY, b.y)
+    ctx.fillStyle = 'rgba(0,255,204,0.08)'
+    ctx.fillRect(bx, by, Math.abs(b.x - b.startX), Math.abs(b.y - b.startY))
+    ctx.strokeStyle = '#00ffcc'
+    ctx.lineWidth = 1
+    ctx.setLineDash([3, 3])
+    ctx.strokeRect(bx, by, Math.abs(b.x - b.startX), Math.abs(b.y - b.startY))
+    ctx.setLineDash([])
+  }
 
   // Range start handle
   ctx.strokeStyle = '#ffaa00'
@@ -915,6 +954,7 @@ function addNoteAtPos(x, y) {
 
 function onCanvasMouseDown(event) {
   if (phase.value !== 'review') return
+  scrollWrapRef.value?.focus({ preventScroll: true })   // the keys (onRollKeydown) go to the piano roll
   ctxMenu.value = null
   const canvas = canvasRef.value
   const { x, y } = getMousePos(canvas, event)
@@ -944,30 +984,37 @@ function onCanvasMouseDown(event) {
       event.preventDefault()
       return
     }
-    // Click on empty space: deselect
-    selectedNoteIdx.value = null
-    inlineEdit.value = null
-    nextTick(() => drawReviewPianoRoll())
+    // Empty space: a box selects the notes it touches (Shift: added to the selection); a plain click deselects
+    if (event.button === 0) drag.value = { type: 'box', startX: x, startY: y, x, y, add: event.shiftKey, base: event.shiftKey ? [...selected.value] : [] }
     return
   }
 
-  selectNote(noteIdx)
-
   if (event.button === 2) {
+    // right-click on a selected note keeps the selection (Delete: all of them)
+    if (!selected.value.has(noteIdx)) selectNote(noteIdx)
     ctxMenu.value = { x: event.clientX, y: event.clientY, noteIdx }
     event.preventDefault()
     return
   }
 
-  const note = frozenNotes.value[noteIdx]
-  drag.value = {
-    type: 'note',
-    noteIdx,
-    startX: x,
-    startY: y,
-    origStartTime: note.startTime,
-    origPitch: note.pitch,
+  if (event.shiftKey) {
+    // Shift+click: in / out of the selection
+    if (selected.value.has(noteIdx)) {
+      const rest = [...selected.value].filter(i => i !== noteIdx)
+      setSelection(rest)
+      if (selectedNoteIdx.value === noteIdx) focusNote(rest.length ? rest[rest.length - 1] : null)
+      nextTick(() => drawReviewPianoRoll())
+      return
+    }
+    selectNote(noteIdx, { add: true })
+  } else if (selected.value.has(noteIdx) && selected.value.size > 1) {
+    focusNote(noteIdx)                 // a note of the selection: the selection is dragged
+  } else {
+    selectNote(noteIdx)
   }
+
+  // the selection moves together, from the notes as they are now
+  drag.value = { type: 'notes', startX: x, startY: y, orig: frozenNotes.value, idx: [...selected.value] }
 }
 
 function onCanvasMouseMove(event) {
@@ -986,31 +1033,67 @@ function onCanvasMouseMove(event) {
       rangeStartMs.value + sixteenthMs.value,
       Math.min(maxRangeMs.value, drag.value.origMs + dxMs)
     )
-  } else if (drag.value.type === 'note') {
-    const dxMs = (x - drag.value.startX) / pxPerMs
-    const dyPitch = -Math.round((y - drag.value.startY) / noteH)
-    const notes = [...frozenNotes.value]
-    notes[drag.value.noteIdx] = {
-      ...notes[drag.value.noteIdx],
-      startTime: Math.round(drag.value.origStartTime + dxMs),
-      pitch: Math.max(0, Math.min(127, drag.value.origPitch + dyPitch)),
-    }
-    frozenNotes.value = notes
+  } else if (drag.value.type === 'notes') {
+    // the time step on the 1/16 grid (Alt: free), the group kept together at the edges
+    const rawMs = (x - drag.value.startX) / pxPerMs
+    const dMs = event.altKey ? rawMs : snapDelta(rawMs, sixteenthMs.value)
+    const dPitch = -Math.round((y - drag.value.startY) / noteH)
+    const m = clampMove(drag.value.orig, drag.value.idx, dMs, dPitch, t0.value)
+    drag.value.moved = drag.value.moved || m.dMs !== 0 || m.dPitch !== 0
+    frozenNotes.value = moveNotes(drag.value.orig, drag.value.idx, m.dMs, m.dPitch)
+  } else if (drag.value.type === 'box') {
+    drag.value.x = x; drag.value.y = y
+    const tAt = (px) => t0.value + px / pxPerMs
+    const pAt = (py) => pitchMax.value - Math.floor((py - RULER_H) / noteH)
+    const hit = notesInBox(frozenNotes.value, { t0: tAt(drag.value.startX), t1: tAt(x), p0: pAt(drag.value.startY), p1: pAt(y) })
+    setSelection([...drag.value.base, ...hit])
   }
 
   drawReviewPianoRoll()
 }
 
 function onCanvasMouseUp() {
-  if (drag.value?.type === 'note' && drag.value.noteIdx === selectedNoteIdx.value) {
+  const d = drag.value
+  drag.value = null
+  if (d?.type === 'notes' && selectedNoteIdx.value !== null) {
     const note = frozenNotes.value[selectedNoteIdx.value]
     if (note && inlineEdit.value && note.pitch !== inlineEdit.value.pitch) {
       inlineEditPaused = true
       inlineEdit.value = { ...inlineEdit.value, pitch: note.pitch }
       nextTick(() => { inlineEditPaused = false })
     }
+  } else if (d?.type === 'box') {
+    const small = Math.abs(d.x - d.startX) < 4 && Math.abs(d.y - d.startY) < 4
+    if (small && !d.add) { deselectNote(); return }      // a click on empty space: nothing selected
+    const sel = [...selected.value]
+    focusNote(sel.includes(selectedNoteIdx.value) ? selectedNoteIdx.value : (sel.length ? sel[sel.length - 1] : null))
+    nextTick(() => drawReviewPianoRoll())
   }
-  drag.value = null
+}
+
+// ── Keys (the piano roll focused: a click on it) ─────────────────
+// Delete / Backspace: the selection · ↑↓ a semitone (Shift: an octave) · ←→ a 1/16 · Ctrl+A all · Esc none
+function onRollKeydown(event) {
+  if (phase.value !== 'review') return
+  const sel = [...selected.value]
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+    event.preventDefault()
+    setSelection(frozenNotes.value.map((_, i) => i))
+    if (selectedNoteIdx.value === null && frozenNotes.value.length) focusNote(0)
+    nextTick(() => drawReviewPianoRoll())
+    return
+  }
+  if (!sel.length) return
+  if (event.key === 'Escape') { event.preventDefault(); deselectNote(); return }
+  if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); deleteSelected(); return }
+  const step = { ArrowUp: [0, event.shiftKey ? 12 : 1], ArrowDown: [0, event.shiftKey ? -12 : -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key]
+  if (!step) return
+  event.preventDefault()
+  const m = clampMove(frozenNotes.value, sel, step[0] * sixteenthMs.value, step[1], t0.value)
+  frozenNotes.value = moveNotes(frozenNotes.value, sel, m.dMs, m.dPitch)
+  const cur = selectedNoteIdx.value !== null ? frozenNotes.value[selectedNoteIdx.value] : null
+  if (cur && inlineEdit.value) { inlineEditPaused = true; inlineEdit.value = { ...inlineEdit.value, pitch: cur.pitch }; nextTick(() => { inlineEditPaused = false }) }
+  nextTick(() => drawReviewPianoRoll())
 }
 
 function onCanvasContextMenu(event) {
@@ -1045,6 +1128,7 @@ function toggleCapture() {
     frozenNotes.value = []
     ctxMenu.value = null
     selectedNoteIdx.value = null
+    setSelection([])
     inlineEdit.value = null
     drag.value = null
     startCaptureListener()
@@ -1128,6 +1212,7 @@ function cropToRange() {
   const rs = abs0 + rangeStartMs.value
   const re = abs0 + rangeEndMs.value
   frozenNotes.value = frozenNotes.value.filter(n => n.startTime >= rs && n.startTime < re)
+  selectedNoteIdx.value = null; setSelection([]); inlineEdit.value = null   // the indices changed
   if (frozenNotes.value.length > 0) {
     rangeStartMs.value = 0
     const newAbs0 = Math.min(...frozenNotes.value.map(n => n.startTime))
@@ -1145,7 +1230,17 @@ function quantizeNotes() {
   nextTick(() => drawReviewPianoRoll())
 }
 
-function selectNote(idx) {
+/** The note in the editor below, without changing the selection (null: none). */
+function focusNote(idx) {
+  selectedNoteIdx.value = idx
+  const note = idx === null ? null : frozenNotes.value[idx]
+  inlineEditPaused = true
+  inlineEdit.value = note ? { pitch: note.pitch, velocity: note.velocity, duration: note.duration || 100 } : null
+  nextTick(() => { inlineEditPaused = false })
+}
+
+function selectNote(idx, { add = false } = {}) {
+  setSelection(add ? [...selected.value, idx] : [idx])
   selectedNoteIdx.value = idx
   const note = frozenNotes.value[idx]
   if (note) {
@@ -1169,11 +1264,24 @@ function selectNote(idx) {
 function deselectNote() {
   if (previewTimeout) { clearTimeout(previewTimeout); previewTimeout = null }
   selectedNoteIdx.value = null
+  setSelection([])
+  inlineEdit.value = null
+  nextTick(() => drawReviewPianoRoll())
+}
+
+/** The selected notes deleted. */
+function deleteSelected() {
+  frozenNotes.value = removeNotes(frozenNotes.value, selected.value)
+  ctxMenu.value = null
+  selectedNoteIdx.value = null
+  setSelection([])
   inlineEdit.value = null
   nextTick(() => drawReviewPianoRoll())
 }
 
 function deleteNote(idx) {
+  if (selected.value.has(idx) && selected.value.size > 1) { deleteSelected(); return }
+  setSelection([])
   const notes = [...frozenNotes.value]
   notes.splice(idx, 1)
   frozenNotes.value = notes
@@ -1184,6 +1292,7 @@ function deleteNote(idx) {
   } else if (selectedNoteIdx.value !== null && selectedNoteIdx.value > idx) {
     selectedNoteIdx.value = selectedNoteIdx.value - 1
   }
+  if (selectedNoteIdx.value !== null) setSelection([selectedNoteIdx.value])
   nextTick(() => drawReviewPianoRoll())
 }
 
@@ -1317,6 +1426,7 @@ function doReset() {
   captureStore.clear()
   ctxMenu.value = null
   selectedNoteIdx.value = null
+  setSelection([])
   inlineEdit.value = null
   drag.value = null
   zoomX.value = 1
@@ -1399,7 +1509,7 @@ onUnmounted(() => {
         <!-- A Rig capture clip open (Rig › Captures: right-click a pad) -->
         <div v-if="clipEdit" class="px-5 py-2 border-b border-amber-500/30 bg-amber-950/30 flex items-center gap-3 flex-shrink-0">
           <span class="text-[10px] font-black uppercase tracking-widest text-amber-300">Capture C{{ clipEdit.slot + 1 }}</span>
-          <span class="text-[10px] font-mono text-amber-100/70 truncate min-w-0">{{ clipEdit.steps / 16 }} bar{{ clipEdit.steps > 16 ? 's' : '' }} from its 1 · notes as played: quantize (starts and ends), drag, Ctrl+click adds, right-click: menu</span>
+          <span class="text-[10px] font-mono text-amber-100/70 truncate min-w-0">{{ clipEdit.steps / 16 }} bar{{ clipEdit.steps > 16 ? 's' : '' }} from its 1 · notes as played: quantize (starts and ends), drag (Shift+click / a box: several), Ctrl+click adds, right-click: menu</span>
           <div class="flex-1" />
           <!-- Harmony: the Sequencer lanes this clip drives while it plays (in place of the Chord Prog) -->
           <div class="flex items-center gap-1 shrink-0" title="Harmony: while it plays, the lanes picked follow this clip's notes (the lowest the root, three or more the chord) instead of the Chord Prog; the clip plays as recorded">
@@ -1605,7 +1715,9 @@ onUnmounted(() => {
             ref="scrollWrapRef"
             class="flex-1 overflow-x-auto overflow-y-auto custom-scrollbar"
             style="margin-left:36px"
+            tabindex="0"
             @scroll="onScrollWrap"
+            @keydown="onRollKeydown"
           >
             <canvas
               v-show="phase !== 'idle'"
@@ -1624,7 +1736,7 @@ onUnmounted(() => {
           <!-- Review mode hint overlay -->
           <div v-if="phase === 'review'" class="absolute bottom-2 left-2 right-2 flex items-center justify-between pointer-events-none">
             <span class="text-[9px] font-mono text-neutral-600 uppercase tracking-widest">
-              Ctrl+Click or Right-click to add · Click to select · Drag to move · Right-click note to delete · Drag handles to set range
+              Ctrl+Click or Right-click to add · Click to select · Shift+click or drag a box: several · Drag to move (Alt: free) · Arrows move · Del deletes · Drag handles to set range
             </span>
           </div>
         </div>
@@ -1641,6 +1753,7 @@ onUnmounted(() => {
               <div class="flex items-center gap-1.5 mb-0.5">
                 <div class="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_6px_#ef4444] shrink-0" />
                 <span class="text-[8px] font-black uppercase tracking-widest text-neutral-600">Note</span>
+                <span v-if="selected.size > 1" class="text-[8px] font-mono text-red-300/80" title="Pitch moves all of them by the same step; Vel and Dur are set on each">· {{ selected.size }} selected — changes go to all</span>
               </div>
 
               <!-- Pitch -->
@@ -1701,7 +1814,7 @@ onUnmounted(() => {
             <!-- Actions -->
             <div class="flex flex-col justify-start gap-1 shrink-0">
               <button @click="deleteNote(selectedNoteIdx)"
-                class="p-1.5 text-red-600 hover:text-red-400 hover:bg-red-500/10 rounded transition-all" title="Delete note">
+                class="p-1.5 text-red-600 hover:text-red-400 hover:bg-red-500/10 rounded transition-all" :title="selected.size > 1 ? `Delete the ${selected.size} notes selected` : 'Delete note'">
                 <Trash2 class="w-3.5 h-3.5" />
               </button>
               <button @click="deselectNote"
@@ -1899,7 +2012,7 @@ onUnmounted(() => {
         @click="deleteNote(ctxMenu.noteIdx)"
         class="w-full text-left px-4 py-2 text-xs font-bold uppercase tracking-widest text-red-400 hover:text-red-300 hover:bg-neutral-800 transition-colors flex items-center gap-2"
       >
-        <Trash2 class="w-3 h-3" /> Delete
+        <Trash2 class="w-3 h-3" /> Delete{{ selected.has(ctxMenu.noteIdx) && selected.size > 1 ? ` ${selected.size}` : '' }}
       </button>
     </div>
   </Teleport>
