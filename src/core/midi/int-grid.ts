@@ -59,6 +59,12 @@ export const intGrid = {
     return { t: t0 + Math.ceil((tMs - t0) / barMs - 1e-9) * barMs, barMs }
   },
 
+  /** The grid's position at `tMs` in sixteenths from its bar 1 (float); null when nothing plays on the grid. */
+  sixteenthAt(tMs: number): number | null {
+    if (!users.size) return null
+    return (tMs - t0) / barMs * 16
+  },
+
   /** Tests. */
   _reset(): void { users.clear(); t0 = 0; barMs = 2000 },
 }

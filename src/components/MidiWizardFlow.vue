@@ -845,8 +845,8 @@ watch(canvasNodes, (nodes) => {
     if (node.name === FM1_OUTPUT && !node.sourceId) continue
     if (!node.sourceId) continue
     const panelId = APP_PANEL_ID[node.sourceId]
-    // (Keyboard Split, Chord Root: their engines run without the panel — nothing to open)
-    if (panelId && panelId !== 'arp' && panelId !== 'keyboard-split' && panelId !== 'chord-root') uiStore.openSilentPanel(panelId)
+    // (Keyboard Split, Chord Root, MIDI Looper: their engines run without the panel — nothing to open)
+    if (panelId && panelId !== 'arp' && panelId !== 'keyboard-split' && panelId !== 'chord-root' && panelId !== 'midi-looper') uiStore.openSilentPanel(panelId)
   }
 }, { immediate: true })
 

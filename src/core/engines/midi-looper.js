@@ -1,0 +1,675 @@
+/**
+ * midi-looper.js — the MIDI Looper engine (one per app, module singleton, started by SynthApp; plan:
+ * docs/plans/midi-looper.md, phase 1). 8 tracks; one armed at a time records what its Source plays and loops
+ * it to its Target. Each track has 8 parts (A–H, like clips): each its own mode / bars / loop; one plays at a
+ * time per track — another one started takes over on the next bar. The pure parts (loop building, positions,
+ * the bar meter): lib/midi-looper.ts. On the Launchpad: the Rig's Looper page (core/engines/rig.js).
+ *
+ * MIDI Flow app **MIDI Looper** (MidiSource.LOOPER): IN — a track whose Source is "MIDI Flow" records what is
+ * cabled into it (none cabled: every input); OUT — a track whose Target is "MIDI Flow" plays to its cables.
+ * Else a track names its own device (and channel) both ways, outside the cables (sendNoteTo).
+ *
+ * Thru (one track at a time, armed or not): what its Source plays sounds on its Target at once, unless a MIDI
+ * Flow cable already takes it there. Arming a track moves the Thru onto it.
+ * The recording starts with the first note, on that note's bar line:
+ *  - Beats: it stops by itself after `bars` bars, and the loop plays on at once;
+ *  - Free: arm again (or another track) stops it; the length is rounded to whole bars.
+ * Notes keep their timing as played; the sustain pedal (CC64) is recorded too.
+ *
+ * Time: one grid (a StepScheduler on the system clock, Worker-timed) while anything plays or records — on
+ * Live's grid when following it, else on the internal bar grid shared with the sequences (int-grid.ts: the
+ * looper joins it, so they line up both ways), else on the transport's bars, else from the first note.
+ * Play / Stop of a track: on the next bar. SY.CORE's Stop stops every track (the loops stay).
+ * Saved (configs + loops): localStorage, in the Backup with the rest.
+ */
+import { reactive, watch } from 'vue'
+import { getTransport } from 'tone'
+import { midiService } from '@/core/midi/midi-service'
+import { MidiSource } from '@/types/midi'
+import { externalGrid } from '@/core/midi/external-grid'
+import { intGrid } from '@/core/midi/int-grid'
+import { StepScheduler, createWorkerTicker } from '@/core/midi/step-scheduler'
+import { audioTimeToPerfMs } from '@/lib/audio-clock'
+import { useMidiStore } from '@/stores/useMidiStore'
+import { useArpStore } from '@/stores/useArpStore'
+import { useTransportManager } from '@/composables/useTransportManager'
+import { userKey } from '@/lib/userKey'
+import { onStopAll } from '@/lib/stop-hooks'
+import { presetMessages } from '@/lib/virtual-device'
+import {
+  LOOPER_TRACKS, PARTS, PART_LABELS, BAR, normalizeConfig, normalizeParts, normalizePart, loopStartOf, freeSteps,
+  buildLoop, eventsInStep, loopPos, loopSummary, trackLabel, barMeter, partChannel, presetLabel,
+} from '@/lib/midi-looper'
+
+const SRC = MidiSource.LOOPER
+const LS_KEY = 'SYCORE_MIDI_LOOPER'
+const GRID_ID = 'looper'
+
+function loadRaw() {
+  try { return JSON.parse(localStorage.getItem(userKey(LS_KEY)) || 'null') } catch { return null }
+}
+/** The track with the Thru (one at a time), or null. */
+function loadThru() {
+  const t = loadRaw()?.thru
+  return Number.isInteger(t) && t >= 0 && t < LOOPER_TRACKS ? t : null
+}
+function load() {
+  const saved = Array.isArray(loadRaw()?.tracks) ? loadRaw().tracks : []
+  return Array.from({ length: LOOPER_TRACKS }, (_, i) => ({
+    config: normalizeConfig(saved[i]?.config, i),
+    parts: normalizeParts(saved[i]),
+    /** the part the panel's buttons act on (Rec, Play, Clear, Mode, Bars) */
+    sel: Number.isInteger(saved[i]?.sel) && saved[i].sel >= 0 && saved[i].sel < PARTS ? saved[i].sel : 0,
+    /** the part playing (null: none) · the one starting on the next bar · stop on the next bar */
+    cur: null,
+    next: null,
+    stop: false,
+    origin: 0,
+    /** idle | queued (a part starts on the next bar) | playing | stopping (stops on the next bar) — from cur / next / stop */
+    play: 'idle',
+    /** the beat now playing in the loop (0-based), for the panel */
+    beat: 0,
+  }))
+}
+
+let engine = null
+
+export function useMidiLooper() {
+  if (engine) return engine
+  const midiStore = useMidiStore()
+  const arpStore = useArpStore()
+  const transportManager = useTransportManager()
+
+  const state = reactive({
+    tracks: load(),
+    /** the track armed, or null — and the part it records into */
+    armed: null,
+    armedPart: 0,
+    /** the track last played / armed: the one the bar meter follows */
+    focus: null,
+    /** the timeline at the last bar line reached (in real time, not the scheduler's 200 ms ahead); null: no grid */
+    barSong: null,
+    /** the bar now of the clock playing (transport, CLK SYS's sequences, Live), followed while asked (followClock); null: none */
+    clockBar: null,
+    /** the track with the Thru (one at a time, armed or not), or null */
+    thru: loadThru(),
+    /** the armed track's recording: waiting (for the first note) | recording | tail (Beats: its end handed
+     *  out to the scheduler, the last notes before it still being taken in — the scheduler runs 200 ms ahead) */
+    rec: null,
+    /** the recording's bar line and (Beats) its end, on the timeline */
+    recStart: null,
+    recEnd: null,
+    message: '',
+  })
+
+  function save() {
+    try {
+      localStorage.setItem(userKey(LS_KEY), JSON.stringify({ thru: state.thru, tracks: state.tracks.map(t => ({ config: t.config, sel: t.sel, parts: t.parts })) }))
+    } catch {}
+  }
+
+  /** The loop playing on a track (its part `cur`), or null. */
+  const loopOf = (tr) => (tr.cur != null ? tr.parts[tr.cur].loop : null)
+  function syncPlay(tr) {
+    tr.play = tr.next != null ? 'queued' : tr.stop ? 'stopping' : tr.cur != null ? 'playing' : 'idle'
+  }
+
+  const bpm = () => (externalGrid.active && externalGrid.bpm) || arpStore.arpBpm || midiStore.currentBpm || 120
+  const stepMs = () => 60000 / bpm() / 4
+
+  // ── The timeline ───────────────────────────────────────────────────────
+  let sched = null
+  let stopTicker = null
+  let offGrid = null
+  let startSong = 0
+  /** the last step handed out: { t, song, ms } — the timeline while the grid runs */
+  let anchor = null
+  /** the bar lines handed out ahead, set on state.barSong when they are reached */
+  const barTimers = new Set()
+
+  /** The timeline at `t` (sixteenths, float); null: no clock runs and no grid yet. */
+  function songPos(t) {
+    if (sched && anchor) return anchor.song + (t - anchor.t) / anchor.ms
+    if (externalGrid.active && externalGrid.anchor && externalGrid.bpm > 0) {
+      return externalGrid.anchor.sixteenth + (t - externalGrid.anchor.t) / (60000 / externalGrid.bpm / 4)
+    }
+    const g = intGrid.sixteenthAt(t)
+    if (g != null) return g
+    if (transportManager.isRunning.value) {
+      const tr = getTransport()
+      return tr.ticks / (tr.PPQ / 4) - (performance.now() - t) / stepMs()
+    }
+    return null
+  }
+
+  /** Start the grid: `firstAt` — at this time (the first note, nothing else running), else the next bar. */
+  function startGrid(firstAt = null) {
+    if (sched) return
+    const now = performance.now()
+    let startMs = firstAt ?? now + 20
+    let tempo = bpm()
+    if (externalGrid.active && externalGrid.anchor) {
+      const graceMs = Math.min(80, 15000 / (externalGrid.bpm || tempo) * 0.5)
+      const bar = externalGrid.pointAtOrAfter(now, 16, graceMs)
+      const t = bar != null ? externalGrid.timeOf(bar) : null
+      if (t != null) { startMs = t; tempo = externalGrid.bpm || tempo; startSong = bar }
+    } else if (intGrid.sixteenthAt(now) != null) {
+      // the sequences' grid (CLK SYS): from its next bar line — what was recorded before is on the same timeline
+      startMs = intGrid.join(GRID_ID, now, tempo, true, now + 20)
+      startSong = Math.round(intGrid.sixteenthAt(startMs))
+    } else if (transportManager.isRunning.value) {
+      // the transport's next bar
+      startMs = audioTimeToPerfMs(getTransport().nextSubdivision('1m'))
+      startSong = Math.round(songPos(startMs))
+      intGrid.join(GRID_ID, now, tempo, true, startMs)
+    } else {
+      // no clock: from the first note (or now) — the sequences started later join this grid
+      startSong = 0
+      intGrid.join(GRID_ID, now, tempo, true, startMs)
+    }
+    anchor = { t: startMs, song: startSong, ms: 60000 / tempo / 4 }
+    sched = new StepScheduler((k, t, late) => onStep(startSong + k, t, late), { name: 'LOOPER', startToleranceMs: 150 })
+    sched.start(startMs, tempo)
+    offGrid = externalGrid.on(e => { if (e.type === 'beat' && sched) sched.anchorTo(e.sixteenth - startSong, e.t, e.bpm) })
+    stopTicker = createWorkerTicker(() => sched?.tick(performance.now()))
+    sched.tick(performance.now())
+  }
+  function stopGrid() {
+    stopTicker?.(); stopTicker = null
+    offGrid?.(); offGrid = null
+    sched?.stop(); sched = null
+    anchor = null
+    barTimers.forEach(clearTimeout); barTimers.clear()
+    state.barSong = null
+    intGrid.leave(GRID_ID)
+  }
+  watch(bpm, v => { if (sched && !externalGrid.active) { sched.setTempo(v); intGrid.setTempo(v, performance.now()) } })
+
+  // ── Sending ────────────────────────────────────────────────────────────
+  /** Per track: the notes sent and not yet ended — pitch → { off: the time its note-off is due (ms), ch }. */
+  const sounding = Array.from({ length: LOOPER_TRACKS }, () => new Map())
+  /** Per track: the channel its loop's pedal is down on, or null. */
+  const pedalDown = Array(LOOPER_TRACKS).fill(null)
+
+  /** The channel of a track's part (its own, else the track's). */
+  const chanOf = (i, p) => partChannel(state.tracks[i].parts[p], state.tracks[i].config)
+  /** The Thru's channel: the armed part's, else the selected part's. */
+  const thruChan = (i) => chanOf(i, state.armed === i ? state.armedPart : state.tracks[i].sel)
+
+  function sendNote(i, on, pitch, velocity, at, channel) {
+    const { device } = state.tracks[i].config.target
+    if (device) midiService.sendNoteTo(device, on ? 'noteon' : 'noteoff', pitch, on ? velocity : 0, channel, SRC, at)
+    else if (on) midiStore.sendNoteOn(pitch, velocity, channel + 1, SRC, null, at)
+    else midiStore.sendNoteOff(pitch, 0, channel + 1, SRC, null, at)
+  }
+  function sendPedal(i, value, at, channel) {
+    const { device } = state.tracks[i].config.target
+    if (device) { midiService.sendCCTo(device, 64, value, channel, at); return }
+    const go = () => midiService.sendCC(64, value, channel, SRC)
+    if (at != null && at - performance.now() > 1) midiService.scheduleOnWorker(at, go, undefined, 'looper'); else go()
+  }
+  /** Everything a track's loop sounds: off now (its clear, a target change) — or at `at` (a stop / another part on the bar). */
+  function release(i, at) {
+    const now = performance.now()
+    const ahead = at != null && at > now
+    const when = ahead ? at : now
+    for (const [pitch, n] of sounding[i]) if (n.off > when) sendNote(i, false, pitch, 0, ahead ? at - 0.5 : undefined, n.ch)
+    sounding[i].clear()
+    if (pedalDown[i] != null) { sendPedal(i, 0, ahead ? at - 0.5 : undefined, pedalDown[i]); pedalDown[i] = null }
+  }
+
+  /**
+   * A part starting on the bar at `at`: its preset (recorded with it) on its channel, just before its first
+   * note — not when the channel has it already (no reload). Only a named target device (its Program Change
+   * state is known); the Program Change panel / Virtual Device show it from that bar.
+   */
+  function sendPartPreset(i, p, at) {
+    const tr = state.tracks[i], part = tr.parts[p]
+    const device = tr.config.target.device
+    if (!part.pc || !part.preset || !device) return
+    const ch = chanOf(i, p)
+    const reg = midiStore.routingConfig?.registrations?.[device]
+    const now = reg?.pcChannels?.[ch]
+    if (now && now.program === part.preset.program && (now.msb ?? 0) === (part.preset.msb ?? 0) && (now.lsb ?? 0) === (part.preset.lsb ?? 0)) return
+    const msgs = presetMessages(part.preset, ch)
+    if (!msgs.length) return
+    const when = Math.max(performance.now(), at - 3)
+    for (const m of msgs) midiService.sendRawToDeviceByName(device, m, when)
+    setTimeout(() => {
+      const r = midiStore.routingConfig?.registrations?.[device]
+      if (r) midiStore.updateRegistration(device, 'pcChannels', { ...(r.pcChannels ?? {}), [ch]: { ...part.preset, msgs } })
+    }, Math.max(0, at - performance.now()))
+  }
+  /** The preset the target channel of a track's part has now (the Program Change panel's), copied; null: unknown. */
+  function presetNow(i, p) {
+    const device = state.tracks[i].config.target.device
+    const st = device ? midiStore.routingConfig?.registrations?.[device]?.pcChannels?.[chanOf(i, p)] : null
+    return st && (st.program != null || st.engine) ? JSON.parse(JSON.stringify(st)) : null
+  }
+
+  // ── The steps ──────────────────────────────────────────────────────────
+  function onStep(song, t, late) {
+    const ms = stepMs()
+    anchor = { t, song, ms }
+    // Beats: the recording's end — the loop plays on from here
+    if (state.rec === 'recording' && state.recEnd != null && song >= state.recEnd) finishRecording(state.recEnd, t)
+    const bar = song % BAR === 0
+    if (bar) {
+      const id = setTimeout(() => { barTimers.delete(id); if (sched) state.barSong = song }, Math.max(0, t - performance.now()))
+      barTimers.add(id)
+    }
+    for (let i = 0; i < LOOPER_TRACKS; i++) {
+      const tr = state.tracks[i]
+      if (bar && tr.stop) { tr.stop = false; tr.cur = null; release(i, t) }
+      if (bar && tr.next != null) {
+        if (tr.cur != null) release(i, t)
+        tr.cur = tr.parts[tr.next].loop ? tr.next : null
+        tr.next = null; tr.origin = song
+        if (tr.cur != null) sendPartPreset(i, tr.cur, t)
+      }
+      if (bar) syncPlay(tr)
+      const loop = loopOf(tr)
+      if (!loop) { if (tr.cur != null) { tr.cur = null; syncPlay(tr) } continue }
+      const pos = loopPos(song, tr.origin, loop.steps)
+      if (pos % 4 === 0) tr.beat = pos / 4
+      if (late) continue
+      const ev = eventsInStep(loop, pos)
+      const ch = chanOf(i, tr.cur)
+      for (const n of ev.notes) {
+        const on = t + n.off * ms
+        const off = on + n.len * ms * 0.98
+        // the same pitch still sounding (a long note into a repeat): ended first
+        const was = sounding[i].get(n.pitch)
+        if (was && was.off > on) sendNote(i, false, n.pitch, 0, on - 0.5, was.ch)
+        sendNote(i, true, n.pitch, n.velocity, on, ch)
+        sendNote(i, false, n.pitch, 0, off, ch)
+        sounding[i].set(n.pitch, { off, ch })
+      }
+      for (const e of ev.sustain) { sendPedal(i, e.value, t + e.off * ms, ch); pedalDown[i] = e.value >= 64 ? ch : null }
+    }
+    if (state.rec !== 'recording' && state.rec !== 'tail' && !state.tracks.some(x => x.cur != null || x.next != null)) stopGrid()
+  }
+
+  // ── Recording ──────────────────────────────────────────────────────────
+  let recNotes = []
+  let recSustain = []
+  const recHeld = new Map()       // pitch → the note recording
+  let pedalValue = 0              // the armed source's pedal now
+  const thruHeld = new Map()      // pitches sent through to the Thru track's target → their channel
+  let thruPedal = null            // the channel the pedal is down on through it, or null
+
+  const inputName = (inputId) => midiService.getInputs().find(i => i.id === inputId)?.name ?? ''
+  const anyCabledIn = () => Object.values(midiStore.inputRouting || {}).some(es => (es || []).some(e => e.app === SRC))
+  /** A device's note on `chan` (0-based) reaches a track's Source (name '': an app, its cable checked). */
+  function fromSource(cfg, name, note, chan) {
+    if (cfg.source.channel !== -1 && chan !== cfg.source.channel) return false
+    if (cfg.source.device) return name === cfg.source.device
+    if (name === '') return true    // an app cabled into the Looper (the caller checked its cable)
+    if (!anyCabledIn()) return true
+    return !!name && midiStore.hasExplicitInputRouting(name) && midiStore.isDeviceRoutedToApp(name, SRC, note, chan)
+  }
+  /** The Thru track's: not when a MIDI Flow cable already takes the source to the target. */
+  function thruFor(cfg, name) {
+    const target = cfg.target.device
+    return !(target && name && midiService.isThruRouted(name, target))
+  }
+  function thruNote(on, note, velocity, chan, name) {
+    const i = state.thru
+    if (i == null) return
+    const cfg = state.tracks[i].config
+    if (!fromSource(cfg, name, note, chan) || !thruFor(cfg, name)) return
+    if (on) { const ch = thruChan(i); thruHeld.set(note, ch); sendNote(i, true, note, velocity, undefined, ch) }
+    else if (thruHeld.has(note)) { sendNote(i, false, note, 0, undefined, thruHeld.get(note)); thruHeld.delete(note) }
+  }
+  function thruPedalOf(value, chan, name) {
+    const i = state.thru
+    if (i == null) return
+    const cfg = state.tracks[i].config
+    if (!fromSource(cfg, name, 64, chan) || !thruFor(cfg, name)) return
+    const ch = value >= 64 ? thruChan(i) : (thruPedal ?? thruChan(i))
+    thruPedal = value >= 64 ? ch : null
+    sendPedal(i, value, undefined, ch)
+  }
+  /** What the Thru holds: off (it moves, its track's source / target changes, Stop). */
+  function endThru() {
+    const i = state.thru
+    if (i == null) return
+    for (const [p, ch] of thruHeld) sendNote(i, false, p, 0, undefined, ch)
+    thruHeld.clear()
+    if (thruPedal != null) { sendPedal(i, 0, undefined, thruPedal); thruPedal = null }
+  }
+  /** The Thru onto track `i` (null: off). */
+  function setThru(i) {
+    if (state.thru === i) return
+    endThru()
+    state.thru = i
+    save()
+  }
+
+  function beginRecording(t) {
+    const i = state.armed
+    const part = state.tracks[i].parts[state.armedPart]
+    state.rec = 'recording'      // first: the grid's first step (at once) must not see nothing to do
+    state.recStart = null; state.recEnd = null
+    if (!sched) startGrid(t)
+    const s = songPos(t) ?? 0
+    state.recStart = loopStartOf(s)
+    state.recEnd = part.mode === 'beats' ? state.recStart + part.bars * BAR : null
+    if (state.barSong == null || state.barSong < state.recStart) state.barSong = state.recStart
+    recNotes = []; recSustain = []; recHeld.clear()
+    if (pedalValue >= 64) recSustain.push({ s, value: pedalValue })
+    // the track's part playing stops: the new one takes its place
+    const tr = state.tracks[i]
+    if (tr.cur != null || tr.next != null) { tr.cur = null; tr.next = null; tr.stop = false; syncPlay(tr); release(i) }
+    const name = `${trackLabel(tr.config, i)} ${PART_LABELS[state.armedPart]}`
+    state.message = part.mode === 'beats' ? `${name}: recording ${part.bars} bar${part.bars === 1 ? '' : 's'}…` : `${name}: recording — arm again to stop`
+  }
+
+  function onNote(type, note, velocity, chan, name, t) {
+    const i = state.armed
+    if (i == null) return
+    const cfg = state.tracks[i].config
+    if (!fromSource(cfg, name, note, chan)) return
+    const on = type === 'on' && velocity > 0
+    if (on && state.rec === 'waiting') beginRecording(t)
+    if (state.rec === 'tail') { onTailNote(on, note, velocity, t); return }
+    if (state.rec !== 'recording') return
+    const s = songPos(t)
+    if (s == null) return
+    if (on) {
+      const n = { s, len: null, pitch: note, velocity }
+      recNotes.push(n); recHeld.set(note, n)
+    } else {
+      const n = recHeld.get(note)
+      if (n) { n.len = s - n.s; recHeld.delete(note) }
+    }
+  }
+  function onPedal(value, chan, name, t) {
+    const i = state.armed
+    if (i == null) return
+    const cfg = state.tracks[i].config
+    if (!fromSource(cfg, name, 64, chan)) return
+    pedalValue = value
+    if (state.rec === 'recording') { const s = songPos(t); if (s != null) recSustain.push({ s, value }) }
+  }
+
+  /** The armed track disarmed: its recording state dropped (the Thru stays where it is). */
+  function disarm() {
+    state.armed = null; state.rec = null; state.recStart = null; state.recEnd = null
+    pedalValue = 0
+  }
+
+  /**
+   * The recording into its track: `steps` from its bar line; the loop plays on, in phase. `untilMs`: the
+   * end's real time, still ahead (Beats, from the scheduler) — the notes played until then are added (tail).
+   */
+  let tailTimer = null
+  const tailHeld = new Map()     // pitch → a tail note (its length when it ends)
+  function finishRecording(endSong, untilMs = null) {
+    const i = state.armed
+    const start = state.recStart
+    const steps = endSong - start
+    const tr = state.tracks[i]
+    tr.parts[state.armedPart].loop = buildLoop(recNotes, recSustain, start, steps) ?? { steps, notes: [], sustain: [] }
+    tr.cur = state.armedPart; tr.next = null; tr.stop = false
+    tr.origin = start
+    syncPlay(tr)
+    tr.beat = 0
+    recNotes = []; recSustain = []; recHeld.clear()
+    const wait = untilMs != null ? untilMs - performance.now() : 0
+    if (wait > 1) { state.rec = 'tail'; tailTimer = setTimeout(endTail, wait + 30); return }
+    endTail()
+  }
+  function onTailNote(on, note, velocity, t) {
+    const loop = state.tracks[state.armed].parts[state.armedPart].loop
+    const s = songPos(t)
+    if (s == null || !loop) return
+    const rel = s - state.recStart
+    if (on) {
+      if (rel < 0 || rel >= loop.steps) return
+      const n = { s: rel, len: loop.steps - rel, pitch: note, velocity }
+      loop.notes.push(n); tailHeld.set(note, n)
+    } else {
+      const n = tailHeld.get(note)
+      if (n) { n.len = Math.max(0.05, Math.min(loop.steps - n.s, rel - n.s)); tailHeld.delete(note) }
+    }
+  }
+  /** The recording done: disarm, its loop kept (none: no note played). */
+  function endTail() {
+    if (tailTimer) { clearTimeout(tailTimer); tailTimer = null }
+    tailHeld.clear()
+    const i = state.armed, p = state.armedPart
+    disarm()
+    if (i == null) return
+    const tr = state.tracks[i]
+    const part = tr.parts[p]
+    const name = `${trackLabel(tr.config, i)} ${PART_LABELS[p]}`
+    if (!part.loop?.notes.length) {
+      part.loop = null
+      if (tr.cur === p) { tr.cur = null; syncPlay(tr) }
+      release(i)
+      state.message = `${name}: no notes played`
+      save(); return
+    }
+    part.loop.notes.sort((a, b) => a.s - b.s || a.pitch - b.pitch)
+    // the sound it was played with: the target channel's preset now (recalled when the part starts)
+    part.preset = presetNow(i, p)
+    save()
+    const snd = presetLabel(part.preset)
+    state.message = `${name}: ${loopSummary(part.loop)}${snd ? ` · ${snd}` : ''} — playing`
+  }
+
+  /** Stop the recording now (Free, or Beats before its end): rounded to whole bars. */
+  function stopRecording() {
+    if (state.rec !== 'recording') return
+    const s = songPos(performance.now()) ?? state.recStart
+    finishRecording(state.recStart + freeSteps(state.recStart, s))
+  }
+
+  // ── The track's buttons ────────────────────────────────────────────────
+  const okPart = (p) => Number.isInteger(p) && p >= 0 && p < PARTS
+  /** The part the panel acts on. */
+  function selectPart(i, p) {
+    if (!okPart(p) || state.tracks[i].sel === p) return
+    state.tracks[i].sel = p
+    save()
+  }
+
+  /**
+   * Arm a track's part `p` (default: its selected one; one track at a time) — or, armed on it, stop its
+   * recording / disarm it. Its loop is replaced when the recording ends with notes.
+   */
+  function arm(i, p = state.tracks[i].sel) {
+    if (!okPart(p) || state.tracks[i].config.link) return
+    const same = state.armed === i && state.armedPart === p
+    if (state.rec === 'tail') { endTail(); if (same) return }
+    if (same && state.armed != null) {
+      if (state.rec === 'recording') stopRecording()
+      else { disarm(); state.message = '' }
+      return
+    }
+    if (state.armed != null) {
+      if (state.rec === 'recording') stopRecording()
+      else disarm()
+    }
+    selectPart(i, p)
+    setThru(i)      // what you play is heard on the track you record
+    state.armed = i
+    state.armedPart = p
+    state.focus = i
+    state.rec = 'waiting'
+    state.message = `${trackLabel(state.tracks[i].config, i)} ${PART_LABELS[p]} armed — play to record`
+  }
+
+  /**
+   * Play / stop a track's part `p` (default: its selected one), on the next bar: one part plays per track —
+   * another one started takes over on that bar. Again while it waits: cancelled.
+   */
+  function toggle(i, p = state.tracks[i].sel) {
+    const tr = state.tracks[i]
+    if (!okPart(p) || !tr.parts[p].loop || tr.config.link) return
+    if (tr.next === p) tr.next = null                       // queued: cancelled
+    else if (tr.cur === p && !tr.stop && tr.next == null) tr.stop = true   // playing: stops on the bar
+    else if (tr.cur === p && tr.stop) tr.stop = false       // stopping: keeps playing
+    else { tr.next = p; tr.stop = false; startGrid() }      // starts on the bar (the part playing ends there)
+    syncPlay(tr)
+    state.focus = i
+  }
+
+  /** Clear a track's part `p` (default: its selected one). */
+  function clear(i, p = state.tracks[i].sel) {
+    const tr = state.tracks[i]
+    if (!okPart(p)) return
+    if (state.armed === i && state.armedPart === p) { if (state.rec === 'tail') endTail(); disarm() }
+    if (tr.cur === p) { tr.cur = null; tr.stop = false; release(i) }
+    if (tr.next === p) tr.next = null
+    syncPlay(tr)
+    tr.parts[p].loop = null
+    tr.beat = 0
+    save()
+  }
+
+  /** A part's Mode / Bars. */
+  function setPart(i, p, patch) {
+    if (!okPart(p)) return
+    const tr = state.tracks[i], part = tr.parts[p]
+    const next = normalizePart({ ...part, ...patch, loop: null, preset: null })
+    if ('channel' in patch && next.channel !== part.channel) {
+      if (tr.cur === p) release(i)                      // the part playing moves: what it holds ends there
+      if (state.thru === i) endThru()
+    }
+    part.mode = next.mode; part.bars = next.bars; part.channel = next.channel; part.pc = next.pc
+    save()
+    if ('channel' in patch) publishParts()
+  }
+
+  /**
+   * The clock's bar, for the meter with no loop playing (a Drum Machine pattern started, the transport…):
+   * polled while someone shows the meter (the Rig's Looper page) — written only when the bar changes.
+   */
+  let clockTimer = null
+  function followClock(on) {
+    if (on && !clockTimer) {
+      const poll = () => {
+        const p = sched ? null : songPos(performance.now())
+        const bar = p == null ? null : Math.floor((p + 0.01) / BAR)
+        if (state.clockBar !== bar) state.clockBar = bar
+      }
+      poll()
+      clockTimer = setInterval(poll, 30)
+    } else if (!on && clockTimer) {
+      clearInterval(clockTimer); clockTimer = null
+      state.clockBar = null
+    }
+  }
+
+  /**
+   * The bar meter (the Launchpad's side buttons, top to bottom): the recording (from its bar line; Beats of
+   * its bars, Free the bars so far), else the focused track's part playing, else any part playing, else the
+   * clock playing (from its start, in phrases of `leds` bars); all off with nothing. Updated on each bar line.
+   */
+  function meter(leds = 8) {
+    const off = Array(leds).fill('off')
+    const b = state.barSong
+    const clock = () => (state.clockBar != null && state.clockBar >= 0 ? barMeter(state.clockBar * BAR, leds * BAR, leds) : off)
+    if (b == null) return clock()
+    if (state.armed != null && state.rec === 'recording' && state.recStart != null) {
+      const part = state.tracks[state.armed].parts[state.armedPart]
+      return barMeter(Math.max(0, b - state.recStart), part.mode === 'beats' ? part.bars * BAR : null, leds)
+    }
+    const playing = (tr) => tr.cur != null && loopOf(tr)
+    const tr = (state.focus != null && playing(state.tracks[state.focus])) ? state.tracks[state.focus] : state.tracks.find(playing)
+    if (!tr) return clock()
+    const loop = loopOf(tr)
+    return barMeter(loopPos(b, tr.origin, loop.steps), loop.steps, leds)
+  }
+
+  /** The tracks' target channels, as the devices' parts (the Virtual Device / Program Change see them). */
+  function publishParts() {
+    const byDevice = {}
+    for (const t of state.tracks) {
+      if (t.config.link) continue
+      const d = t.config.target.device
+      if (!d) continue
+      for (const ch of new Set([t.config.target.channel, ...t.parts.map(p => p.channel).filter(c => c != null)])) {
+        if (!(byDevice[d] ??= []).includes(ch)) byDevice[d].push(ch)
+      }
+    }
+    midiStore.setAppPartChannels?.(SRC, byDevice)
+  }
+
+  function setConfig(i, patch) {
+    const tr = state.tracks[i]
+    // linked to a Rig sequence: its loops stop (kept), it is no longer armed / the Thru
+    if (patch.link) {
+      if (state.armed === i) { if (state.rec === 'tail') endTail(); disarm() }
+      if (state.thru === i) setThru(null)
+      tr.cur = null; tr.next = null; tr.stop = false; syncPlay(tr); release(i)
+    }
+    const before = JSON.stringify(tr.config.target)
+    if (patch.target && JSON.stringify({ ...tr.config.target, ...patch.target }) !== before) { release(i); if (state.thru === i) endThru() }
+    if (patch.source && state.thru === i) endThru()
+    tr.config = normalizeConfig({
+      ...tr.config, ...patch,
+      source: { ...tr.config.source, ...(patch.source || {}) },
+      target: { ...tr.config.target, ...(patch.target || {}) },
+    }, i)
+    save()
+    if (patch.target) publishParts()
+  }
+
+  /** Every track stopped now, the recording dropped (SY.CORE's Stop): the loops stay. */
+  function stopAll() {
+    if (tailTimer) { clearTimeout(tailTimer); tailTimer = null }
+    tailHeld.clear()
+    endThru()       // what it holds off; the Thru stays on its track
+    disarm()
+    recNotes = []; recSustain = []; recHeld.clear()
+    for (let i = 0; i < LOOPER_TRACKS; i++) {
+      const tr = state.tracks[i]
+      tr.cur = null; tr.next = null; tr.stop = false; syncPlay(tr); release(i)
+      for (const part of tr.parts) if (part.loop && !part.loop.notes.length) part.loop = null   // a recording stopped in its tail with no note
+    }
+    stopGrid()
+  }
+
+  publishParts()
+
+  const offs = [
+    midiService.addNoteListener((type, note, velocity, chan, inputId, ts) => {
+      if (state.armed == null && state.thru == null) return
+      const name = inputName(inputId)
+      thruNote(type === 'on' && velocity > 0, note, velocity, chan, name)
+      if (state.armed != null) onNote(type, note, velocity, chan, name, ts ?? performance.now())
+    }),
+    midiService.addCCListener((cc, value, chan, inputId, ts) => {
+      if (cc !== 64 || (state.armed == null && state.thru == null)) return
+      const name = inputName(inputId)
+      thruPedalOf(value, chan, name)
+      if (state.armed != null) onPedal(value, chan, name, ts ?? performance.now())
+    }),
+    // an app cabled into the Looper (Chord Prog, Virtual Keyboard…): a track whose Source is "MIDI Flow"
+    midiStore.addAppNoteListener((type, note, velocity, chan, sourceApp) => {
+      if ((state.armed == null && state.thru == null) || sourceApp === SRC) return
+      if (!(midiStore.hasExplicitInputRouting(sourceApp) && midiStore.isDeviceRoutedToApp(sourceApp, SRC, note))) return
+      const on = type === 'on' && velocity > 0
+      if (state.thru != null && !state.tracks[state.thru].config.source.device) thruNote(on, note, velocity, chan, '')
+      if (state.armed != null && !state.tracks[state.armed].config.source.device) onNote(type, note, velocity, chan, '', performance.now())
+    }),
+    onStopAll(stopAll),
+  ]
+
+  engine = {
+    state, arm, toggle, clear, selectPart, setPart, setConfig, setThru, stopAll, stopRecording, meter, loopOf, followClock,
+    /** The timeline now (sixteenths) while the grid runs, else null — the panel's bar.beat.sixteenth. */
+    posNow: () => (sched ? songPos(performance.now()) : null),
+    dispose() { stopAll(); followClock(false); offs.forEach(f => f()); engine = null },
+    /** the grid, for checks (guide-shots probes) */
+    _debug: () => ({ grid: !!sched, anchor, startSong, rec: state.rec, recStart: state.recStart, recEnd: state.recEnd, recNotes: recNotes.length }),
+  }
+  if (typeof window !== 'undefined') window.__syLooper = engine
+  return engine
+}
+
+/** Tests. */
+export function _resetMidiLooper() { engine?.dispose(); engine = null }

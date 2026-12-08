@@ -164,8 +164,9 @@ export class MidiService {
   readonly router: MidiRouter;
 
   // ── Listener arrays (kept in the facade because they're the public API) ──
-  private onCCListeners: ((cc: number, val: number, chan: number, inputId?: string) => void)[] = [];
-  private onNoteListeners: ((type: 'on' | 'off', note: number, velocity: number, chan: number, inputId?: string) => void)[] = [];
+  private onCCListeners: ((cc: number, val: number, chan: number, inputId?: string, timeStamp?: number) => void)[] = [];
+  /** timeStamp: when the browser received it (MIDIMessageEvent.timeStamp, performance.now() base) */
+  private onNoteListeners: ((type: 'on' | 'off', note: number, velocity: number, chan: number, inputId?: string, timeStamp?: number) => void)[] = [];
   private onPitchBendListeners: ((val: number, chan: number, inputId?: string) => void)[] = [];
   private onStateChangeListeners: ((event: Event) => void)[] = [];
   private globalNoteOnListeners: ((note: number, velocity: number) => void)[] = [];
@@ -1220,12 +1221,12 @@ export class MidiService {
     return () => { this.globalNoteOnListeners = this.globalNoteOnListeners.filter(l => l !== callback); };
   }
 
-  addCCListener(callback: (cc: number, val: number, chan: number, inputId?: string) => void): () => void {
+  addCCListener(callback: (cc: number, val: number, chan: number, inputId?: string, timeStamp?: number) => void): () => void {
     this.onCCListeners.push(callback);
     return () => { this.onCCListeners = this.onCCListeners.filter(l => l !== callback); };
   }
 
-  addNoteListener(callback: (type: 'on' | 'off', note: number, velocity: number, chan: number, inputId?: string) => void): () => void {
+  addNoteListener(callback: (type: 'on' | 'off', note: number, velocity: number, chan: number, inputId?: string, timeStamp?: number) => void): () => void {
     this.onNoteListeners.push(callback);
     return () => { this.onNoteListeners = this.onNoteListeners.filter(l => l !== callback); };
   }
@@ -1387,7 +1388,7 @@ export class MidiService {
    * matrix of the name as a *source* (the device's own Thru cables), so the CC went to the Thru targets.
    * false: no output of that name.
    */
-  sendCCTo(deviceName: string, cc: number, value: number, channel: number): boolean {
+  sendCCTo(deviceName: string, cc: number, value: number, channel: number, at?: number): boolean {
     if (!deviceName) return false;
     const msg = [0xB0 | (channel & 0x0f), cc & 0x7f, value & 0x7f];
     const want = deviceName.toLowerCase().trim();
@@ -1397,19 +1398,27 @@ export class MidiService {
     const virt = this.virtualOutputs.has(deviceName) ? deviceName
       : Array.from(this.virtualOutputs.keys()).find(n => n.toLowerCase().trim() === want) ?? null;
     if (!outs.length && !virt) return false;
+    const scheduled = at != null && at - performance.now() > 1;
     for (const out of outs) {
       const name = out.name ?? deviceName;
       this.logOutbound(name, msg);
       if (this.viaLink(this.routingConfig?.registrations[name])) { this.linkPort!.send(name, msg); continue; }
       this.globalSentHashes.set(msg.join(','), Date.now());
-      try { out.send(msg); } catch {}
+      try { if (scheduled) out.send(msg, at); else out.send(msg); } catch {}
     }
     if (virt) {
       const linkPortName = this.linkPortOfVirtual(virt);
-      if (linkPortName) { this.logOutbound(virt, msg); this.linkPort!.send(linkPortName, msg); }
+      if (linkPortName) { this.logOutbound(virt, msg); this.linkPort!.send(linkPortName, msg, scheduled ? at : undefined); }
+      else if (scheduled && this.canTimestamp(virt)) this.sendToVirtualOutput(virt, msg, at);
+      else if (scheduled) this.scheduleOnWorker(at!, () => this.sendToVirtualOutput(virt, msg), undefined, virt);
       else this.sendToVirtualOutput(virt, msg);
     }
     return true;
+  }
+
+  /** A device→device Thru cable in MIDI Flow from `from` (an input) to `to` (an output). */
+  isThruRouted(from: string, to: string): boolean {
+    return !!from && !!to && !!this.router.matrix.get(from)?.has(to);
   }
 
   sendRawNote(outputId: string | null, type: 'noteon' | 'noteoff', note: number, velocity: number, channel: number): void {
@@ -2261,10 +2270,12 @@ export class MidiService {
         // Virtual Keyboard, sequencers, SmartLatch, etc.) seeing a note that
         // never gets its matching 'off', i.e. a stuck note.
         const isNoteOn = type === 0x90 && velocity > 0;
-        this.onNoteListeners.forEach(l => l(isNoteOn ? 'on' : 'off', note, velocity, channel, inputId));
+        const ts = eventTime(event);
+        this.onNoteListeners.forEach(l => l(isNoteOn ? 'on' : 'off', note, velocity, channel, inputId, ts));
         if (isNoteOn) this.globalNoteOnListeners.forEach(l => l(note, velocity));
       } else if (type === 0xb0) {
-        this.onCCListeners.forEach(l => l(processedData[1], processedData[2], channel, inputId));
+        const tsCc = eventTime(event);
+        this.onCCListeners.forEach(l => l(processedData[1], processedData[2], channel, inputId, tsCc));
       } else if (type === 0xe0) {
         const val = (event.data[2] << 7) | event.data[1];
         this.onPitchBendListeners.forEach(l => l(val, channel, inputId));
@@ -2365,6 +2376,13 @@ export class MidiService {
     const transposedNote = Math.max(0, Math.min(127, note + semitones));
     this.sendDirectToOutputByName(deviceName, type, transposedNote, velocity, channel);
   }
+}
+
+/** A MIDI message's receive time on the performance.now() clock (its timeStamp), else now. */
+function eventTime(event: MIDIMessageEvent): number {
+  const now = performance.now();
+  const t = event.timeStamp;
+  return Number.isFinite(t) && t > 0 && t <= now + 1 && now - t < 1000 ? t : now;
 }
 
 // ── Singleton ──────────────────────────────────────────────────────────────

@@ -3,7 +3,7 @@ import {
   Mic, FolderOpen, Clock, Drum, ListMusic,
   Cpu, Headphones, Play, LayoutGrid, KeyboardMusic, Activity, Network,
   Gamepad2, Heart, User, HelpCircle, Mail, BookOpen, RotateCw,
-  Settings, Repeat, SlidersHorizontal, History, Settings2, Sparkles, Bot, Grid3X3, SplitSquareHorizontal, Anchor, Stethoscope,
+  Settings, Repeat, SlidersHorizontal, History, Settings2, Sparkles, Bot, Grid3X3, SplitSquareHorizontal, Anchor, Stethoscope, Repeat2,
 } from 'lucide-vue-next'
 import type { ModuleManifest, ModuleCategory } from './types'
 
@@ -64,6 +64,8 @@ export const moduleRegistry: ModuleManifest[] = [
   { id: 'rig-controller', label: 'Rig Controller', icon: Grid3X3, category: 'performance', bg: '/live-performance-2.png', badge: 'Prototype' },
   // the central column of Studio / Performance (Transport / Clock, Performance, Now / Next, Play), also on its own (a desktop)
   { id: 'rig-controls', label: 'Rig Controls', icon: Play, category: 'performance', bg: '/live-performance-2.png' },
+  // the MIDI Looper (core/engines/midi-looper.js): 8 tracks recorded from a source, looped to a target
+  { id: 'midi-looper', label: 'MIDI Looper', icon: Repeat2, category: 'performance', bg: '/live-performance-2.png', badge: 'Beta' },
   { id: 'live-map', label: 'Live Map', icon: SlidersHorizontal, category: 'performance', bg: '/live-performance-2.png', badge: 'Ableton Live' },
 
   // ── Toolbar/footer-only utilities (no launcher tile) ────────────────────

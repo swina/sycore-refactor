@@ -1,0 +1,261 @@
+/**
+ * midi-looper.ts — the MIDI Looper's pure parts (docs/plans/midi-looper.md; engine: core/engines/midi-looper.js).
+ *
+ * Time is in sixteenths (floats: the notes keep their timing as played, nothing is quantized) on the looper's
+ * timeline — Live's grid, the transport's, or from the first note when no clock runs. A loop starts on the bar
+ * line of its first note (a note up to EARLY sixteenths ahead of a bar belongs to it) and lasts whole bars:
+ *  - Beats: `bars` long, from that bar line (the recording stops by itself at its end);
+ *  - Free (on the clock): until Stop, rounded to the nearest bar (at least one).
+ * Its events: notes (start, length, pitch, velocity) and the sustain pedal (CC64 values), channel-free — a
+ * track sends them on its target's channel. Never CCs: the controls (cutoff, resonance…) stay played live.
+ *
+ * A track has PARTS parts (A–H, like clips in a Session column): each its own mode, bars and loop; one plays
+ * at a time per track (another one started takes over on the next bar).
+ */
+
+export const LOOPER_TRACKS = 8
+export const PARTS = 8
+export const PART_LABELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const
+export const BAR = 16
+/** A first note up to this early (sixteenths) before a bar line belongs to that bar (played ahead). */
+export const EARLY = 1
+export const BEATS_BARS = [1, 2, 4, 8, 16] as const
+
+export type LoopMode = 'beats' | 'free'
+
+export interface LoopNote { s: number; len: number; pitch: number; velocity: number }
+export interface LoopSustain { s: number; value: number }
+
+export interface Loop {
+  /** Length in sixteenths (whole bars). */
+  steps: number
+  notes: LoopNote[]
+  sustain: LoopSustain[]
+}
+
+/** What is recorded, on the timeline (sixteenths). `len` of a note still held: null. */
+export interface RecNote { s: number; len: number | null; pitch: number; velocity: number }
+export interface RecSustain { s: number; value: number }
+
+export interface TrackSource {
+  /** An input device's name; '' — what MIDI Flow cables into the Looper (none cabled: every input). */
+  device: string
+  /** 0–15, or -1: every channel. */
+  channel: number
+}
+export interface TrackTarget {
+  /** A device or virtual instrument; '' — the Looper's own cables in MIDI Flow. */
+  device: string
+  /** 0–15 */
+  channel: number
+}
+export const TRACK_NAME_MAX = 24
+
+/**
+ * A track linked to one of the Rig's sequences: on the Launchpad's Looper page its column plays that app's
+ * slots A–H (as the Rig page's row) instead of loops — e.g. track 8 → the Studio Drum Machine's patterns.
+ */
+export const LOOPER_LINKS = [
+  { id: 'drum', label: 'Drum Machine' },
+  { id: 'chord', label: 'Chord Prog' },
+  { id: 'seq', label: 'Sequencer' },
+  { id: 'bass', label: 'Seq Bass' },
+  { id: 'arp', label: 'Seq Arp' },
+] as const
+export type LooperLink = '' | typeof LOOPER_LINKS[number]['id']
+export const linkLabel = (id: string) => LOOPER_LINKS.find(l => l.id === id)?.label ?? ''
+
+export interface TrackConfig {
+  /** The user's name for it ('' — "Track n"). */
+  name: string
+  /** '' — a looper track; else the Rig sequence its column plays (its slots A–H). */
+  link: LooperLink
+  source: TrackSource
+  target: TrackTarget
+}
+
+/** A preset as the Program Change panel keeps it per channel (types/midi PcChannelState): what a part recalls. */
+export interface PartPreset {
+  program: number | null
+  bank: string | null
+  soundName: string | null
+  category: string | null
+  msb: number
+  lsb: number
+  msgs?: number[][]
+  engine?: string
+}
+
+/**
+ * A part of a track: how it records (Beats: `bars`; Free: until stopped), its loop (null: empty), its own
+ * channel (null: the track's — a multitimbral device, e.g. the Emulator X3: a part per channel, each its sound,
+ * one prepared while another plays), and the preset its channel had when it was recorded (sent on the bar it
+ * starts on, `pc` on).
+ */
+export interface Part {
+  mode: LoopMode
+  bars: number
+  loop: Loop | null
+  channel: number | null
+  preset: PartPreset | null
+  pc: boolean
+}
+
+export const defaultTrackConfig = (i = 0): TrackConfig => ({
+  name: '', link: '', source: { device: '', channel: -1 }, target: { device: '', channel: i % 16 },
+})
+export const defaultPart = (): Part => ({ mode: 'beats', bars: 4, loop: null, channel: null, preset: null, pc: true })
+
+/** The channel a part plays on (0-based): its own, else its track's. */
+export const partChannel = (part: Pick<Part, 'channel'> | null | undefined, cfg: Pick<TrackConfig, 'target'>) =>
+  part?.channel ?? cfg.target.channel
+
+/** A part's preset as text: "Strings · 002:029" ('' with none). */
+export function presetLabel(p: PartPreset | null | undefined): string {
+  if (!p || p.program == null) return p?.soundName ?? ''
+  const pad = (n: number) => String(n).padStart(3, '0')
+  const num = `${pad(p.msb || p.lsb || 0)}:${pad(p.program)}`
+  return p.soundName ? `${p.soundName} · ${num}` : num
+}
+
+/** A track's name as shown: its own, else "Track n". */
+export const trackLabel = (c: Partial<Pick<TrackConfig, 'name' | 'link'>> | null | undefined, i: number) =>
+  c?.name?.trim() || (c?.link ? linkLabel(c.link) : '') || `Track ${i + 1}`
+
+/** The bar line a recording starts on: that of its first note (or of `s` with no note yet). */
+export function loopStartOf(firstS: number): number {
+  return Math.floor((firstS + EARLY) / BAR) * BAR
+}
+
+/** Free mode: the length of a recording stopped at `stopS`, from `start` — whole bars, at least one. */
+export function freeSteps(start: number, stopS: number): number {
+  return Math.max(1, Math.round((stopS - start) / BAR)) * BAR
+}
+
+/**
+ * The loop of a recording from `start` (a bar line), `steps` long: the events moved to the loop's time,
+ * those from its end on left out, notes still held (or longer than the loop) cut at its end.
+ * Sustain: its value at the loop's start first (pressed before the first note), then its changes.
+ * Null with no note.
+ */
+export function buildLoop(notes: RecNote[], sustain: RecSustain[], start: number, steps: number): Loop | null {
+  const out: LoopNote[] = []
+  for (const n of notes) {
+    const s = n.s - start
+    if (s >= steps) continue
+    const at = Math.max(0, s)
+    const end = n.len == null ? steps : Math.min(steps, s + n.len)
+    out.push({ s: at, len: Math.max(0.05, end - at), pitch: n.pitch, velocity: n.velocity })
+  }
+  if (!out.length) return null
+  out.sort((a, b) => a.s - b.s || a.pitch - b.pitch)
+  const ped: LoopSustain[] = []
+  let before: number | null = null
+  for (const e of [...sustain].sort((a, b) => a.s - b.s)) {
+    const s = e.s - start
+    if (s < 0) { before = e.value; continue }
+    if (s >= steps) continue
+    ped.push({ s, value: e.value })
+  }
+  if (before != null && before >= 64 && !(ped[0] && ped[0].s === 0)) ped.unshift({ s: 0, value: before })
+  // a pedal still down at the loop's end: up at its end (else it would hold across the loop and into the next)
+  const last = ped[ped.length - 1]
+  if (last && last.value >= 64) ped.push({ s: steps - 0.05, value: 0 })
+  return { steps, notes: out, sustain: ped }
+}
+
+/** The events of a loop starting within step `pos` (0 ≤ pos < steps): `off` is their offset into the step. */
+export function eventsInStep(loop: Loop, pos: number): { notes: (LoopNote & { off: number })[]; sustain: (LoopSustain & { off: number })[] } {
+  const inStep = (s: number) => s >= pos && s < pos + 1
+  return {
+    notes: loop.notes.filter(n => inStep(n.s)).map(n => ({ ...n, off: n.s - pos })),
+    sustain: loop.sustain.filter(e => inStep(e.s)).map(e => ({ ...e, off: e.s - pos })),
+  }
+}
+
+/** The loop's position (step) at timeline step `song`, for a loop whose step 0 is at `origin`. */
+export function loopPos(song: number, origin: number, steps: number): number {
+  return ((song - origin) % steps + steps) % steps
+}
+
+/** A position (sixteenths, from 0) as bar.beat.sixteenth, counted from 1: 0 → "1.1.1", 21 → "2.2.2". */
+export function barBeatSix(p: number): string {
+  const q = Math.max(0, Math.floor(p))
+  return `${Math.floor(q / BAR) + 1}.${Math.floor((q % BAR) / 4) + 1}.${(q % 4) + 1}`
+}
+
+/** Short text: "4 bars · 23 notes". */
+export function loopSummary(loop: Loop | null): string {
+  if (!loop) return 'empty'
+  const bars = loop.steps / BAR
+  return `${bars} bar${bars === 1 ? '' : 's'} · ${loop.notes.length} note${loop.notes.length === 1 ? '' : 's'}`
+}
+
+/** A saved track config, completed with the defaults (older or hand-edited data). */
+export function normalizeConfig(c: any, i: number): TrackConfig {
+  const d = defaultTrackConfig(i)
+  if (!c || typeof c !== 'object') return d
+  const ch = (v: any, min: number, def: number) => (Number.isInteger(v) && v >= min && v <= 15 ? v : def)
+  return {
+    name: typeof c.name === 'string' ? c.name.slice(0, TRACK_NAME_MAX) : '',
+    link: LOOPER_LINKS.some(l => l.id === c.link) ? c.link : '',
+    source: { device: typeof c.source?.device === 'string' ? c.source.device : '', channel: ch(c.source?.channel, -1, -1) },
+    target: { device: typeof c.target?.device === 'string' ? c.target.device : '', channel: ch(c.target?.channel, 0, d.target.channel) },
+  }
+}
+
+export function isLoop(v: any): v is Loop {
+  return !!v && Number.isFinite(v.steps) && v.steps > 0 && Array.isArray(v.notes) && Array.isArray(v.sustain)
+}
+
+/** A saved part, completed with the defaults. */
+export function normalizePart(p: any): Part {
+  const d = defaultPart()
+  if (!p || typeof p !== 'object') return d
+  const okPreset = p.preset && typeof p.preset === 'object' && (p.preset.program == null || Number.isInteger(p.preset.program))
+  return {
+    mode: p.mode === 'free' ? 'free' : 'beats',
+    bars: (BEATS_BARS as readonly number[]).includes(p.bars) ? p.bars : d.bars,
+    loop: isLoop(p.loop) ? p.loop : null,
+    channel: Number.isInteger(p.channel) && p.channel >= 0 && p.channel <= 15 ? p.channel : null,
+    preset: okPreset ? p.preset : null,
+    pc: p.pc !== false,
+  }
+}
+
+/**
+ * A saved track's parts (PARTS of them). Older data (one loop per track, mode / bars in its config):
+ * that loop becomes part A, the other parts take its mode / bars.
+ */
+export function normalizeParts(t: any): Part[] {
+  if (Array.isArray(t?.parts)) return Array.from({ length: PARTS }, (_, i) => normalizePart(t.parts[i]))
+  const old = { mode: t?.config?.mode, bars: t?.config?.bars }
+  return Array.from({ length: PARTS }, (_, i) => normalizePart({ ...old, loop: i === 0 ? t?.loop : null }))
+}
+
+/** A bar meter LED: off · green (a bar played) · greenFlash (the bar now) · amberFlash (the bar now, the last). */
+export type MeterLed = 'off' | 'green' | 'greenFlash' | 'amberFlash'
+
+/**
+ * The bar meter on `leds` LEDs (the Launchpad's side buttons, from the top): at position `pos`
+ * (sixteenths from the loop's start) of a loop `steps` long — the bars played lit, the bar now blinking
+ * (amber on the last one), the rest off; at the loop's start, all off again. More bars than LEDs: an LED
+ * per 2, 4… bars. `steps` null (Free, still recording): the bars so far, the meter starting over every `leds`.
+ */
+export function barMeter(pos: number, steps: number | null, leds = 8): MeterLed[] {
+  const out: MeterLed[] = Array(leds).fill('off')
+  const bar = Math.max(0, Math.floor(pos / BAR))
+  if (steps == null) {
+    const k = bar % leds
+    for (let j = 0; j < k; j++) out[j] = 'green'
+    out[k] = 'greenFlash'
+    return out
+  }
+  const bars = Math.max(1, Math.round(steps / BAR))
+  const per = Math.ceil(bars / leds)
+  const n = Math.ceil(bars / per)
+  const k = Math.min(n - 1, Math.floor((bar % bars) / per))
+  for (let j = 0; j < k; j++) out[j] = 'green'
+  out[k] = k === n - 1 ? 'amberFlash' : 'greenFlash'
+  return out
+}

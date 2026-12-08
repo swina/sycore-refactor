@@ -141,6 +141,8 @@ export enum MidiSource {
   KEYBOARD_SPLIT = 'KEYBOARD_SPLIT',
   /** Chord Root (lib/chord-root.ts): the chord held on its IN → its root as a bass note. */
   CHORD_ROOT = 'CHORD_ROOT',
+  /** The MIDI Looper (core/engines/midi-looper.js): IN — what may be recorded; OUT — a track with no target of its own. */
+  LOOPER = 'LOOPER',
 }
 
 /** Optional note-range gate on a device→app input route (the "keyboard split" filter).

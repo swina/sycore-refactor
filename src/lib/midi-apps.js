@@ -4,7 +4,7 @@
  * the Instrument Cockpit (InstrumentCockpitPanel.vue). Single source of
  * truth so both stay in sync if an app is ever added/renamed.
  */
-import { ListMusic, Music2, Keyboard as KeyboardIcon, Music, Zap, Layers, Drum, Disc3, Grid3X3, Lock, Rows3, Clapperboard, SplitSquareHorizontal, Anchor } from 'lucide-vue-next'
+import { ListMusic, Music2, Keyboard as KeyboardIcon, Music, Zap, Layers, Drum, Disc3, Grid3X3, Lock, Rows3, Clapperboard, SplitSquareHorizontal, Anchor, Repeat2 } from 'lucide-vue-next'
 import { MidiSource } from '@/core/midi/midi-service'
 
 export const MIDI_APPS = [
@@ -28,6 +28,8 @@ export const MIDI_APPS = [
   { name: 'Keyboard Split',    sourceId: MidiSource.KEYBOARD_SPLIT, icon: SplitSquareHorizontal, hasIn: true },
   // the chord held on its IN → its root as a bass note (lib/chord-root.ts)
   { name: 'Chord Root',        sourceId: MidiSource.CHORD_ROOT, icon: Anchor, hasIn: true },
+  // the MIDI Looper (core/engines/midi-looper.js): IN = what may be recorded, OUT = tracks without a target of their own
+  { name: 'MIDI Looper',       sourceId: MidiSource.LOOPER, icon: Repeat2, hasIn: true },
 ]
 
 // Maps a MIDI_APPS sourceId to the uiStore panel id it opens (Transport/Clock
@@ -48,6 +50,7 @@ export const APP_PANEL_ID = {
   [MidiSource.LIVE_PERF]:    'rig-controller',
   [MidiSource.KEYBOARD_SPLIT]: 'keyboard-split',
   [MidiSource.CHORD_ROOT]:   'chord-root',
+  [MidiSource.LOOPER]:       'midi-looper',
 }
 
 const NOTE_LATCH_BASE = MidiSource.NOTE_LATCH

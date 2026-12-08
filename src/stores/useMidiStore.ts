@@ -655,8 +655,16 @@ export const useMidiStore = defineStore('midi', () => {
   // channels of every cable into it (MIDI Flow; outputRouteFilters keys are `${source}→${name}`),
   // sorted. [] = no explicit parts (one channel: the device's OUT ch). Read by the DECK, Audio
   // Mixer, Program Change and Performance Sets.
+  // Channels an app drives a device on outside MIDI Flow's cables (the MIDI Looper's track targets):
+  // app → device → channels (0-based). Part of the device's parts (partChannels).
+  const appPartChannels = ref<Record<string, Record<string, number[]>>>({})
+  function setAppPartChannels(app: string, byDevice: Record<string, number[]>) {
+    appPartChannels.value = { ...appPartChannels.value, [app]: byDevice }
+  }
+
   function partChannels(name: string): number[] {
     const set = new Set<number>(routingConfig.value.registrations[name]?.outChannels ?? [])
+    for (const byDevice of Object.values(appPartChannels.value)) for (const ch of byDevice[name] ?? []) set.add(ch)
     const suffix = `→${name}`
     for (const [key, f] of Object.entries(outputRouteFilters.value)) {
       if (key.endsWith(suffix)) for (const ch of cableOutChannels(f)) set.add(ch)
@@ -1027,7 +1035,7 @@ export const useMidiStore = defineStore('midi', () => {
     midiChannel, midiInputChannel,
     isDeviceConnected, broadcastMode, routingMatrix,
     inputRouting, setInputRouting, isDeviceRoutedToApp, isDeviceRoutedInFlow, hasExplicitInputRouting, addAppNoteListener,
-    outputRouteFilters, setOutputRouteFilters, partChannels,
+    outputRouteFilters, setOutputRouteFilters, partChannels, setAppPartChannels,
     init, refreshDevices,
     setMidiChannel, setMidiInputChannel,
     setRouting, toggleRouting, toggleBroadcastMode,

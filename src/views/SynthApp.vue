@@ -48,6 +48,8 @@ import KeyboardSplitPanel from '@/components/KeyboardSplitPanel.vue'
 import { useKeyboardSplitEngine } from '@/core/engines/keyboard-split'
 import ChordRootPanel from '@/components/ChordRootPanel.vue'
 import { useChordRootEngine } from '@/core/engines/chord-root'
+import MidiLooperPanel from '@/components/MidiLooperPanel.vue'
+import { useMidiLooper } from '@/core/engines/midi-looper'
 import { installSeqStepRec } from '@/core/engines/seq-step-rec'
 import VirtualKeyboard from '@/components/VirtualKeyboard.vue'
 import LiveSet from '@/components/LiveSet.vue'
@@ -137,6 +139,8 @@ useDrumMachineEngine()
 useKeyboardSplitEngine()
 // And the Chord Root (core/engines/chord-root.js): the chord's root as bass, with the panel closed.
 useChordRootEngine()
+// And the MIDI Looper (core/engines/midi-looper.js): its tracks record and loop with the panel closed.
+useMidiLooper()
 // The Sequencer's Step REC commands (MIDI Learn srec_…): core/engines/seq-step-rec.js.
 installSeqStepRec()
 // And the Rig (core/engines/rig.js): pads, fades, controllers in Rig mode and the Session > Songs player,
@@ -471,6 +475,14 @@ onMounted(() => {
         <KeyboardSplitPanel
           :is-open="uiStore.isKeyboardSplitOpen"
           @close="uiStore.isKeyboardSplitOpen = false"
+        />
+      </div>
+
+      <!-- MIDI Looper -->
+      <div :style="focusStyle('midiLooper')">
+        <MidiLooperPanel
+          :is-open="uiStore.isMidiLooperOpen"
+          @close="uiStore.isMidiLooperOpen = false"
         />
       </div>
 

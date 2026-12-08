@@ -8,14 +8,34 @@
 function installVirtualMidi({ unit = null, ports = { inputs: [], outputs: [] } } = {}) {
   // the unit's port as the computer names it (Windows: "Arturia MicroFreak"), else "MicroFreak"
   const NAME = [...(ports.outputs ?? [])].find(n => /microfreak/i.test(n)) ?? 'MicroFreak'
-  const mkPort = (name, type, i) => ({
-    id: `v-${type}-${i}`, name, manufacturer: '', type, state: 'connected', connection: 'open', version: '1',
-    onmidimessage: null, onstatechange: null, clear() {},
-    // what was sent, by port and status (window.__midiSent: for checks run on the virtual ports)
-    send(data) { const k = name + ':' + (data[0] >= 0xf0 ? data[0] : data[0] & 0xf0); const c = (window.__midiSent ??= {}); c[k] = (c[k] ?? 0) + 1 },
-    addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true },
-    open() { return Promise.resolve(this) }, close() { return Promise.resolve(this) },
-  })
+  // window.__midiIn(name, bytes): a message played into an input port; window.__midiLog: what the output ports
+  // were sent (name, bytes, time due) — for checks run on the virtual ports (the MIDI Looper's)
+  const inputsByName = (window.__virtualInputs ??= {})
+  window.__midiIn = (name, bytes, ts) => {
+    const p = inputsByName[name]
+    if (!p) return false
+    const ev = { data: Uint8Array.from(bytes), timeStamp: ts ?? performance.now(), target: p }
+    p._listeners.forEach(h => { try { h(ev) } catch (e) { console.error(e) } })
+    if (p.onmidimessage) p.onmidimessage(ev)
+    return true
+  }
+  const mkPort = (name, type, i) => {
+    const port = {
+      id: `v-${type}-${i}`, name, manufacturer: '', type, state: 'connected', connection: 'open', version: '1',
+      onmidimessage: null, onstatechange: null, clear() {}, _listeners: new Set(),
+      // what was sent, by port and status (window.__midiSent: for checks run on the virtual ports)
+      send(data, at) {
+        const k = name + ':' + (data[0] >= 0xf0 ? data[0] : data[0] & 0xf0); const c = (window.__midiSent ??= {}); c[k] = (c[k] ?? 0) + 1
+        if (data[0] < 0xf0) { const log = (window.__midiLog ??= []); log.push({ name, data: Array.from(data), at: at ?? performance.now() }); if (log.length > 5000) log.shift() }
+      },
+      addEventListener(t, h) { if (t === 'midimessage') port._listeners.add(h) },
+      removeEventListener(t, h) { if (t === 'midimessage') port._listeners.delete(h) },
+      dispatchEvent() { return true },
+      open() { return Promise.resolve(this) }, close() { return Promise.resolve(this) },
+    }
+    if (type === 'input') inputsByName[name] = port
+    return port
+  }
   const others = (list, type) => [...new Set(list)].filter(n => n && !(unit && n === NAME)).map((n, i) => mkPort(n, type, i))
   if (!unit) {
     const ins = others(ports.inputs ?? [], 'input'), outs = others(ports.outputs ?? [], 'output')

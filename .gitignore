@@ -55,4 +55,5 @@ key_bpm.csv
 # Windows "downloaded from the internet" markers
 *Zone.Identifier
 scripts/guide-shots/_failed-*.png
+scripts/guide-shots/_probe/
 scripts/guide-shots/data/demo-state.json
