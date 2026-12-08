@@ -965,6 +965,12 @@ function toggleCableChannel(ch) {
   else editingCable.value.filter.channels.splice(idx, 1)
 }
 
+// "From → To": the cable's ends by name (data-cable-filter, for the guide screenshots)
+function cableEndNames(cable) {
+  const name = id => canvasNodes.value.find(n => n.id === id)?.name ?? '?'
+  return `${name(cable.fromId)} → ${name(cable.toId)}`
+}
+
 function pendingPath() {
   if (!pendingCable.value) return ''
   const from = canvasNodes.value.find(n => n.id === pendingCable.value.fromId)
@@ -975,7 +981,7 @@ function pendingPath() {
 </script>
 
 <template>
-  <div v-show="uiStore.isMidiFlowOpen && !isMinimized" class="fixed select-none" :style="panelStyle" @mousedown.capture="bringToFront">
+  <div v-show="uiStore.isMidiFlowOpen && !isMinimized" data-midi-flow class="fixed select-none" :style="panelStyle" @mousedown.capture="bringToFront">
     <!-- resize handles -->
     <div class="absolute bottom-0 right-0 w-4 h-4 cursor-se-resize z-50" @mousedown.stop="onResizeStart($event, 'se')" />
     <div class="absolute bottom-0 left-3 right-4 h-1.5 cursor-s-resize z-50"  @mousedown.stop="onResizeStart($event, 's')" />
@@ -996,6 +1002,7 @@ function pendingPath() {
           >Routing</button>
           <button
             @click="activeTab = 'control'"
+            data-flow-tab="control"
             class="px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-md transition-colors"
             :class="activeTab === 'control' ? 'bg-violet-500 text-white' : 'text-neutral-500 hover:text-white'"
             title="Control: what each controller does, in the project's control sets"
@@ -1022,6 +1029,7 @@ function pendingPath() {
         <div v-if="activeTab === 'routing'" class="relative shrink-0">
           <button
             @click="showConfigsMenu = !showConfigsMenu"
+            data-flow-configs
             :class="showConfigsMenu ? 'text-synth-neon' : 'text-neutral-400 hover:text-synth-neon'"
             class="flex items-center gap-1 p-1 transition-colors"
             title="Saved configurations"
@@ -1032,7 +1040,7 @@ function pendingPath() {
 
           <div v-if="showConfigsMenu">
             <div class="fixed inset-0 z-40" @click="showConfigsMenu = false" />
-            <div class="absolute top-full right-0 mt-2 w-72 bg-neutral-900 border border-neutral-800 rounded-lg shadow-xl z-50 overflow-hidden">
+            <div data-flow-configs-menu class="absolute top-full right-0 mt-2 w-72 bg-neutral-900 border border-neutral-800 rounded-lg shadow-xl z-50 overflow-hidden">
               <!-- After a save: which controllers go with this setup (a project) -->
               <div v-if="associating" class="p-2.5 flex flex-col gap-2">
                 <div class="text-[9px] font-black uppercase tracking-widest text-violet-400">Controllers for this setup</div>
@@ -1282,6 +1290,7 @@ function pendingPath() {
             :key="'filter:' + cable.id"
             @click.stop="onCableClick(cable)"
             @mousedown.stop
+            :data-cable-filter="cableEndNames(cable)"
             class="absolute z-20 w-5 h-5 rounded-full border flex items-center justify-center transition-colors"
             :class="cableHasActiveFilter(cable)
               ? 'bg-blue-500/30 border-blue-400/60 text-blue-200 hover:bg-blue-500/50'
@@ -1296,6 +1305,7 @@ function pendingPath() {
           <template v-if="editingCable">
             <div class="fixed inset-0 z-30" @click="editingCableId = null" />
             <div
+              data-cable-popover
               class="absolute z-40 bg-neutral-900 border border-neutral-700 rounded-lg shadow-xl p-2.5 flex flex-col gap-2"
               :style="{ left: editingCablePos.x + 'px', top: editingCablePos.y + 'px', transform: 'translate(-50%, -50%)' }"
               @mousedown.stop
@@ -1386,6 +1396,7 @@ function pendingPath() {
           <div
             v-for="node in canvasNodes"
             :key="node.id"
+            :data-flow-node="node.name"
             class="absolute"
             :style="{ left: node.x + 'px', top: node.y + 'px', width: nodeWidth(node) + 'px', zIndex: 2 }"
             @mousedown="onNodeMousedown($event, node)"

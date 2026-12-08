@@ -9,7 +9,7 @@
 // `h`: page, click, wait, waitFor, waitText, press, type, hover, box. Hardware is played by stand-ins
 // (virtual-microfreak.js): the pictures show real data, the same every time.
 import { spawn } from 'node:child_process'
-import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs'
+import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 'node:fs'
 import { join, dirname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
@@ -73,6 +73,7 @@ async function shoot(h, dir, scene) {
   const clip = { x, y, width: Math.min(vp.width - x, b.width + 2 * pad), height: Math.min(vp.height - y, b.height + 2 * pad) }
   const png = await h.page.screenshot({ clip, animations: 'disabled', caret: 'hide' })
   const out = join(root, dir, `${scene.file}.webp`)
+  mkdirSync(dirname(out), { recursive: true })
   writeFileSync(out, await sharp(png).webp({ quality: 86 }).toBuffer())
   console.log(`  ✓ ${scene.file}.webp  ${Math.round(clip.width)}×${Math.round(clip.height)}${scene.note ? `  — ${scene.note}` : ''}`)
 }

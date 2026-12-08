@@ -1,161 +1,145 @@
 # MIDI Flow
 
-**Purpose:** Visual, drag-and-drop MIDI routing canvas for connecting virtual apps and hardware devices — including device→app and app→app input routing.
+> The setup, what goes where: your devices and SY.CORE's apps on a canvas, joined by cables. **Routing** says who plays what; **Control** says what each controller does.
 
-<img src="../../help/guides/sycore-midi-flow.png"/>
-
----
-
-## Overview
-
-The MIDI Flow panel provides a graphical canvas to build your MIDI routing topology. Drag sources from the sidebar, drop them onto the canvas, and connect them by drawing cables between ports. Routing applies **live** — every change is committed to the store automatically, no separate "apply" step required.
+<img src="../../public/help/guides/midi-flow/midi-flow-routing.webp"/>
 
 ---
 
-## Sidebar
+## Where it is
 
-The sidebar has two collapsible sections. Click a section header to expand/collapse it (chevron indicates state).
+The **MIDI Flow** workspace (footer, or **Alt+1**) shows it large, with **Projects** on its right. From any other workspace, the launcher opens it as a floating panel.
 
-### MIDI Devices
+Changes apply **at once**: there is no Save needed for the routing to work. The footer's **● Live** says so, with the number of connections.
 
-All registered hardware/virtual devices from `midiStore.routingConfig.registrations`, color-coded by type:
+---
 
-| Type | Color |
+## Routing
+
+Three columns:
+
+| Column | What it holds |
 |---|---|
-| Controller | Sky blue |
-| Instrument (Single) | Rose |
-| Instrument (Multi) | Violet |
-| Virtual Instrument | Amber |
+| **MIDI Devices** (left) | The devices registered and online, grouped as **Instruments**, **Virtual Instruments** and **Controllers**; each with **IN** / **OUT** badges. The icon next to the title opens [MIDI Devices](./SYCORE_MIDI_DEVICES.md). |
+| **Canvas** (middle) | What you dragged onto it, and the cables. |
+| **MIDI Apps** (right) | SY.CORE's apps, A–Z. The icon on each opens the app. |
 
-Each device shows **IN**/**OUT** capability badges and has both an OUT port and an IN port on the canvas.
+### Building a setup
 
-### MIDI Apps (Virtual Sources)
+1. **Drag** a device or an app onto the canvas.
+2. **Connect**: drag from a node's **OUT** dot (green, right) to another node's **IN** dot (blue, left).
+3. **Move** a node by its card; **✕** removes it with its cables.
 
-| App | Source ID | Has IN |
+Cable colours: **lime** device → device, **blue** device → app, **purple** from an app. A **dashed** cable has a filter on it.
+
+### A cable's filter
+
+Each cable has a **filter button** in its middle. It opens:
+
+<img src="../../public/help/guides/midi-flow/midi-flow-cable.webp"/>
+
+- **Note Range** — Low / High (0–127, the note name shown): only these notes pass. Split one keyboard: low half to the Drum Machine, high half to a synth.
+- **MIDI Ch.** — only these channels pass (none ticked: all pass).
+- **Out Ch.** — the channel(s) this cable sends on, over the device's OUT ch. On a **multipart** device you can tick several: layered parts (above: the Chord Sequencer on parts 5, 6 and 7 of the E-MU X3). **Device** goes back to the device's OUT ch. Not shown on cables into an app.
+- **Remove Connection** deletes the cable.
+
+Several apps can feed one multipart device, each cable on its own channel: Sequencer on CH 3, Seq Bass on CH 2, Drum Machine on CH 10 — one setup, one port.
+
+### The apps
+
+| App | OUT | IN (what it does with what arrives) |
 |---|---|---|
-| Step Sequencer | `SEQUENCER` | ✓ |
-| Sequencer (Piano Roll) | `SEQUENCER2` | ✓ |
-| Chord Sequencer | `CHORD_PROG` | ✓ |
-| Piano Roll (MIDI Capture) | `MIDI_CAPTURE` | ✓ |
-| Virtual Keyboard | `KEYBOARD` | ✓ |
-| Arpeggiator | `ARP` | ✓ |
-| Transport / Clock | `TRANSPORT` | |
-| Sound Engine | `UI` | |
-| Drum Machine | `DRUM_MACHINE` | ✓ |
-| Sampler | `SAMPLER` | ✓ |
-| Note Latch | `NOTE_LATCH` | ✓ |
-
-Every app has an **OUT** port. Apps marked "Has IN" also expose an **IN** port, so they can receive routed MIDI from a device or from another app (e.g. Chord Sequencer OUT → Virtual Keyboard IN).
-
----
-
-## Canvas
-
-Drop sidebar items onto the dot-grid canvas. Each dropped item becomes a movable node card:
-
-- **App nodes** — purple-toned cards with the app icon, an OUT port, and an IN port if the app accepts input
-- **Device nodes** — color-coded cards (by device type) with device name, IN port (left), OUT port (right), flag toggles, and channel selectors. Hardware device nodes with an input show a **↺ reconnect** button in the header — click it to force-close and reopen the Web MIDI port and re-attach the ingress listener, fixing stale connections after a page reload.
-
-Each app node's header also has an **open-app** shortcut (external-link icon) that jumps straight to that app's panel. Instrument device nodes (Instrument Single/Multi and Virtual Instrument — not Controllers) get the same icon, but it opens the **Device Program Change** panel pre-selected to that device instead. Every node's header also has the **X** button to remove it, or click the **collapse icon** to minimize the node to header-only, saving canvas space while keeping the node present and wired.
-
-### Building Connections
-
-1. **OUT port** → **IN port**: click and drag from a node's green OUT dot (right side) to another node's blue IN dot (left side)
-2. A dashed bezier preview follows the cursor while dragging
-3. Cables are colored by connection type:
-   - **Lime** (`#a3e635`) — device to device
-   - **Blue** (`#3b82f6`) — device to app (device→app input routing)
-   - **Purple** (`#8b5cf6`) — app to app (app→app input routing)
-4. A dashed cable indicates a device→app or app→device connection with an active note-range filter
-
-### Note-Range Filters (Keyboard Split)
-
-Click any device→app or app→device cable to open its note-range popover. Set **Low**/**High** (0–127) to restrict which notes flow through that connection — e.g. split one keyboard so the low half feeds the Drum Machine and the high half feeds the Step Sequencer. Leaving the full 0–127 range means no filtering. App→device cables also support this filter, so a sequencer output can be restricted to a specific note range before reaching its destination.
-
-### MIDI Channels Filter
-
-Click any cable's filter icon to select which MIDI channels pass through the connection. Works for device→device, device→app, and app→device cables. The filter gates on the output channel (after remapping), so selecting CH 2 sends to the destination on CH 2 regardless of the source channel. With no channels selected (default), no filter is applied and all channels pass through.
-
-This is useful for connecting a keyboard split to drive different sounds on different channels from the same keyboard, or for restricting a sequencer's output to specific instrument channels.
-
-### Removing Connections
-
-Click on any cable to delete it (or open its note-range popover and use the remove action). An invisible wide hit-area path makes clicking easy.
-
-### Removing Nodes
-
-Click the **X** button on a node card to remove the node along with all its connected cables and any input-routing entries tied to it.
+| **Arpeggiator** | its arpeggio | the chord to arpeggiate |
+| **Chord Root** | the root of the chord held, as a bass note | a chord |
+| **Chord Sequencer** | the chords | a note starts it (panel open) |
+| **Drum Machine** | the drums | a note starts it |
+| **Keyboard Split** | each zone on its channel | a keyboard to split |
+| **Live Perf** | the Rig's captures playing | what the captures record |
+| **Note Latch** | the notes held | the notes to hold (several Note Latch nodes possible) |
+| **Piano Roll** | MIDI Capture's piano roll | — |
+| **Sampler** | its pads' MIDI | the notes play its pads |
+| **Seq Arp / Seq Bass** | the Sequencer's Arp / Bass lane | as the Sequencer (without a cable, a lane follows the Sequencer's IN) |
+| **Sequencer** | the Main lane | the chords it follows |
+| **Sound Engine** | the S-1 controls | — |
+| **Step Sequencer** | its steps | the notes it follows; a note starts it |
+| **Transport / Clock** | clock, Start / Stop | — |
+| **Virtual Keyboard** | the on-screen keys | the notes, shown and played |
 
 ---
 
-## Per-Device Configuration
+## A device card
 
-Hardware device nodes expose inline controls:
+<img src="../../public/help/guides/midi-flow/midi-flow-device.webp"/>
 
-| Control | Options |
+**Header** (from the left): **↗** opens the [Device Program Change](./SYCORE_DEVICE_PROGRAM_CHANGE.md) panel on this device (instruments only) · **↻** reconnects its MIDI input (a port gone stale after a reload) · **⌄** header only / full card · **✕** removes it.
+
+| Row | What it does |
 |---|---|
-| **SYNC** | Toggle MIDI clock sync on this device |
-| **TRSP** | Toggle transport (Start/Stop/Continue) messages |
-| **NOTE** | Toggle note on/off messages |
-| **CC** | Toggle control change messages |
-| **PC** | Toggle program change messages |
-| **IN ch** | Input channel: OMNI or 1–16 |
-| **OUT ch** | Output channel: OMNI or 1–16 |
+| **SYNC · TRSP · NOTE · CC · PC** | What SY.CORE sends to it: clock, Start / Stop, notes, CC, Program Change. A device with its own sequencer (MicroFreak, FM-1, SEQTRAK, a drum machine): **TRSP on** starts its sequence at every Play of SY.CORE; to start it yourself (from its keys) keep **SYNC on** and turn **TRSP off** — on tempo, started by you. |
+| **TIME** | **DIRECT**, or **VIA LINK**: while Ableton Live plays, the apps' notes to this port are played by the SY.CORE Link device on Live's beat — steady timing even with SY.CORE busy. See [SY.CORE for Ableton Live](./SYCORE_FOR_ABLETON_LIVE.md). |
+| **LATCH** | Holds the notes after the key is released. **MAX** 1–16 notes; **FIFO** drops the oldest when full, **BLOCK** refuses new ones. Right-click any of them: MIDI Learn. |
+| **IN CH / OUT CH** | The channel it listens to / sends on (OMNI or 1–16). |
+| **FADER SNAP** | Values within ±N of 0 / 127 snap to the end — for faders that never quite reach it. Leave OFF on endless encoders. |
+
+### Virtual instruments
+
+A **virtual instrument** is a sound that is not a MIDI port of its own: a software synth, a multipart module, an app on another computer. Its card has more:
+
+<img src="../../public/help/guides/midi-flow/midi-flow-virtual.webp"/>
+
+- **⏻** online / offline · **☰** opens it in the **Virtual Device** (presets, controls, sounds).
+- **OUTPUT PORT** — the real MIDI port that carries it. **The app's MIDI input must be this same port.** Also set in [MIDI Devices](./SYCORE_MIDI_DEVICES.md).
+- **MULTI-CH OUT** — every note / CC / PC sent on all the channels ticked (layered parts); while any is ticked, OUT CH is ignored. Right-click a channel: MIDI Learn. Two cards for the same virtual instrument: only the first one's channels count, the second is locked.
 
 ---
 
-## Virtual Instrument Configuration
+## Setups and projects
 
-Virtual Instrument nodes get two extra controls beyond the standard device controls above, since a virtual instrument isn't a real WebMIDI port:
+<img src="../../public/help/guides/midi-flow/midi-flow-setups.webp"/>
 
-| Control | Description |
+The **folder** button (header) keeps your **setups** — the canvas, nodes and cables:
+
+- **Save** — type a name, Save. Then SY.CORE asks which **Controller Designer presets** go with it: tick them and **Save project** (a project = a setup + its controllers), or **Setup only**.
+- A click on a setup **loads** it (it replaces the canvas). Hover: **💾** overwrite with the canvas now, **🗑** delete.
+- The footer shows the setup loaded (and its project) with **💾** to save changes into it.
+- The last setup comes back at the next start.
+
+In the MIDI Flow workspace the **Projects** panel lists the same projects and setups: a click shows what is in one, **Load** loads it.
+
+---
+
+## Control
+
+<img src="../../public/help/guides/midi-flow/midi-flow-control.webp"/>
+
+What each **controller** of the project does, drawn as controllers (left) → what they drive (right).
+
+- **Control sets** — a project has one or more sets: the one **in force** is highlighted. A click switches, double-click renames, **+ Set** adds a copy of the one in force. A set marked **LIVE** gives some controllers to Ableton Live.
+- **Key** — click it, press a button on any controller: that button now switches between the two sets chosen next to it. **Follow the clock**: while an external clock is followed (Live's MIDI clock or Link), the second set; when it stops, the first.
+- **A controller** — click it. On the right:
+  - **Role** in this set: **Perform** (SY.CORE uses its presets, with LEDs), **Rig** (the whole controller plays the [Rig Controller](./SYCORE_WORKSPACES.md), with its LEDs — Launchpad or MIDImix), **Live** (Ableton's control surface: SY.CORE ignores it, no LEDs).
+  - **Presets in this set** — tick which Controller Designer presets are on; the count is controls assigned / controls.
+  - Two presets on the same button are shown in red: turn one off or change one.
+- **A target** on the right — click it: every control that drives it.
+
+A preset with no device does nothing and lights nothing: give it its controller in **Controller Designer → Preset Settings → Device**.
+
+---
+
+## Header and footer
+
+| Button | What it does |
 |---|---|
-| **Output port** | The real MIDI output that physically carries this virtual instrument's data. Also editable from [MIDI Devices](./SYCORE_MIDI_DEVICES.md)'s Virtual Instruments list — both controls update the same setting. |
-| **Multi-CH out** | A 16-button channel grid for multi-timbral fanout — select any combination of channels (e.g. 1, 2, 4) to duplicate every outgoing note/CC/PC onto all of them at once, instead of a single channel. Useful for a virtual multi-instrument rack where several parts should sound together from one source (e.g. Chord Sequencer OUT feeding three layered parts). When at least one channel is selected here, it overrides the regular **OUT ch** selector above (shown disabled while overridden). Leave empty to fall back to OUT ch's single-channel behavior. |
+| **↻ Reload** (Routing) | Rebuilds the canvas from what is in force now, dropping changes not saved. |
+| **🎮 Controller Designer** | Opens / closes the [MIDI Controller Designer](./SYCORE_MIDI_CONTROLLER_DESIGNER.md). |
+| **⚙ MIDI Settings** | [MIDI General Settings](./SYCORE_MIDI_GENERAL_SETTINGS.md). |
+| **Monitor** (footer) | The MIDI Monitor: watch the messages while you cable. |
+| **Re-apply** (footer) | Forces the routing again — normally not needed. |
 
-### What can I add as a Virtual Instrument?
+## When something does not sound
 
-A Virtual Instrument could be a standalone app (a synth typically) that accept MIDI Messages and can configure a MIDI Input port. It can be also a multipart (up to 16 MIDI channels) that SY.CORE can manage. 
-
-**In order to have the MIDI routing working correctly the MIDI IN of your app has to be the same of the MIDI output set in SY.CORE.**
-
-
-### Multi-Channel Conflict Guard
-
-When two canvas nodes point to the same virtual instrument, the second node's Multi-CH panel is locked with an explanation, and the routing engine preserves the first node's channel assignments instead of overwriting them. Stale saved configs where both nodes had channels are auto-corrected on load.
-
----
-
-## Per-Instrument Note Latch
-
-Each hardware or virtual instrument node now has a **LATCH** row in its canvas card. Toggle ON to hold notes after key release.
-
-| Control | Range | Description |
-|---------|-------|-------------|
-| **LATCH toggle** | ON / OFF | Enables/disables note latching for this instrument. Right-click to MIDI Learn. |
-| **Max** | 1–16 | Maximum number of held notes. When the buffer is full: |
-| **Mode** | FIFO / BLOCK | **FIFO** ejects the oldest held note when full; **BLOCK** rejects new notes until one is released. |
-
-The per-device latch is independent of the global SmartLatch and applies to both keyboard Thru and all app-generated notes (sequencer, chord progressions, etc.). Right-click any control to MIDI Learn. Settings are persisted per device.
-
-## Saved Configurations
-
-Use the **folder** button in the header to save, load, overwrite, or delete named canvas snapshots (nodes + cables):
-
-- **Save** the current canvas under a new name
-- Click a saved entry to **load** it — replaces the current canvas
-- Hover an entry for **overwrite** (save icon) and **delete** (trash icon) actions
-- The footer shows the currently loaded configuration name with a quick overwrite button
-- The last loaded/saved configuration is remembered and automatically reloaded the next time MIDI Flow opens
-
----
-
-## Live Routing
-
-Routing changes apply automatically as you build the canvas — the footer's **Live** indicator confirms this. The **Re-apply** button forces a manual re-sync if needed, and the header **Reload** button (`RefreshCw`) re-reads the current store state and rebuilds the canvas from scratch, discarding unsaved canvas edits.
-
----
-
-## Controller Designer
-
-The header **CPU** button toggles the MIDI Controller Designer panel, accessible alongside the MIDI Flow canvas for a complete routing and control-mapping workflow.
+- The device is not in the left column: it is not registered or not online — see [MIDI Devices](./SYCORE_MIDI_DEVICES.md).
+- A device stopped answering after a reload: **↻** on its card.
+- A virtual instrument is silent: its app's MIDI input is not its **OUTPUT PORT**, or it is offline (**⏻**).
+- Notes on the wrong part: check the cable's **Out Ch.**, then the card's OUT CH / MULTI-CH OUT.
+- Doubled notes, doubled clock, notes left on: open **MIDI Diagnostics** ([guide](./SYCORE_MIDI_DIAGNOSTICS.md)).
