@@ -158,6 +158,13 @@
       "color": "text-pink-400",
       "items": [
         {
+          "id": "midi-looper",
+          "label": "MIDI Looper",
+          "file": "SYCORE_MIDI_LOOPER",
+          "badge": "New",
+          "desc": "8 tracks × parts A–H: record what you play, loop it in time; a sound per part; on the Launchpad"
+        },
+        {
           "id": "audio-mixer",
           "label": "Audio Mixer",
           "file": "SYCORE_AUDIO_MIXER",

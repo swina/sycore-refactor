@@ -497,7 +497,7 @@ const arcPath = v => {
                     :live="live" :chains="songChains" :idle="songIdle" :material-pending="materialPending" :channels="fadeLanes" :chord-counts="songChordCounts" :name-keys="songNameKeys"
                     @play="playSong" @stop="stopSong" @hold="holdSong" @jump="jumpSong" @own="songOwn" @capture="songCapture" />
       <div v-else-if="shownView === 'launchpad'" :class="play ? 'flex-1 min-h-0 flex justify-center' : 'flex gap-6 items-start'">
-        <div :class="play ? 'h-full aspect-square max-w-full select-none [container-type:size]' : 'p-4 rounded-2xl bg-neutral-900 border border-white/10 shadow-inner select-none'">
+        <div data-rig-launchpad :class="play ? 'h-full aspect-square max-w-full select-none [container-type:size]' : 'p-4 rounded-2xl bg-neutral-900 border border-white/10 shadow-inner select-none'">
           <div class="grid gap-1.5" :class="play ? 'h-full' : ''"
                :style="play ? 'grid-template-columns: repeat(9, minmax(0, 1fr)); grid-template-rows: repeat(9, minmax(0, 1fr))' : 'grid-template-columns: repeat(9, 2.6rem)'">
             <!-- the physical layout (lpView: Default, or Live = lanes as columns, top ⇄ side): each key plays its logical one -->

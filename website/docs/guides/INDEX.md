@@ -71,6 +71,7 @@ Creative continuity: You can switch from composition (STUDIO DEV) to execution (
 
 | Guide | Description |
 |-------|-------------|
+| [MIDI Looper](./SYCORE_MIDI_LOOPER.md) *New* | 8 tracks × parts A–H: record what you play, loop it in time; a sound per part; on the Launchpad |
 | [Audio Mixer](./SYCORE_AUDIO_MIXER.md) | Per-channel volume / mute / solo, EXT mode, MIDI mappable |
 | [Backing Track Player](./SYCORE_BACKING_TRACK_PLAYER.md) | Dual-slot playback with crossfade, playlist and MIDI sync |
 
