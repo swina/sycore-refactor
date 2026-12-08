@@ -11,9 +11,10 @@
  */
 import type { LpColor } from './rig-controller'
 
-/** The Launchpad's pages (top pad 6 steps through them): the slots · the settings · Step REC (lib/rig-lp-step.ts). */
-export type LpPage = 'rig' | 'studio' | 'step'
-export const LP_PAGES: readonly LpPage[] = ['rig', 'studio', 'step']
+/** The Launchpad's pages (top pad 6 steps through them): the slots · the settings · Step REC (lib/rig-lp-step.ts)
+ *  · the MIDI Looper (8 tracks × parts A–H, the side buttons its bar meter; core/engines/midi-looper.js). */
+export type LpPage = 'rig' | 'studio' | 'step' | 'looper'
+export const LP_PAGES: readonly LpPage[] = ['rig', 'studio', 'step', 'looper']
 export const isLpPage = (v: unknown): v is LpPage => (LP_PAGES as readonly unknown[]).includes(v)
 export const nextLpPage = (p: LpPage): LpPage => LP_PAGES[(LP_PAGES.indexOf(p) + 1) % LP_PAGES.length]
 

@@ -10,10 +10,15 @@ export interface RigLpCell { label: string; color: RigLpColor }
 export interface RigLpView { top: RigLpCell[]; pads: RigLpCell[]; side: RigLpCell[] }
 
 const LABEL_MAX = 10
-const cell = (c: { label?: unknown; color?: unknown } | undefined): RigLpCell => ({
-  label: String(c?.label ?? '').trim().slice(0, LABEL_MAX),
-  color: (RIG_LP_COLORS as readonly string[]).includes(c?.color as string) ? (c!.color as RigLpColor) : 'off',
-})
+/** Colours the device does not draw: the nearest one it does (greenFlash: the Looper page's). */
+const LINK_COLOR: Record<string, RigLpColor> = { greenFlash: 'green' }
+const cell = (c: { label?: unknown; color?: unknown } | undefined): RigLpCell => {
+  const col = LINK_COLOR[c?.color as string] ?? c?.color
+  return {
+    label: String(c?.label ?? '').trim().slice(0, LABEL_MAX),
+    color: (RIG_LP_COLORS as readonly string[]).includes(col as string) ? (col as RigLpColor) : 'off',
+  }
+}
 const fixed = (arr: unknown, n: number) => Array.from({ length: n }, (_, i) => cell(Array.isArray(arr) ? arr[i] : undefined))
 
 /** The view as sent: 8 top, 64 pads (row by row), 8 side; labels trimmed, unknown colours off. */

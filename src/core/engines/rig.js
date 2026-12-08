@@ -80,6 +80,8 @@ import { harmonyOf, toggleHarmonyLane, HARMONY_LANE_LABEL } from '@/lib/capture-
 import { downloadBlob } from '@/lib/midi-file'
 import { useSyncStore } from '@/stores/useSyncStore'
 import { countIn, startCountIn, cancelCountIn } from '@/lib/count-in'
+import { useMidiLooper } from '@/core/engines/midi-looper'
+import { PART_LABELS as LOOPER_PARTS, loopSummary as looperSummary, trackLabel as looperTrackLabel } from '@/lib/midi-looper'
 
 /** The SY.CORE Rig device's rows (bridge protocol: rows 0–4). */
 const RIG_LINK_ORDER = ['chord', 'drum', 'seq', 'bass', 'arp']
@@ -2338,6 +2340,7 @@ function createRigEngine() {
     amber: 'bg-amber-500/80 border-amber-300/60 text-black shadow-[0_0_8px_rgba(245,158,11,0.45)]',
     amberFlash: 'bg-amber-400 border-amber-200 text-black animate-pulse shadow-[0_0_10px_rgba(245,158,11,0.7)]',
     green: 'bg-green-500 border-green-300 text-black shadow-[0_0_10px_rgba(34,197,94,0.7)]',
+    greenFlash: 'bg-green-500 border-green-300 text-black animate-pulse shadow-[0_0_10px_rgba(34,197,94,0.7)]',
     red: 'bg-red-600 border-red-400 text-white shadow-[0_0_10px_rgba(220,38,38,0.7)]',
     redDim: 'bg-red-950/70 border-red-900/80 text-red-300/80',
     redFlash: 'bg-red-600 border-red-400 text-white animate-pulse shadow-[0_0_10px_rgba(220,38,38,0.7)]',
@@ -2355,6 +2358,8 @@ function createRigEngine() {
 
   // ── Launchpad Mini MK1 view model ─────────────────────────────────────────
   const lpTop = computed(() => LP_TOP_LABELS.map((label, i) => {
+    // Looper page: Gen AI (no use there) → CFG, opens the MIDI Looper app (its tracks' configuration)
+    if (i === 3 && lpPage.value === 'looper') return { label: 'CFG', color: uiStore.isMidiLooperOpen ? 'green' : 'amber', id: `CC ${lpTopCc(i)}`, title: 'CFG: the MIDI Looper app — tracks, names, Source / Target, Type (Looper or a sequence), parts\' Mode / Bars (press: open / close)' }
     let color = 'off'
     if (i === 0) color = s.clock.running ? (s.clock.beat === 1 ? 'green' : 'amber') : 'off'
     if (i === 1) color = s.clock.source === 'EXT' ? 'green' : 'red'
@@ -2362,10 +2367,11 @@ function createRigEngine() {
     if (i === 3) color = s.generateMode === 'ai' ? 'green' : 'amber'
     // Page: Rig (amber) ⇄ Studio (green) — rows 1–5 show the lanes' settings (lib/rig-lp-studio.ts)
     // Page: Rig (amber) → Studio (green) → Step (red: Step REC, lib/rig-lp-step.ts) → Rig
-    if (i === 5) return { label, color: { rig: 'amber', studio: 'green', step: 'red' }[lpPage.value], id: `CC ${lpTopCc(i)}`, title: {
+    if (i === 5) return { label, color: { rig: 'amber', studio: 'green', step: 'red', looper: 'greenFlash' }[lpPage.value], id: `CC ${lpTopCc(i)}`, title: {
       rig: 'Page (press: the Studio page — Style, Oct, Scale, Time, Direction per lane)',
       studio: 'Studio page: rows 1–5 = Style ◀ ▶; Seq / Bass / Arp: Oct − +, Scale Own / Seq, Time − +, Direction; Chord: Transpose (press: the Step page)',
-      step: 'Step page: rows 1–2 the steps, row 3 Lane · Page ◀ ▶ · Hear · REC, row 4 Rest · Tie · Back · Clear · Gate − + (press: the Rig page)',
+      step: 'Step page: rows 1–2 the steps, row 3 Lane · Page ◀ ▶ · Hear · REC, row 4 Rest · Tie · Back · Clear · Gate − + (press: the Looper page)',
+      looper: 'Looper page: columns = the 8 tracks, rows = parts A–H — empty: record · recorded: play / stop on the next bar · Shift + pad: clear; side = the bar meter (press: the Rig page)',
     }[lpPage.value] }
     if (i === 6) color = countIn.active ? 'amberFlash' : playOn.value ? 'green' : 'amber'
     if (i === 7) color = holding.panic ? 'amberFlash' : 'red'
@@ -2374,20 +2380,23 @@ function createRigEngine() {
     return { label, color, id: `CC ${lpTopCc(i)}` }
   }))
 
+  /** An app's slot pad (the Rig page's row; a linked Looper track's column): its name, its state's colour. */
+  function slotCell(a, col, first) {
+    // The row's first pad names its app (Chord A, Drum A…); a slot with a name shows it (Verse-A)
+    const nm = rigSlotName(a.id, col)
+    const short = first ? `${a.label}` : nm ? `${nm.slice(0, 6)}` : SLOT_LABELS[col]
+    const full = `${a.label} ${slotLabelOf(nm, col)}`
+    if (live.value && !isLiveRow(a.id)) return { label: `${full} (not connected)`, short, color: 'off' }
+    const st = padState(a, col)
+    const color = a.muted && st === 'playing' ? 'red' : slotColor(st)
+    return { label: full, short, color }
+  }
+
   function lpPad(row, col) {
+    if (lpPage.value === 'looper') return looperPad(row, col)
     if (row < 5 && lpPage.value === 'studio') return studioPad(studioRow(s.apps[row]), col)
     if (row < 5 && lpPage.value === 'step') return stepPad(stepModel(), row, col)
-    if (row < 5) {
-      const a = s.apps[row]
-      // The row's first pad names its app (Chord A, Drum A…); a slot with a name shows it (Verse-A)
-      const nm = rigSlotName(a.id, col)
-      const short = col === 0 ? `${a.label}` : nm ? `${nm.slice(0, 6)}` : SLOT_LABELS[col]
-      const full = `${a.label} ${slotLabelOf(nm, col)}`
-      if (live.value && !isLiveRow(a.id)) return { label: `${full} (not connected)`, short, color: 'off' }
-      const st = padState(a, col)
-      const color = a.muted && st === 'playing' ? 'red' : slotColor(st)
-      return { label: full, short, color }
-    }
+    if (row < 5) return slotCell(s.apps[row], col, col === 0)
     // Row 6: Fill (the Drum Machine's), Auto Fill (its Autofill on / off), the Fill's Now / Bar, Repeat
     // (hold: the Drum Machine's Repeat), Seq Free (the Sequencer decoupled from the Chord Prog), Drum / Chord / Seq Chain.
     if (row === 5) {
@@ -2443,7 +2452,99 @@ function createRigEngine() {
       rig: 'Launchpad Rig page: the slots',
       studio: 'Launchpad Studio page: Style ◀ ▶ · Oct − + · Scale Own / Seq · Time − + · Direction',
       step: 'Launchpad Step page: the steps · Lane · Page ◀ ▶ · Hear · REC · Rest · Tie · Back · Clear · Gate − +',
+      looper: `Launchpad Looper page: columns = tracks 1–8, rows = parts A–H · side = the bar meter · ${looperThruText()}`,
     }[lpPage.value]
+  }
+
+  // ── The Looper page (core/engines/midi-looper.js): column = track, row = part A–H ──
+  // empty: record into it (armed, from the first note; the Thru on its track) · recorded: plays on the next bar
+  // (one part per track: the one playing ends on that bar) · playing: stops on the next bar · Shift + pad: clear.
+  // (the engine on first use: SynthApp starts it anyway — not at the Rig's start, its tests mock no MIDI)
+  let looperEngine = null
+  const looperOf = () => (looperEngine ??= useMidiLooper())
+  function looperPad(row, col) {
+    const looper = looperOf()
+    const L = looper.state, t = L.tracks[col], part = t.parts[row]
+    // linked to a Rig sequence (Drum Machine…): its slots A–H, as on the Rig page
+    const linked = t.config.link && s.apps.find(a => a.id === t.config.link)
+    if (linked) {
+      const c = slotCell(linked, row, false)
+      return { ...c, label: `${looperTrackLabel(t.config, col)}: ${c.label}`, short: row === 0 ? looperTrackLabel(t.config, col).slice(0, 6) : c.short }
+    }
+    const to = `${t.config.target.device || 'MIDI Flow'} CH${(part.channel ?? t.config.target.channel) + 1}${part.preset && part.pc ? ` · ${part.preset.soundName || `PC ${part.preset.program}`}` : ''}`
+    const thru = L.thru === col
+    const name = `${looperTrackLabel(t.config, col)} ${LOOPER_PARTS[row]} (→ ${to}${thru ? ' · Thru: what you play sounds here' : ''})`
+    const short = row === 0 ? looperTrackLabel(t.config, col).slice(0, 6) : LOOPER_PARTS[row]
+    const armed = L.armed === col && L.armedPart === row
+    if (armed && (L.rec === 'recording' || L.rec === 'tail')) return { label: `${name}: recording (press: stop)`, short, color: 'red' }
+    if (armed) return { label: `${name}: armed — play to record (press: disarm)`, short, color: 'redFlash' }
+    // the Thru's column (the channel you hear when you play): its empty pads dim red
+    if (!part.loop) return { label: `${name}: empty (press: record ${part.mode === 'beats' ? `${part.bars} bar${part.bars === 1 ? '' : 's'}` : 'Free'})`, short, color: thru ? 'redDim' : 'off' }
+    const sum = looperSummary(part.loop)
+    if (s.shift) return { label: `${name}: ${sum} (Shift + press: clear)`, short, color: 'redDim' }
+    if (t.next === row) return { label: `${name}: ${sum} · starts on the next bar (press: cancel)`, short, color: 'greenFlash' }
+    if (t.cur === row) return t.stop
+      ? { label: `${name}: ${sum} · stops on the next bar (press: keep playing)`, short, color: 'amberFlash' }
+      : { label: `${name}: ${sum} · playing (press: stop on the next bar)`, short, color: 'green' }
+    return { label: `${name}: ${sum} (press: play on the next bar)`, short, color: 'amber' }
+  }
+  /** A looper track's target as text: "MIDI WIN 2 (B) CH3" / "MIDI Flow CH3". */
+  function looperTarget(t) {
+    return `${t.config.target.device || 'MIDI Flow'} CH${t.config.target.channel + 1}`
+  }
+  /** The Thru now (the channel you hear when you play), for the display. */
+  function looperThruText() {
+    const L = looperOf().state
+    if (L.thru == null) return 'Thru off — arm a track (or its Thru in the app) to hear what you play'
+    const t = L.tracks[L.thru]
+    return `Thru: ${looperTrackLabel(t.config, L.thru)} (track ${L.thru + 1}) → ${looperTarget(t)}`
+  }
+  // on the Looper page, the display follows the Thru (it moves when a track is armed)
+  watch(() => (lpPage.value === 'looper' ? looperOf().state.thru : false), (v) => { if (v !== false) s.display = looperThruText() })
+  // the bar meter follows the clock too (a pattern started, the transport) while the Looper page is shown
+  watch(() => lpPage.value === 'looper', (on) => { if (on || looperEngine) looperOf().followClock(on) }, { immediate: true })
+  function toggleLooperApp() {
+    if (uiStore.isMidiLooperOpen) { uiStore.isMidiLooperOpen = false; s.display = 'MIDI Looper: closed'; return }
+    uiStore.openPanel('midi-looper')
+    s.display = 'MIDI Looper: open — the tracks\' configuration'
+  }
+  function onLooperPad(row, col) {
+    const looper = looperOf()
+    const L = looper.state, t = L.tracks[col], part = t.parts[row]
+    const name = `${looperTrackLabel(t.config, col)} ${LOOPER_PARTS[row]}`
+    const armed = L.armed === col && L.armedPart === row
+    if (s.shift && part.loop) { looper.clear(col, row); s.display = `Looper ${name}: cleared`; return }
+    if (armed || !part.loop) { looper.arm(col, row); s.display = L.message || `Looper ${name}: disarmed`; return }
+    looper.toggle(col, row)
+    s.display = `Looper ${name}: ${t.next === row ? 'starts on the next bar' : t.stop ? 'stops on the next bar' : t.cur === row ? 'keeps playing' : 'cancelled'}`
+  }
+  /**
+   * The side buttons on the Looper page: 1–4 the bar meter, from the top (the bar now blinking, the last amber;
+   * 8 bars: an LED per 2) · 5–8 Fill, Auto Fill, Repeat (hold), DJ Filter (hold) — as on the Rig page.
+   */
+  const LOOPER_METER_LEDS = 4
+  function looperSide(row) {
+    if (row < LOOPER_METER_LEDS) {
+      const c = looperOf().meter(LOOPER_METER_LEDS)[row]
+      return { label: c === 'off' ? 'Bar meter' : `Bar meter: ${row + 1}`, short: c === 'off' ? '' : `${row + 1}`, color: c }
+    }
+    if (row === 4) {
+      const look = live.value ? fillLook(rigReports) : s.fill ? 'playing' : 'idle'
+      return { label: 'Fill', short: 'FILL', color: look === 'playing' ? 'red' : look === 'waiting' ? 'amberFlash' : 'amber' }
+    }
+    if (row === 5) return { label: `Auto Fill ${drumStore.autofillEnabled ? 'on' : 'off'}`, short: 'AUTO', color: drumStore.autofillEnabled ? 'green' : 'amber' }
+    if (row === 6) return { label: 'Repeat (hold)', short: 'REPEAT', color: s.repeater || (live.value && drumStore.repeaterActive) ? 'green' : 'amber' }
+    return { label: djHeld.value ? 'DJ Filter: closing (release: open)' : 'DJ Filter (hold: cutoff down)', short: 'DJ', color: djHeld.value ? 'green' : live.value ? 'amber' : 'off' }
+  }
+  function looperSideDown(row) {
+    if (row === 4) return onFill()
+    if (row === 5) return toggleAutoFill()
+    if (row === 6) return repeaterOn()
+    if (row === 7) return djStart()
+  }
+  function looperSideUp(row) {
+    if (row === 6) return repeaterOff()
+    if (row === 7) return djEnd()
   }
   // ── The Step page (lib/rig-lp-step.ts): Step REC on the target lane (core/engines/seq-step-rec.js) ──
   // A lane's channels left at CC 7 = 0 by the Stop's Fade Out (they wait for the next Play's Fade In):
@@ -2626,6 +2727,7 @@ function createRigEngine() {
   }
 
   function lpSide(row) {
+    if (lpPage.value === 'looper') return looperSide(row)
     // Side: GEN Drum / Chord / Seq / Bass / Arp · DJ Filter (hold) · Capt · Row S mode
     if (row === 5) return { label: djHeld.value ? 'DJ Filter: closing (release: open)' : 'DJ Filter (hold: cutoff down)', short: 'DJ', color: djHeld.value ? 'green' : live.value ? 'amber' : 'off' }
     if (row === 6) return { label: captures.state.recording ? 'Capture: recording (press: stop)' : 'Capture (press: record)', short: 'Capt', color: captures.state.recording ? 'redFlash' : 'redDim' }
@@ -2645,7 +2747,7 @@ function createRigEngine() {
     if (i === 0) tap()
     if (i === 1) holdStart('int', doInt)
     if (i === 2) toggleShift()
-    if (i === 3) toggleGenMode()
+    if (i === 3) { if (lpPage.value === 'looper') toggleLooperApp(); else toggleGenMode() }
     if (i === 4) toggleSongPage()
     if (i === 5) { view.value = 'rig'; toggleLpPage() }
     if (i === 6) togglePlay() // Play / Stop, as Rig Controls' Play
@@ -2678,7 +2780,15 @@ function createRigEngine() {
   }
   // (a slot pad held across a page switch: its release still goes to the slot)
   const studioHeld = new Set()
+  /** Looper page pads held on a linked track's column: key → its app (the release goes to the same slot). */
+  const looperLinkHeld = new Map()
   function lpPadDown(row, col) {
+    if (lpPage.value === 'looper') {
+      // a linked track's column: its app's slot (released on the pad's release — the Press modes)
+      const link = looperOf().state.tracks[col]?.config.link
+      if (link && s.apps.some(a => a.id === link)) { looperLinkHeld.set(row * 8 + col, link); return onSlotDown(link, row) }
+      studioHeld.add(row * 8 + col); return onLooperPad(row, col)
+    }
     if (row < 5 && lpPage.value === 'studio') { studioHeld.add(row * 8 + col); return onStudioPad(s.apps[row].id, col) }
     if (row < 5 && lpPage.value === 'step') { studioHeld.add(row * 8 + col); return onStepPad(row, col) }
     if (row < 5) return onSlotDown(s.apps[row].id, col)
@@ -2696,11 +2806,13 @@ function createRigEngine() {
     toggleLatch(col)
   }
   function lpPadUp(row, col) {
+    if (looperLinkHeld.has(row * 8 + col)) { const link = looperLinkHeld.get(row * 8 + col); looperLinkHeld.delete(row * 8 + col); return onSlotUp(link, row) }
     if (studioHeld.delete(row * 8 + col)) return
     if (row < 5) return onSlotUp(s.apps[row].id, col)
     if (row === 5 && col === 3) repeaterOff()
   }
   function lpSideDown(row) {
+    if (lpPage.value === 'looper') return looperSideDown(row)
     // Shift + a row's side button: Mute that lane (every row, as the panel's M); else its GEN.
     // (Mutate stays on the panel: Shift + its GEN.)
     if (row < 5) return s.shift ? muteLane(s.apps[row].id) : onGenerate(s.apps[row].id)
@@ -2709,6 +2821,7 @@ function createRigEngine() {
     if (row === 7) return toggleSMode()
   }
   function lpSideUp(row) {
+    if (lpPage.value === 'looper') return looperSideUp(row)
     if (row === 5) djEnd()
   }
 
@@ -2721,7 +2834,8 @@ function createRigEngine() {
   // the round buttons on every page (their functions the same across Rig / Studio / Step); the grid
   // transposed on Rig and Studio — the Step page keeps its steps in rows
   const lpVertical = computed(() => lpLayout.value === 'live')
-  const lpPadsVertical = computed(() => lpVertical.value && lpPage.value !== 'step')
+  // (the Step page keeps its steps in rows, the Looper page its tracks in columns)
+  const lpPadsVertical = computed(() => lpVertical.value && lpPage.value !== 'step' && lpPage.value !== 'looper')
   /** What a logical key shows: label (the hint), short (on the pad), color. */
   function lpCell(k) {
     if (k.kind === 'pad') return lpPad(k.row, k.col)

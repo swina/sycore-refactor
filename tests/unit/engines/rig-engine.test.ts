@@ -224,6 +224,8 @@ describe('Rig engine — no panel mounted', () => {
     rig.lpTopDown(5)
     expect(rig.lpPage.value).toBe('step')
     rig.lpTopDown(5)
+    expect(rig.lpPage.value).toBe('looper')
+    rig.lpTopDown(5)
     expect(rig.lpPage.value).toBe('rig')
   })
 
@@ -269,7 +271,7 @@ describe('Rig engine — no panel mounted', () => {
     expect(rig.lpTop.value[5].color).toBe('red')
     const e = useSequencerEngine('main')
     const seqRow = rig.s.apps.findIndex((a: any) => a.id === 'seq')
-    rig.lpTopDown(5) // back to the Rig page: Main's slot A picked, the target
+    rig.lpTopDown(5); rig.lpTopDown(5) // the Looper page, then back to the Rig page: Main's slot A picked, the target
     rig.lpPadDown(seqRow, 0); rig.lpPadUp(seqRow, 0)
     await flush()
     rig.lpTopDown(5); rig.lpTopDown(5)
@@ -293,6 +295,8 @@ describe('Rig engine — no panel mounted', () => {
     expect(useSequencerEngine('bass').isPlaying.value).toBe(false)
     rig.lpPadDown(2, 7) // REC off
     expect(e.isRecording.value).toBe(false)
+    rig.lpTopDown(5)
+    expect(rig.lpPage.value).toBe('looper')
     rig.lpTopDown(5)
     expect(rig.lpPage.value).toBe('rig')
   })

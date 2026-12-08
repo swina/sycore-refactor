@@ -8,10 +8,11 @@ const M = (o: Partial<StepPageModel> = {}): StepPageModel => ({
 })
 
 describe('Launchpad Step page', () => {
-  it('pages: Rig → Studio → Step → Rig', () => {
+  it('pages: Rig → Studio → Step → Looper → Rig', () => {
     expect(nextLpPage('rig')).toBe('studio')
     expect(nextLpPage('studio')).toBe('step')
-    expect(nextLpPage('step')).toBe('rig')
+    expect(nextLpPage('step')).toBe('looper')
+    expect(nextLpPage('looper')).toBe('rig')
     expect(isLpPage('step')).toBe(true)
   })
   it('rows 1–2: the steps — filled amber, empty off, the cursor red blinking, the playhead green', () => {

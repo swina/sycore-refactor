@@ -502,18 +502,18 @@ const arcPath = v => {
                :style="play ? 'grid-template-columns: repeat(9, minmax(0, 1fr)); grid-template-rows: repeat(9, minmax(0, 1fr))' : 'grid-template-columns: repeat(9, 2.6rem)'">
             <!-- the physical layout (lpView: Default, or Live = lanes as columns, top ⇄ side): each key plays its logical one -->
             <!-- top round buttons -->
-            <button v-for="(t, i) in lpView.top" :key="'t' + i"
+            <button v-for="(t, i) in lpView.top" :key="'t' + i" :data-lp-top="i" :data-lp-color="t.color"
                     :class="['mx-auto rounded-full border font-sans font-semibold tracking-tight leading-tight', play ? 'w-4/5 h-4/5 my-auto text-[clamp(9px,2.1cqmin,15px)]' : 'w-9 h-9 text-[9px]', ledClass(t.color)]" :title="`CC ${lpTopCc(i)} · ${t.label}`"
                     @pointerdown="lpPress({ kind: 'top', index: i }, true)" @pointerup="lpPress({ kind: 'top', index: i }, false)" @pointerleave="lpPress({ kind: 'top', index: i }, false)">{{ showLabels || play ? t.short : '' }}</button>
             <span />
             <!-- 8 rows: 8 pads + 1 side button -->
             <template v-for="(padRow, r) in lpView.pads" :key="'r' + r">
-              <button v-for="(p, c) in padRow" :key="'p' + r + c"
+              <button v-for="(p, c) in padRow" :key="'p' + r + c" :data-lp-pad="`${r}-${c}`" :data-lp-color="p.color"
                       :class="['relative rounded-md border font-sans font-semibold tracking-tight leading-tight', play ? 'w-full h-full text-[clamp(9px,2.6cqmin,14px)]' : 'w-10 h-10 text-[10px]', ledClass(p.color), p.key.col === 0 && p.key.row < 5 ? 'uppercase text-amber-300' : '']"
                       :title="`Note ${lpGridNote(r, c)} · ${p.label}${p.key.row === 6 && sMode === 'captures' ? ' · right-click: edit in the Piano Roll' : ''}`"
                       @pointerdown="$event.button !== 2 && lpPress({ kind: 'pad', row: r, col: c }, true)" @pointerup="$event.button !== 2 && lpPress({ kind: 'pad', row: r, col: c }, false)" @pointerleave="lpPress({ kind: 'pad', row: r, col: c }, false)"
                       @contextmenu.prevent="p.key.row === 6 && sMode === 'captures' && onEditCapture(p.key.col)">{{ showLabels || play ? p.short : '' }} <span class="absolute bottom-1 right-1 opacity-50 text-[9px]">{{ p.key.row < 5 ? SLOT_LABELS[p.key.col] : '' }}</span></button>
-              <button :class="['m-auto rounded-full border font-sans font-normal tracking-tight leading-tight', play ? 'w-4/5 h-4/5 text-[clamp(9px,2.1cqmin,15px)]' : 'w-9 h-9 text-[9px]', ledClass(lpView.side[r].color)]"
+              <button :data-lp-side="r" :data-lp-color="lpView.side[r].color" :class="['m-auto rounded-full border font-sans font-normal tracking-tight leading-tight', play ? 'w-4/5 h-4/5 text-[clamp(9px,2.1cqmin,15px)]' : 'w-9 h-9 text-[9px]', ledClass(lpView.side[r].color)]"
                       :title="`Note ${lpSideNote(r)} · ${lpView.side[r].label}`"
                       @pointerdown="lpPress({ kind: 'side', index: r }, true)" @pointerup="lpPress({ kind: 'side', index: r }, false)" @pointerleave="lpPress({ kind: 'side', index: r }, false)">{{ showLabels || play ? lpView.side[r].short : '' }}</button>
             </template>
@@ -547,7 +547,7 @@ const arcPath = v => {
           </section>
           <section class="p-3 rounded-lg bg-white/[0.03] border border-white/10 space-y-1.5">
             <h3 class="text-[10px] font-bold uppercase tracking-widest text-neutral-500">LED colors (MK1: red / green / amber)</h3>
-            <div v-for="c in [['off', 'Empty'], ['amber', 'Filled'], ['amberFlash', 'Queued for the next bar'], ['green', 'Playing / on'], ['red', 'Mute · Panic · INT']]" :key="c[0]" class="flex items-center gap-2 text-neutral-300">
+            <div v-for="c in [['off', 'Empty'], ['amber', 'Filled'], ['amberFlash', 'Queued for the next bar'], ['green', 'Playing / on'], ['greenFlash', 'Looper: starts on the next bar · the bar now'], ['red', 'Mute · Panic · INT']]" :key="c[0]" class="flex items-center gap-2 text-neutral-300">
               <span class="w-4 h-4 rounded border" :class="LED_CLASS[c[0]]" />{{ c[1] }}
             </div>
             <div class="text-[10px] text-neutral-500 pt-1">Hover a pad for its MIDI note (XY layout: 16·row + col; top row CC 104–111).</div>
