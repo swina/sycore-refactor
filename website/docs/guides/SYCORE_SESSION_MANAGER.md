@@ -1,58 +1,42 @@
-# User Session — Backup & Restore
+# Backup & Restore
 
-**Purpose:** Export your entire SY.CORE user data set to a single JSON file, and restore it later (or on another device/browser) with one import.
+All your SY.CORE work on this computer in one file — and back, here or on another computer.
 
----
+## Where it is
 
-## Overview
+The **Backup** button (a database with an arrow) in the footer, on the right, next to History and Guides.
 
-Click the **Save** icon in the footer toolbar (requires being logged in) to open the **User Session** dialog. It has two actions:
+<img src="../../public/help/guides/session-manager/session-manager-backup.webp" width="560"/>
 
-- **Export** — downloads a snapshot of your data as `SYCORE_Session_<timestamp>.json`
-- **Import** — pick a previously exported `.json` file to restore it
+## Backup
 
-Loading a session **overwrites** your current data — there's no merge. Export a fresh backup before importing an older one if you want to keep what you currently have.
+Click **Backup**: `SYCORE_Backup_<date>.json` is downloaded. The message under it says how many settings and records it holds.
 
----
+**In the file** — everything you made and set up:
 
-## What's Included
+- MIDI Flow: devices, virtual instruments, cables, setups, the Control tab.
+- Program Change: imported banks, PC Templates, Performance Sets.
+- Sequencer (lanes, banks, chains), Drum Machine, Chord Progressions, songs, the Rig.
+- Projects, History takes, MIDI mappings and MIDI Learn, controller layouts, Audio Mixer.
+- Desktops and workspaces, panel positions, settings, device pictures.
 
-| Category | Data |
-|---|---|
-| **S-1 Presets** | Your full preset library |
-| **Chord Progressions** | Your saved Chord Progression Sequencer library (separate from the 8 in-app slots below) |
-| **Controller Designer** | All saved MIDI Controller Designer layouts (controls + background image) |
-| **Audio Mixer** | Saved mixer configurations and the 16 numbered channel-slot assignments |
-| **MIDI Flow routing** | Device registrations, the routing matrix, device/app→app input routing, output note-range filters, keyboard split, virtual instruments, and all named saved MIDI Flow canvas configurations |
-| **MIDI mappings** | MIDI Learn CC mappings and App Actions (MIDI CC/Note → high-level action) bindings |
-| **Chord Prog slots & chain** | The 8 progression slots (A–H) and the chain sequence that links them |
-| **Arp settings** | Enabled state, mode, BPM, subdivision, hold |
-| **MIDI settings** | Output/input channel, send-clock |
-| **UI settings** | Global mod CC, global transpose, toolbar icon size, active visualizer category, last sequencer config name |
+**Not in the file:** your profile, AI keys and prompts, the Freesound key, linked sound folders, cached and backing audio. A device picture larger than 2 MB is left out.
 
-**Not included** (by design): your login credentials, the Freesound API key, window/panel layout, theme preference, and pinned launcher apps — these are local device/browser preferences, not "session" data worth round-tripping.
+Make one before a big change (a new setup, an update, another computer), and from time to time: your work lives in this browser only — clearing the browser's data deletes it.
 
----
+## Restore
 
-## Export
+1. **Restore** › choose a backup file.
+2. SY.CORE shows what it is: its name, when it was made, how much it holds.
+3. **Download a backup of the current work first** is ticked: what you have now is saved before it is replaced (`SYCORE_Backup_before-restore_<date>.json`). Leave it ticked unless you are sure.
+4. **Restore**: the work on this computer is **replaced** by the file's — what you made after that backup is gone — and the page reloads.
 
-1. Open **User Session** from the footer toolbar.
-2. Click **Export**.
-3. A `SYCORE_Session_<ISO-timestamp>.json` file downloads immediately — store it wherever you keep backups.
+<img src="../../public/help/guides/session-manager/session-manager-restore.webp" width="560"/>
 
----
+Your profile and keys stay as they are: Restore does not touch them.
 
-## Import
+**On another computer:** the MIDI ports may have other names there. Devices are matched by name; check [MIDI Devices](./SYCORE_MIDI_DEVICES.md) and [MIDI Flow](./SYCORE_MIDI_FLOW.md) after restoring.
 
-1. Open **User Session** from the footer toolbar.
-2. Click **Import** and choose a previously exported `.json` file.
-3. Presets, Chord Progressions, Controller Designer presets, and Audio Mixer configs restore immediately.
-4. The page **automatically reloads** a moment later — this is required for the restored MIDI Flow routing, Chord Prog slots/chain, and Audio Mixer channel-slot assignments to actually take effect, since that data is only picked up when each store initializes.
+**Old files:** a file made with the old *User Session* (`SYCORE_Session_<date>.json`) is still restored. It holds less: presets, MIDI Flow, mappings, Chord Progressions, controller layouts, Audio Mixer.
 
----
-
-## Notes
-
-- Presets and Chord Progressions are restored in **snapshot mode** — the existing library is wiped first, then replaced with the imported one (not merged).
-- Import requires being logged in, same as export.
-- If the file isn't valid JSON or doesn't look like a SY.CORE session export, the import is rejected with an error message and nothing is changed.
+A file that is not a SY.CORE backup is refused and nothing changes.

@@ -8,7 +8,7 @@ import { useMappingStore } from '@/stores/useMappingStore'
 import { useChordProgStore } from '@/stores/useChordProgStore'
 import { computed, onMounted, onUnmounted, ref, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
-import { AlertTriangle, Captions, Play, Square, SkipBack, SkipForward, Pause, Music, Music2, Volume2, Repeat, Settings, Home, User, Menu, X, SquareStack, BookOpen, History, SlidersVertical, GripVertical } from 'lucide-vue-next'
+import { AlertTriangle, Captions, Play, Square, SkipBack, SkipForward, Pause, Music, Music2, Volume2, Repeat, Settings, Home, User, Menu, X, SquareStack, BookOpen, History, SlidersVertical, GripVertical, DatabaseBackup } from 'lucide-vue-next'
 import VirtualDeviceBadge from '@/components/ui/VirtualDeviceBadge.vue'
 import AppLauncherModal from '@/components/ui/AppLauncherModal.vue'
 import ActiveMidiControllers from '@/components/ActiveMidiControllers.vue'
@@ -235,6 +235,7 @@ onUnmounted(() => {
 
       <!-- Burger menu toggle -->
       <button
+        data-footer-menu
         @click="uiStore.toggleMainMenu()"
         :class="[
           'w-10 h-10 flex items-center justify-center transition-all active:scale-95',
@@ -438,6 +439,16 @@ onUnmounted(() => {
             <History class="w-5 h-5 text-synth-neon" />
           </button>
         </div>
+        <!-- Backup & Restore: all the work in one file (SessionManager.vue, lib/backup.ts) -->
+        <button
+          v-if="authStore.user"
+          data-footer-backup
+          @click="uiStore.isSessionOpen = true"
+          title="Backup & Restore: all your work in one file, and back"
+          class="w-8 h-8 flex items-center justify-center hover:bg-synth-neon/40 rounded-full transition-all active:scale-90"
+        >
+          <DatabaseBackup class="w-5 h-5 text-synth-neon" />
+        </button>
         <button
           v-if="authStore.user"
           @click="uiStore.isGuidesOpen = !uiStore.isGuidesOpen"

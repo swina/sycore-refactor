@@ -700,11 +700,6 @@ onMounted(() => {
         <LfoMappingDialog v-if="uiStore.isLfo2Open" :lfoId="2" />
       </div>
 
-      <!-- Session Manager -->
-      <div :style="focusStyle('session')">
-        <SessionManager />
-      </div>
-
       <!-- Audio Looper -->
       <div :style="focusStyle('looper')">
         <Transition name="sy-modal">

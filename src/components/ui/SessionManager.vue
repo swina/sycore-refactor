@@ -1,161 +1,140 @@
 <script setup>
+// Backup & Restore (footer › Backup): all of this computer's work in one file (lib/backup.ts), and back.
+// Old "User Session" files (session-manager.js, v1.x) are still restored by their own path.
 import { ref } from 'vue'
-import { Save, Upload, Download, History, AlertTriangle, CheckCircle2, Loader2, X } from 'lucide-vue-next'
+import { Upload, Download, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-vue-next'
+import ModalShell from '@/components/ui/ModalShell.vue'
 import { useUiStore } from '@/stores/useUiStore'
-import { exportSession, importSession } from '@/lib/session-manager'
+import { importSession } from '@/lib/session-manager'
+import {
+  exportBackup, restoreBackup, isBackup, isLegacySession, backupSummary, backupFileName, downloadJson,
+} from '@/lib/backup'
 
 const uiStore = useUiStore()
-const isExporting = ref(false)
-const isImporting = ref(false)
+const busy = ref('')                      // 'export' | 'read' | 'restore'
 const status = ref({ type: '', message: '' })
 const fileInput = ref(null)
+const pending = ref(null)                 // { name, state, summary } — the file chosen, waiting for Restore
+const safetyCopy = ref(true)              // download the current work before restoring
 
-const handleExport = async () => {
-  isExporting.value = true
-  status.value = { type: '', message: '' }
+const close = () => { if (busy.value !== 'restore') { uiStore.isSessionOpen = false; pending.value = null; status.value = { type: '', message: '' } } }
+const fmtDate = (iso) => { try { return new Date(iso).toLocaleString() } catch { return iso } }
+
+async function onExport() {
+  busy.value = 'export'; status.value = { type: '', message: '' }
   try {
-    await exportSession()
-    status.value = { type: 'success', message: 'Session exported successfully' }
-  } catch (err) {
-    status.value = { type: 'error', message: 'Error exporting session !' }
-  } finally {
-    isExporting.value = false
-  }
+    const s = await exportBackup()
+    const name = backupFileName()
+    downloadJson(s, name)
+    const n = backupSummary(s)
+    status.value = { type: 'success', message: `${name} — ${n.keys} settings, ${n.records} records.` }
+  } catch (e) {
+    console.error('[Backup] export', e)
+    status.value = { type: 'error', message: 'The backup could not be made: ' + (e?.message ?? e) }
+  } finally { busy.value = '' }
 }
 
-const triggerImport = () => {
-  fileInput.value.click()
-}
-
-const handleImport = async (event) => {
-  const file = event.target.files[0]
+async function onFile(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
   if (!file) return
+  busy.value = 'read'; status.value = { type: '', message: '' }; pending.value = null
+  try {
+    const state = JSON.parse(await file.text())
+    if (isBackup(state)) pending.value = { name: file.name, state, summary: backupSummary(state), legacy: false }
+    else if (isLegacySession(state)) pending.value = { name: file.name, state, summary: { at: state.timestamp }, legacy: true }
+    else throw new Error('This is not a SY.CORE backup.')
+  } catch (e) {
+    status.value = { type: 'error', message: e instanceof SyntaxError ? 'The file is not valid JSON.' : (e?.message ?? String(e)) }
+  } finally { busy.value = '' }
+}
 
-  isImporting.value = true
-  status.value = { type: '', message: '' }
-
-  const reader = new FileReader()
-  reader.onload = async (e) => {
-    try {
-      const result = await importSession(e.target.result)
-      status.value = {
-        type: 'success',
-        message: `Session imported : ${result.count} patches loaded — reloading to apply MIDI Flow, Chord Prog & Mixer settings…`
-      }
-    } catch (err) {
-      status.value = { type: 'error', message: 'Error importing session !' }
-    } finally {
-      isImporting.value = false
-      event.target.value = '' // Reset input
+async function onRestore() {
+  const p = pending.value
+  if (!p) return
+  busy.value = 'restore'; status.value = { type: '', message: '' }
+  try {
+    if (safetyCopy.value) downloadJson(await exportBackup(), backupFileName(new Date(), 'before-restore'))
+    if (p.legacy) {
+      await importSession(p.state)          // reloads the page itself
+      status.value = { type: 'success', message: 'Restored (old format) — reloading…' }
+      return
     }
+    const r = await restoreBackup(p.state)
+    status.value = { type: 'success', message: `Restored ${r.written} settings and ${r.records} records — reloading…` }
+    setTimeout(() => location.reload(), 900)
+  } catch (e) {
+    console.error('[Backup] restore', e)
+    status.value = { type: 'error', message: 'The restore failed: ' + (e?.message ?? e) }
+    busy.value = ''
   }
-  reader.readAsText(file)
 }
 </script>
 
 <template>
-  <div v-if="uiStore.isSessionOpen" class="fixed inset-0 z-[110] flex items-center justify-center p-4">
-    <!-- Backdrop -->
-    <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" @click="uiStore.isSessionOpen = false"></div>
+  <ModalShell v-if="uiStore.isSessionOpen" title="Backup & Restore" size="lg" z-class="z-[1100]" @close="close">
+    <div data-backup class="p-6 space-y-5 text-xs text-neutral-300">
+      <p class="leading-relaxed text-neutral-400">
+        All your work on this computer in one file: MIDI Flow and devices, Program Change banks, Sequencer, Drum,
+        Chord Progressions, songs, Rig, projects, mappings, desktops and settings. Keep it as a backup, or restore it
+        here or on another computer.
+      </p>
 
-    <!-- Modal Content -->
-    <div class="relative w-full max-w-md bg-neutral-900/90 border border-white/10 rounded-3xl overflow-hidden shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in duration-300">
-      
-      <!-- Header -->
-      <div class="p-6 border-b border-white/5 flex items-center justify-between">
-        <div class="flex items-center gap-3">
-          <div class="p-2 bg-synth-neon/10 rounded-lg">
-            <History class="w-6 h-6 text-synth-neon" />
-          </div>
-          <div>
-            <h2 class="text-xl font-bold text-white tracking-tight">User Session</h2>
-            <p class="text-[10px] text-white/40 uppercase tracking-widest">Backup & Restore</p>
-          </div>
-        </div>
-        <button @click="uiStore.isSessionOpen = false" class="p-2 hover:bg-white/5 rounded-full transition-colors">
-          <X class="w-5 h-5 text-white/60" />
+      <div class="grid grid-cols-2 gap-4">
+        <button data-backup-export @click="onExport" :disabled="!!busy"
+          class="flex flex-col items-center gap-2 p-5 rounded-2xl bg-white/5 border border-white/10 hover:border-synth-neon/50 hover:bg-white/10 transition-all disabled:opacity-50">
+          <Loader2 v-if="busy === 'export'" class="w-6 h-6 text-synth-neon animate-spin" />
+          <Download v-else class="w-6 h-6 text-synth-neon" />
+          <span class="font-bold tracking-widest uppercase text-white">Backup</span>
+          <span class="text-[10px] text-neutral-500">Download the file</span>
+        </button>
+        <button data-backup-import @click="fileInput.click()" :disabled="!!busy"
+          class="flex flex-col items-center gap-2 p-5 rounded-2xl bg-white/5 border border-white/10 hover:border-purple-500/50 hover:bg-white/10 transition-all disabled:opacity-50">
+          <Loader2 v-if="busy === 'read'" class="w-6 h-6 text-purple-400 animate-spin" />
+          <Upload v-else class="w-6 h-6 text-purple-400" />
+          <span class="font-bold tracking-widest uppercase text-white">Restore</span>
+          <span class="text-[10px] text-neutral-500">Choose a backup file</span>
         </button>
       </div>
+      <input ref="fileInput" type="file" accept=".json,application/json" class="hidden" @change="onFile" />
 
-      <!-- Body -->
-      <div class="p-8 space-y-8">
-        
-        <!-- Info Box -->
-        <div class="p-4 bg-white/5 border border-white/10 rounded-2xl flex gap-4">
-          <AlertTriangle class="w-5 h-5 text-yellow-500 shrink-0" />
-          <p class="text-xs text-white/70 leading-relaxed">
-            Exporting the session will save all your <strong>presets</strong>, <strong>MIDI mappings</strong>, <strong>MIDI Flow routing</strong>, <strong>Chord Progressions</strong>, <strong>Controller Designer & Audio Mixer configs</strong> and <strong>settings</strong> in a single file. Loading a session will overwrite the current data and reload the page.
-          </p>
+      <!-- the file chosen: what it holds, then Restore -->
+      <div v-if="pending" data-backup-pending class="p-4 rounded-xl border border-amber-500/30 bg-amber-500/5 space-y-3">
+        <div class="flex items-start gap-3">
+          <AlertTriangle class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <div class="space-y-1">
+            <p class="text-white font-bold break-all">{{ pending.name }}</p>
+            <p class="text-neutral-400">
+              Made {{ fmtDate(pending.summary.at) }}<template v-if="!pending.legacy"> · {{ pending.summary.keys }} settings, {{ pending.summary.records }} records</template>
+              <template v-else> · old User Session file: presets, MIDI Flow, mappings, Chord Prog, Mixer only</template>
+            </p>
+            <p class="text-amber-300">Restoring <strong>replaces</strong> the work on this computer with the file's, then the page reloads.</p>
+          </div>
         </div>
-
-        <!-- Actions -->
-        <div class="grid grid-cols-2 gap-4">
-          <!-- Export -->
-          <button 
-            @click="handleExport"
-            :disabled="isExporting"
-            class="group flex flex-col items-center justify-center gap-3 p-6 bg-white/5 border border-white/10 rounded-2xl hover:bg-white/10 hover:border-synth-neon/50 transition-all active:scale-95 disabled:opacity-50"
-          >
-            <div class="p-3 bg-synth-neon/20 rounded-xl group-hover:scale-110 transition-transform">
-              <Download v-if="!isExporting" class="w-6 h-6 text-synth-neon" />
-              <Loader2 v-else class="w-6 h-6 text-synth-neon animate-spin" />
-            </div>
-            <span class="text-xs font-bold text-white tracking-widest uppercase">Export</span>
-          </button>
-
-          <!-- Import -->
-          <button 
-            @click="triggerImport"
-            :disabled="isImporting"
-            class="group flex flex-col items-center justify-center gap-3 p-6 bg-white/5 border border-white/10 rounded-2xl hover:bg-white/10 hover:border-purple-500/50 transition-all active:scale-95 disabled:opacity-50"
-          >
-            <div class="p-3 bg-purple-500/20 rounded-xl group-hover:scale-110 transition-transform">
-              <Upload v-if="!isImporting" class="w-6 h-6 text-purple-400" />
-              <Loader2 v-else class="w-6 h-6 text-purple-400 animate-spin" />
-            </div>
-            <span class="text-xs font-bold text-white tracking-widest uppercase">Import</span>
+        <label class="flex items-center gap-2 cursor-pointer select-none">
+          <input type="checkbox" v-model="safetyCopy" class="accent-synth-neon" />
+          Download a backup of the current work first
+        </label>
+        <div class="flex justify-end gap-2">
+          <button @click="pending = null" :disabled="busy === 'restore'" class="px-3 py-1.5 rounded-lg border border-neutral-700 text-neutral-400 hover:text-white">Cancel</button>
+          <button data-backup-restore @click="onRestore" :disabled="busy === 'restore'"
+            class="px-4 py-1.5 rounded-lg bg-amber-500/20 border border-amber-500/50 text-amber-200 font-bold uppercase tracking-wider hover:bg-amber-500/30 flex items-center gap-2">
+            <Loader2 v-if="busy === 'restore'" class="w-3.5 h-3.5 animate-spin" /> Restore
           </button>
         </div>
-
-        <!-- Hidden Input -->
-        <input 
-          type="file" 
-          ref="fileInput" 
-          class="hidden" 
-          accept=".json" 
-          @change="handleImport"
-        />
-
-        <!-- Status Message -->
-        <div 
-          v-if="status.message" 
-          :class="[
-            'p-4 rounded-xl flex items-center gap-3 animate-in slide-in-from-top-2',
-            status.type === 'success' ? 'bg-green-500/10 border border-green-500/20 text-green-400' : 'bg-red-500/10 border border-red-500/20 text-red-400'
-          ]"
-        >
-          <CheckCircle2 v-if="status.type === 'success'" class="w-4 h-4" />
-          <AlertTriangle v-else class="w-4 h-4" />
-          <span class="text-xs font-medium">{{ status.message }}</span>
-        </div>
-
       </div>
 
-      <!-- Footer -->
-      <div class="p-4 bg-black/40 border-t border-white/5 text-center">
-        <p class="text-[9px] text-white/20 uppercase tracking-[0.2em]">Sycore Session Snapshot Protocol v1.0</p>
+      <div v-if="status.message" :class="['p-3 rounded-xl flex items-center gap-2',
+        status.type === 'success' ? 'bg-green-500/10 border border-green-500/20 text-green-400' : 'bg-red-500/10 border border-red-500/20 text-red-400']">
+        <CheckCircle2 v-if="status.type === 'success'" class="w-4 h-4 shrink-0" />
+        <AlertTriangle v-else class="w-4 h-4 shrink-0" />
+        <span class="break-all">{{ status.message }}</span>
       </div>
 
+      <p class="text-[10px] text-neutral-600 leading-relaxed">
+        Not in the file: your profile, AI keys and prompts, the Freesound key, linked sound folders and cached or backing audio.
+        Device pictures larger than 2 MB are left out.
+      </p>
     </div>
-  </div>
+  </ModalShell>
 </template>
-
-<style scoped>
-.text-synth-neon {
-  color: #00ffcc;
-  text-shadow: 0 0 10px rgba(0, 255, 204, 0.3);
-}
-.bg-synth-neon\/20 {
-  background-color: rgba(0, 255, 204, 0.2);
-}
-</style>

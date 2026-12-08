@@ -14,7 +14,7 @@ export const DEMO_FORMAT = 'sycore-demo-state'
 
 /** Keys / stores never written: personal, secret, or not portable. */
 const SECRET_KEY = /SYCORE_AI_|api[_-]?key|token|secret|password|passwd|credential|^firebase:/i
-const SKIP_STORES = new Set(['users', 'support_tickets', 'freesound_cache', 'sound_folder_handles', 'timeline_audio_cache', 'backing_tracks', 'user_backing_tracks'])
+export const SKIP_STORES = new Set(['users', 'support_tickets', 'freesound_cache', 'sound_folder_handles', 'timeline_audio_cache', 'backing_tracks', 'user_backing_tracks'])
 const MAX_BLOB = 2 * 1024 * 1024
 
 export const keepKey = (k: string) => !SECRET_KEY.test(k)

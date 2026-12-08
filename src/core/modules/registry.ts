@@ -86,7 +86,7 @@ export const moduleRegistry: ModuleManifest[] = [
   { id: 'midi-manager', label: 'MIDI Manager', icon: Cpu, category: 'midi-config', showOnLauncher: false, badge: 'Legacy' },
   { id: 'liveset', label: 'Live Set (Legacy)', icon: Zap, category: 'performance', showOnLauncher: false },
   { id: 'looper', label: 'Audio Looper', icon: RotateCw, category: 'performance', showOnLauncher: false },
-  { id: 'session', label: 'Session', icon: History, category: 'system', showOnLauncher: false },
+  { id: 'session', label: 'Backup & Restore', icon: History, category: 'system', showOnLauncher: false },
   { id: 'favorites', label: 'Favorites', icon: Heart, category: 'system', showOnLauncher: false },
   { id: 'profile', label: 'User Profile', icon: User, category: 'system', showOnLauncher: false },
   { id: 'help', label: 'Help', icon: HelpCircle, category: 'system', showOnLauncher: false },
