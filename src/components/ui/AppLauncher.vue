@@ -1,155 +1,130 @@
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
-import { Star } from 'lucide-vue-next'
+// The Apps modal (footer › MENU, AppLauncherModal.vue): a pane on the left — Search, Pinned first, then the
+// app types (registry categories) with their counts — and the apps of the one chosen on the right.
+// Same source as MainMenuDial.vue's hardware dial (useAppLauncher, utilities included).
+import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { Star, Search } from 'lucide-vue-next'
 import { useUiStore } from '@/stores/useUiStore'
 import { useAppLauncher } from '@/composables/useAppLauncher'
-
-const props = defineProps({
-  // 'modal' = compact icon tiles + includes toolbar-only utilities (what the
-  // old burger-menu strip exposed). 'page' = the main-page bg-image cards,
-  // launcher tiles only (matches MainPageOptimized.vue's prior look).
-  variant: { type: String, default: 'page' },
-})
+import { userKey } from '@/lib/userKey'
 
 const emit = defineEmits(['select'])
 
 const uiStore = useUiStore()
 const { isPinned, togglePin, sections, pinnedItems } = useAppLauncher()
 
-const compact = computed(() => props.variant === 'modal')
-const includeUtilities = computed(() => props.variant === 'modal')
+const PANE_KEY = 'SYCORE_APPS_PANE'
+const allSections = computed(() => sections({ includeUtilities: true }))
+const pinned = computed(() => pinnedItems({ includeUtilities: true }))
 
-const allSections = computed(() => sections({ includeUtilities: includeUtilities.value }))
-const pinned = computed(() => pinnedItems({ includeUtilities: includeUtilities.value }))
+// the panes: Pinned, then one per app type
+const panes = computed(() => [
+  { id: 'pinned', title: 'Pinned', icon: Star, items: pinned.value },
+  ...allSections.value.map(s => ({ id: s.category, title: s.title, icon: s.icon, items: s.items })),
+])
 
-const activeCategory = ref(allSections.value[0]?.category ?? '')
-watch(allSections, (secs) => {
-  if (!secs.some(s => s.category === activeCategory.value)) {
-    activeCategory.value = secs[0]?.category ?? ''
-  }
+const saved = (() => { try { return localStorage.getItem(userKey(PANE_KEY)) } catch { return null } })()
+const activeId = ref(saved || 'pinned')
+watch(panes, (ps) => {
+  const p = ps.find(x => x.id === activeId.value)
+  // Pinned with nothing in it: the first type (Pinned stays, with its hint, when chosen by hand)
+  if (!p || (p.id === 'pinned' && !p.items.length && !saved)) activeId.value = ps.find(x => x.items.length && x.id !== 'pinned')?.id ?? 'pinned'
 }, { immediate: true })
-
-const activeSection = computed(() => allSections.value.find(s => s.category === activeCategory.value))
-
-// Background images only load after idle, and only for the non-compact
-// (main-page) variant — mirrors MainPageOptimized.vue's prior lazyBg.
-const bgLoaded = ref(false)
-onMounted(() => {
-  if (compact.value) return
-  requestIdleCallback(() => { bgLoaded.value = true }, { timeout: 500 })
-})
-function lazyBg(url) {
-  if (compact.value || !bgLoaded.value || !url) return {}
-  return { backgroundImage: `linear-gradient(to bottom, rgba(10,10,10,0.3), rgba(10,10,10,0.3)), url(${url})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat' }
+function choose(id) {
+  activeId.value = id; query.value = ''
+  try { localStorage.setItem(userKey(PANE_KEY), id) } catch {}
 }
 
-function selectItem(m) {
+const query = ref('')
+const searchInput = ref(null)
+onMounted(() => nextTick(() => searchInput.value?.focus()))
+
+const activePane = computed(() => panes.value.find(p => p.id === activeId.value) ?? panes.value[0])
+// typing searches every type
+const shown = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return activePane.value.items
+  const seen = new Set()
+  return allSections.value.flatMap(s => s.items).filter(m => {
+    if (seen.has(m.id) || !(m.label.toLowerCase().includes(q) || m.id.includes(q))) return false
+    seen.add(m.id); return true
+  })
+})
+const heading = computed(() => query.value.trim() ? `Search “${query.value.trim()}”` : activePane.value.title)
+const typeOf = (m) => allSections.value.find(s => s.items.some(i => i.id === m.id))?.title ?? ''
+
+function open(m) {
   uiStore.openPanel(m.id)
   emit('select', m.id)
+}
+function onSearchKey(e) {
+  if (e.key === 'Enter' && shown.value.length) open(shown.value[0])
 }
 </script>
 
 <template>
-  <div class="flex flex-col gap-4 min-h-0">
-    <!-- Pinned row — always visible, no scrolling needed to reach it -->
-    <section v-if="pinned.length">
-      <div class="flex items-center gap-2 mb-2 px-1">
-        <Star class="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-        <h2 class="text-[10px] font-black uppercase tracking-[0.3em] text-ink-muted dark:text-neutral-500 font-mono">Pinned</h2>
-        <div class="flex-1 h-px bg-black/10 dark:bg-neutral-800/60" />
+  <div data-apps class="flex h-[min(70vh,640px)] min-h-0">
+    <!-- left: search, Pinned, app types -->
+    <nav class="w-56 shrink-0 border-r border-neutral-800 bg-black/20 flex flex-col min-h-0">
+      <div class="p-3 border-b border-neutral-800">
+        <label class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-neutral-950 border border-neutral-800 focus-within:border-synth-neon/50">
+          <Search class="w-3.5 h-3.5 text-neutral-500 shrink-0" />
+          <input ref="searchInput" v-model="query" @keydown="onSearchKey" data-apps-search placeholder="Search apps"
+            class="w-full bg-transparent text-xs text-white placeholder-neutral-600 outline-none" />
+        </label>
       </div>
-      <div :class="compact
-        ? 'grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2'
-        : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3'">
-        <div
-          v-for="m in pinned"
-          :key="'pinned-' + m.id"
-          @click="selectItem(m)"
-          :class="compact
-            ? 'group relative flex flex-col items-center justify-center gap-1.5 rounded-lg border border-black/10 dark:border-neutral-800/80 bg-surface-panel dark:bg-neutral-900/40 p-2.5 cursor-pointer transition-colors active:scale-[0.97] hover:border-brand/40 dark:hover:border-synth-neon/30'
-            : 'group relative aspect-[3/2] rounded-xl border overflow-hidden cursor-pointer transition-all duration-200 active:scale-[0.97] border-black/10 dark:border-neutral-800/80 bg-surface-panel dark:bg-neutral-900/40 backdrop-blur-sm hover:border-brand/40 dark:hover:border-synth-neon/30 hover:bg-surface-panel dark:hover:bg-neutral-900/70 shadow-sm dark:shadow-none'"
-          :style="lazyBg(m.bg)"
-        >
-          <template v-if="compact">
-            <component :is="m.icon" class="w-5 h-5 text-brand-strong dark:text-synth-neon" />
-            <span class="text-[9px] font-bold uppercase tracking-wider text-ink dark:text-neutral-300 font-mono text-center leading-tight truncate w-full">{{ m.label }}</span>
-          </template>
-          <template v-else>
-            <div class="absolute inset-0 bg-gradient-to-t from-white/80 via-white/40 to-transparent dark:from-black/70 dark:via-black/20 dark:to-transparent" />
-            <div class="absolute inset-0 flex flex-col justify-end p-3">
-              <div class="flex items-center gap-2 min-w-0">
-                <component :is="m.icon" class="w-4 h-4 text-brand-strong dark:text-synth-neon shrink-0" />
-                <span class="text-[10px] font-bold uppercase tracking-[0.15em] text-ink dark:text-neutral-300 font-mono truncate">{{ m.label }}</span>
-              </div>
-            </div>
-          </template>
-          <button
-            @click.stop="togglePin(m.id)"
-            title="Unpin"
-            class="absolute top-1.5 right-1.5 w-5 h-5 flex items-center justify-center rounded-full bg-black/30 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity"
-          >
-            <Star class="w-3 h-3 text-amber-400 fill-amber-400" />
+      <div class="flex-1 overflow-y-auto custom-scrollbar p-2 space-y-0.5">
+        <template v-for="(p, i) in panes" :key="p.id">
+          <button :data-apps-pane="p.id" @click="choose(p.id)"
+            :class="['w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left transition-colors',
+              activeId === p.id && !query.trim() ? 'bg-synth-neon/15 text-synth-neon' : 'text-neutral-400 hover:bg-white/5 hover:text-white']">
+            <component :is="p.icon" :class="['w-4 h-4 shrink-0', p.id === 'pinned' ? 'text-amber-400' : '', p.id === 'pinned' && p.items.length ? 'fill-amber-400' : '']" />
+            <span class="flex-1 text-[11px] font-bold uppercase tracking-wider truncate">{{ p.title }}</span>
+            <span class="text-[10px] font-mono text-neutral-600">{{ p.items.length }}</span>
           </button>
+          <div v-if="i === 0" class="h-px bg-neutral-800 my-2 mx-2" />
+        </template>
+      </div>
+    </nav>
+
+    <!-- right: the apps -->
+    <section class="flex-1 min-w-0 flex flex-col min-h-0">
+      <header class="px-5 pt-4 pb-3 flex items-baseline gap-3">
+        <h2 class="text-sm font-black uppercase tracking-widest text-white">{{ heading }}</h2>
+        <span class="text-[10px] font-mono text-neutral-600">{{ shown.length }} app{{ shown.length === 1 ? '' : 's' }}</span>
+      </header>
+
+      <div class="flex-1 overflow-y-auto custom-scrollbar px-5 pb-5">
+        <div v-if="!shown.length" class="h-full flex flex-col items-center justify-center gap-2 text-center text-neutral-500 text-xs">
+          <template v-if="query.trim()">No app matches.</template>
+          <template v-else-if="activeId === 'pinned'">
+            <Star class="w-6 h-6 text-neutral-700" />
+            <p>Nothing pinned yet.</p>
+            <p class="text-neutral-600">The ☆ on an app pins it: your apps are then here, first.</p>
+          </template>
+        </div>
+
+        <div v-else class="grid grid-cols-2 md:grid-cols-3 gap-2.5">
+          <div v-for="m in shown" :key="m.id" :data-apps-item="m.id" @click="open(m)"
+            class="group relative flex items-center gap-3 p-3 rounded-xl border border-neutral-800 bg-neutral-900/50 cursor-pointer transition-colors hover:border-synth-neon/40 hover:bg-neutral-900 active:scale-[0.98]">
+            <div class="w-9 h-9 shrink-0 rounded-lg bg-synth-neon/10 flex items-center justify-center">
+              <component :is="m.icon" class="w-5 h-5 text-synth-neon" />
+            </div>
+            <div class="min-w-0 flex-1 pr-4">
+              <p class="text-[11px] font-bold uppercase tracking-wide leading-tight text-neutral-200 group-hover:text-white line-clamp-2" :title="m.label">{{ m.label }}</p>
+              <p class="flex items-center gap-1.5 mt-0.5 min-w-0">
+                <span v-if="m.badge" class="text-[8px] font-black uppercase tracking-wider px-1 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">{{ m.badge }}</span>
+                <span v-if="activeId === 'pinned' || query.trim()" class="text-[9px] text-neutral-600 truncate">{{ typeOf(m) }}</span>
+              </p>
+            </div>
+            <button @click.stop="togglePin(m.id)" :title="isPinned(m.id) ? 'Unpin' : 'Pin: show it in Pinned'"
+              :class="['absolute top-2 right-2 w-5 h-5 flex items-center justify-center rounded-full transition-opacity',
+                isPinned(m.id) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100']">
+              <Star :class="['w-3.5 h-3.5', isPinned(m.id) ? 'text-amber-400 fill-amber-400' : 'text-neutral-500 hover:text-amber-300']" />
+            </button>
+          </div>
         </div>
       </div>
     </section>
-
-    <!-- Category tabs -->
-    <div class="flex items-center gap-1.5 overflow-x-auto scrollbar-thin -mx-1 px-1 shrink-0">
-      <button
-        v-for="section in allSections"
-        :key="section.category"
-        @click="activeCategory = section.category"
-        :class="['flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest font-mono whitespace-nowrap transition-colors shrink-0',
-          activeCategory === section.category
-            ? 'bg-brand/15 text-brand-strong dark:bg-synth-neon/15 dark:text-synth-neon border border-brand/30 dark:border-synth-neon/30'
-            : 'text-ink-muted dark:text-neutral-500 border border-transparent hover:bg-black/5 dark:hover:bg-white/5']"
-      >
-        <component :is="section.icon" class="w-3.5 h-3.5" />
-        {{ section.title }}
-      </button>
-    </div>
-
-    <!-- Active category grid -->
-    <div :class="compact
-      ? 'grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2'
-      : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3'">
-      <div
-        v-for="m in (activeSection?.items ?? [])"
-        :key="m.id"
-        @click="selectItem(m)"
-        :class="compact
-          ? 'group relative flex flex-col items-center justify-center gap-1.5 rounded-lg border border-black/10 dark:border-neutral-800/80 bg-surface-panel dark:bg-neutral-900/40 p-2.5 cursor-pointer transition-colors active:scale-[0.97] hover:border-brand/40 dark:hover:border-synth-neon/30'
-          : 'group relative aspect-[3/2] rounded-xl border overflow-hidden cursor-pointer transition-all duration-200 active:scale-[0.97] border-black/10 dark:border-neutral-800/80 bg-surface-panel dark:bg-neutral-900/40 backdrop-blur-sm hover:border-brand/40 dark:hover:border-synth-neon/30 hover:bg-surface-panel dark:hover:bg-neutral-900/70 shadow-sm dark:shadow-none'"
-        :style="lazyBg(m.bg)"
-      >
-        <template v-if="compact">
-          <component :is="m.icon" class="w-5 h-5 text-brand-strong dark:text-synth-neon" />
-          <span class="text-[9px] font-bold uppercase tracking-wider text-ink dark:text-neutral-300 font-mono text-center leading-tight truncate w-full">{{ m.label }}</span>
-        </template>
-        <template v-else>
-          <div class="absolute inset-0 bg-gradient-to-t from-white/80 via-white/40 to-transparent dark:from-black/70 dark:via-black/20 dark:to-transparent" />
-          <div class="absolute inset-0 flex flex-col justify-end p-3">
-            <div class="flex items-center gap-2 min-w-0">
-              <component :is="m.icon" class="w-4 h-4 text-brand-strong dark:text-synth-neon shrink-0 group-hover:drop-shadow-[0_0_6px_color-mix(in_srgb,var(--color-brand)_60%,transparent)] transition-all" />
-              <span class="text-[10px] font-bold uppercase tracking-[0.15em] text-ink dark:text-neutral-300 font-mono group-hover:text-brand-strong dark:group-hover:text-white transition-colors truncate">{{ m.label }}</span>
-              <span
-                v-if="m.badge"
-                class="text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 shrink-0"
-              >
-                {{ m.badge }}
-              </span>
-            </div>
-          </div>
-        </template>
-        <button
-          @click.stop="togglePin(m.id)"
-          :title="isPinned(m.id) ? 'Unpin' : 'Pin'"
-          class="absolute top-1.5 right-1.5 w-5 h-5 flex items-center justify-center rounded-full bg-black/30 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity"
-        >
-          <Star :class="['w-3 h-3', isPinned(m.id) ? 'text-amber-400 fill-amber-400' : 'text-white/70']" />
-        </button>
-      </div>
-    </div>
   </div>
 </template>

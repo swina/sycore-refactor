@@ -6,9 +6,7 @@ const emit = defineEmits(['close'])
 </script>
 
 <template>
-  <ModalShell title="Apps" size="lg" zClass="z-[1050]" @close="emit('close')">
-    <div class="p-4 sm:p-5">
-      <AppLauncher variant="modal" @select="emit('close')" />
-    </div>
+  <ModalShell title="Apps" size="xl" zClass="z-[1050]" @close="emit('close')">
+    <AppLauncher @select="emit('close')" />
   </ModalShell>
 </template>

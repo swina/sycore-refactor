@@ -64,6 +64,22 @@ Switching never stops the music: the Drum Machine, Chord Prog and Sequencer play
 
 ---
 
+## Apps (footer › MENU)
+
+Every app, to open it on top of the workspace: the **☰ MENU** button at the left of the footer.
+
+<img src="../../public/help/guides/workspaces/workspaces-apps-pinned.webp" width="720"/>
+
+- **On the left** — **Pinned** first (your apps), then the app types: MIDI Configuration, Sound Design, MIDI Tools, Audio Tools, Performance Tools, System, each with how many apps it has. The one you chose last opens next time.
+- **On the right** — the apps of the type chosen: click one to open it. **Beta**, **Prototype**, **Ableton Live** say what kind of app it is; in Pinned and in a search the type is written under the name.
+- **☆ Pin** — the star on an app (on hover; yellow when pinned): it goes to **Pinned**. Click the yellow star to take it out.
+- **Search apps** — type a name: the apps of every type that match. **Enter** opens the first one.
+- **Esc** or **✕** closes it.
+
+<img src="../../public/help/guides/workspaces/workspaces-apps-type.webp" width="720"/>
+
+A MIDI dial mapped to the main menu (MIDI Learn) scrolls through the same apps, Pinned first.
+
 ## The song on stage (Performance)
 
 <img src="../../public/help/guides/workspaces/workspaces-performance.webp"/>

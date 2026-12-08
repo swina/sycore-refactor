@@ -41,5 +41,11 @@ export default {
     // Desktop: the user's "My desktop" loaded from the footer's menu
     { file: 'workspaces-desktop', note: 'Desktop: My desktop', shot: WINDOW, pad: 0,
       run: async (h) => { await go(6)(h); await h.click('[data-desktop-menu-button]'); await h.click('[data-desktop="My desktop"]'); await h.wait(2500) } },
+    // the Apps modal (footer › MENU): Pinned first, then an app type
+    { file: 'workspaces-apps-pinned', note: 'Apps: Pinned', shot: '[data-modal-panel]:has([data-apps])', pad: 0,
+      run: async (h) => { await h.click('[data-footer-menu]'); await h.waitFor('[data-apps]'); await h.click('[data-apps-pane="pinned"]'); await h.wait(500) } },
+    { file: 'workspaces-apps-type', note: 'Apps: Performance Tools', shot: '[data-modal-panel]:has([data-apps])', pad: 0,
+      run: async (h) => { await h.click('[data-apps-pane="performance"]'); await h.wait(400) },
+      after: async (h) => { await h.press('Escape'); await h.wait(300) } },
   ],
 }

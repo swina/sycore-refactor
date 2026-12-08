@@ -58,7 +58,7 @@ export function useAppLauncher() {
 
   // the Admin Panel: the admin's only (in APPS › System), whatever the toolbar config says (its old
   // entry point, the side bar, is gone)
-  const ADMIN_ONLY = ['admin']
+  const ADMIN_ONLY = ['admin', 'module-manager']
   // old panels kept for what opens them (Sound Design's Program Change drawer), not in the apps list:
   // the Program Change Browser — Multi Sounds is the one in use
   const NOT_LISTED = ['program-change']
