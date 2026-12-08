@@ -57,7 +57,7 @@ onMounted(async () => {
 
 <template>
   <div class="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-    <div class="bg-neutral-950 border border-neutral-800 rounded-2xl w-full max-w-lg max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+    <div data-ai-settings class="bg-neutral-950 border border-neutral-800 rounded-2xl w-full max-w-lg max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
       <div class="p-6 border-b border-neutral-900 flex justify-between items-center">
         <div class="flex items-center gap-3">
           <Sparkles class="w-5 h-5 text-synth-neon" />
@@ -120,7 +120,7 @@ onMounted(async () => {
             :value="aiStore.endpoint"
             @input="aiStore.setEndpoint(($event.target as HTMLInputElement).value)"
             type="text"
-            placeholder="https://api.openai.com/v1"
+            :placeholder="aiStore.provider?.baseUrl || 'https://…/v1'"
             class="w-full bg-neutral-900 border border-neutral-800 rounded-lg px-3 py-2.5 text-sm text-white font-mono focus:border-synth-neon outline-none"
           />
         </div>

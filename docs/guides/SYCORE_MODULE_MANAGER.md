@@ -1,75 +1,51 @@
-# Module Manager & AI Settings
+# AI Agent
 
-> Configure which modules are visible and set up AI-powered features.
+The AI provider SY.CORE asks when you write a prompt — instead of the built-in generators. Everything works without it: AI is an option.
 
----
+## Where it is
 
-## Module Manager
+**APPS › System › AI Agent**.
 
-<img src="../../help/guides/sycore-modules-manager.png"/>
+<img src="../../public/help/guides/ai-agent/ai-agent-settings.webp" width="420"/>
 
-The **Module Manager** (admin-only panel) controls which modules appear in the application launcher, toolbar, MIDI mappings, and keyboard shortcuts. Disabling a module hides it from the UI **but does not remove its code or data** — it can be re-enabled at any time.
+## Setting it up
 
-### How to Open
+1. **Provider** — pick one. Its endpoint and default model are filled in.
+2. **Model** — from the provider's list, or type another name in the field under it.
+3. **Endpoint** — empty: the provider's own (shown greyed). Change it for a local or self-hosted server.
+4. **API Key** — for the providers that need one.
+5. **Test Connection** — *Connected* in green: ready. **Done** closes.
 
-The Module Manager is available from the **Settings** panel (gear icon) when you are logged in as admin.
+| Provider | Key | Default model |
+|---|---|---|
+| Zen | no | `opencode-zen` |
+| OpenCode Go | no | — |
+| OpenRouter | yes | `openai/gpt-4o-mini` |
+| OpenAI | yes | `gpt-4o-mini` |
+| Anthropic | yes | `claude-sonnet-4-20250514` |
+| Google (Gemini) | yes | `gemini-2.0-flash-001` |
+| Custom | optional | any OpenAI-compatible endpoint |
 
-### Overview
+**Zen** and **OpenCode Go** need no key: pick one to try the AI features at once.
 
-| Feature | Description |
+## Your key
+
+The key is kept in your **personal profile**, encrypted with its password: nobody else using this computer can read or use it, and it is never in a [backup](./SYCORE_SESSION_MANAGER.md).
+
+- **As a guest** the key works until you reload — the panel says so. To keep it, create a [personal profile](./SYCORE_PERSONAL_PROFILE.md) (footer › user icon).
+- **Profile locked** in this tab: *Personal profile › Unlock* (your password), then enter the key again.
+
+## Where AI is used
+
+The **AI Prompt** button (✦) opens a prompt: describe what you want, SY.CORE asks the provider and writes the result.
+
+| App | What it makes |
 |---|---|
-| **Module Cards** | Every module is shown as a card with its icon, label, optional badge (e.g. "Beta"), and internal ID. |
-| **Category Groups** | Modules are organised into categories — MIDI, Audio, Live Performance, Utility, Tools — each with a distinct colour accent. |
-| **Toggle Switch** | Click the pill-shaped toggle to enable or disable a module. Changes save immediately. |
-| **Self-Protection** | The Module Manager module itself cannot be disabled — it is the only way to re-enable hidden modules. |
-| **Live Count** | The header shows how many modules are currently enabled out of the total. |
+| **Chord Progressions** | progressions in the slots; **Song › Compose**: a whole song (key, style, form → slots, chain, drums, bass) |
+| **Sequencer** | patterns |
+| **Drum Machine** | drum patterns |
+| **Sound Design** (S-1) | a sound from a description (**AI Generate**), sound types |
 
-### What Happens When You Disable a Module
+Your last prompt is kept: **Reuse this prompt** writes it again. Without a provider set up, the built-in generators (**GEN**, Song › Generate) do the same kind of work with no AI.
 
-- The module is removed from the **Launcher** (main page tiles).
-- It is removed from the **Toolbar** (top bar module switcher).
-- Its **MIDI mappings** and **keyboard shortcuts** are deactivated.
-- The module's **data and configuration** are preserved — nothing is deleted.
-- Other modules that depend on the disabled module may be affected (e.g. disabling MIDI Flow will also disable the MIDI Monitor).
-
----
-
-## AI Settings
-
-<img src="../../help/guides/sycore-ai-settings.png"/>
-
-The **AI Settings** panel lets you configure which AI provider the app uses for features like:
-- **AI Generate** in the Chord Progression Sequencer
-- **AI Generate** in the Drum Machine
-- **AI Generate** in the Step Sequencer
-
-### Supported Providers
-
-| Provider | Requires API Key | Default Model |
-|----------|-----------------|---------------|
-| Zen | No | `opencode-zen` |
-| OpenCode Go | No | — |
-| OpenRouter | Yes | `openai/gpt-4o-mini` |
-| OpenAI | Yes | `gpt-4o-mini` |
-| Anthropic | Yes | `claude-sonnet-4-20250514` |
-| Google (Gemini) | Yes | `gemini-2.0-flash-001` |
-| Custom | — | — |
-
-### How to Configure
-
-1. **Select a Provider** — Choose from the dropdown. The endpoint URL and default model are auto-filled.
-2. **Choose a Model** — If the provider has a predefined model list, select from the dropdown, or type a custom model name in the text input.
-3. **Set the Endpoint** — The base URL is pre-filled from the provider. You can override it if needed (useful for local or self-hosted endpoints).
-4. **Enter API Key** — For providers that require one, type your key in the password-masked field. The key is saved securely to your user profile (not to IndexedDB).
-5. **Test Connection** — Click "Test Connection" to verify the provider is reachable. A green "Connected" status confirms everything works.
-
-### Notes
-
-- **Free providers** (Zen, OpenCode Go) require no API key — select one of these if you want to test AI features without any configuration.
-- **Custom provider** lets you use any OpenAI-compatible endpoint. Set your own `baseUrl` and model name.
-- The API key is stored in your **auth profile**, separate from the rest of the configuration. It is never saved to IndexedDB.
-- AI features work offline? No — a network connection is required when using remote providers.
-
----
-
-*Last updated: 2026-08-31*
+AI needs an internet connection; the panel warns you when you are offline.

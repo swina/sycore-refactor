@@ -288,9 +288,9 @@
       "items": [
         {
           "id": "module-manager",
-          "label": "Module Manager & AI Settings",
+          "label": "AI Agent",
           "file": "SYCORE_MODULE_MANAGER",
-          "desc": "Which modules are on, and the AI providers for GEN"
+          "desc": "The AI provider for the AI Prompt: setup, your key, where AI is used"
         },
         {
           "id": "personal-profile",

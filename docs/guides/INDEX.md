@@ -108,7 +108,7 @@ Creative continuity: You can switch from composition (STUDIO DEV) to execution (
 
 | Guide | Description |
 |-------|-------------|
-| [Module Manager & AI Settings](./SYCORE_MODULE_MANAGER.md) | Which modules are on, and the AI providers for GEN |
+| [AI Agent](./SYCORE_MODULE_MANAGER.md) | The AI provider for the AI Prompt: setup, your key, where AI is used |
 | [Personal profile (optional)](./SYCORE_PERSONAL_PROFILE.md) | No registration needed; a profile only for notifications, Freesound and AI keys |
 | [User Session — Backup & Restore](./SYCORE_SESSION_MANAGER.md) | All your data in one file, and back |
 
