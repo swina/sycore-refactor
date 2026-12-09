@@ -251,6 +251,10 @@ A preset stores **no BPM**: with Arp / Seq **Sync off** it plays at its own Rate
 - **Hold** is written but does not work yet;
 - sequence modulation lanes other than Cutoff.
 
+## Feedback
+
+Tested it on your MicroFreak? Questions, setups and reports go in the discussion [Welcome to the MicroFreak Editor](https://github.com/swina/sycore-refactor/discussions/3). To test new features before they ship: [SY.CORE Beta Tester](https://github.com/swina/sycore-refactor/discussions/2).
+
 ## Good to know
 
 - Every write keeps the rest of the preset exactly as stored: only what you changed is written.

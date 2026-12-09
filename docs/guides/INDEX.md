@@ -41,7 +41,8 @@ Creative continuity: switch from composing (**Studio**) to playing (**Performanc
 | [Generative Engines (GEN)](./SYCORE_GENERATIVE_ENGINES.md) | Drums, sequences, basslines, chord progressions and songs written for you: shared styles, one key, GEN on stage |
 | [Product Overview](./SYCORE_COMMERCIAL_PRESENTATION.md) | Full product overview — the problem, the solution, and the ecosystem |
 | [SY.CORE Advantages](./SYCORE_ADVANTAGES.md) | Why a browser-based app beats traditional desktop software |
-| [Note for Entrepreneurs](./SYCORE_FOR_ENTREPRENEURS.md) | Licensing notice regarding preset distribution |
+| [Open & Extensible Architecture](./SYCORE_OPEN_ARCHITECTURE.md) | MIT-licensed and local-first: customize without code, extend with code |
+| [Note for Entrepreneurs](./SYCORE_FOR_ENTREPRENEURS.md) | Selling what SY.CORE generates: a request for fairness, and an offer to collaborate |
 
 ## MIDI Flow
 
@@ -114,6 +115,10 @@ Creative continuity: switch from composing (**Studio**) to playing (**Performanc
 | [User Session — Backup & Restore](./SYCORE_SESSION_MANAGER.md) | All your data in one file, and back |
 
 <!-- guides:end -->
+
+## Community
+
+Questions, ideas and feedback: the [GitHub Discussions](https://github.com/swina/sycore-refactor/discussions) — [SY.CORE Beta Tester](https://github.com/swina/sycore-refactor/discussions/2), [Welcome to the MicroFreak Editor](https://github.com/swina/sycore-refactor/discussions/3).
 
 ---
 

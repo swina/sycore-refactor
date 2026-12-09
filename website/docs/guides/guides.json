@@ -43,10 +43,16 @@
           "desc": "Why a browser-based app beats traditional desktop software"
         },
         {
+          "id": "open-architecture",
+          "label": "Open & Extensible Architecture",
+          "file": "SYCORE_OPEN_ARCHITECTURE",
+          "desc": "MIT-licensed and local-first: customize without code, extend with code"
+        },
+        {
           "id": "entrepreneurs",
           "label": "Note for Entrepreneurs",
           "file": "SYCORE_FOR_ENTREPRENEURS",
-          "desc": "Licensing notice regarding preset distribution"
+          "desc": "Selling what SY.CORE generates: a request for fairness, and an offer to collaborate"
         }
       ]
     },
