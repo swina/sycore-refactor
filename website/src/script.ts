@@ -12,7 +12,7 @@ import GuidesPanel from './components/GuidesPanel.vue'
 const isMobileNavOpen = ref(false)
 const showGuides = ref(false)
 const fullscreenImage = ref(null)
-const appUrl = 'https://sycore.app'
+const appUrl = 'https://sycoreapp.vercel.app'
 const githubUrl = 'https://github.com/swina/sycore-refactor'
 const youtubeChannelUrl = 'https://www.youtube.com/@SYCORE-app'
 const youtubePlaylistId = 'PLDF__YESXZuE'
