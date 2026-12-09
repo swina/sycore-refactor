@@ -2,7 +2,8 @@
 
 > Performance Tools & Sound Design Ecosystem for Electronic Musicians
 
-![landing](images/landing.png)
+<img src="../../public/help/guides/workspaces/workspaces-home.webp"/>
+
 ---
 
 SY.CORE acts as an intelligent conductor that unifies and enhances your existing setup, transforming the hardware and software instruments you already own into a cohesive, expressive ecosystem.
@@ -36,6 +37,7 @@ Creative continuity: switch from composing (**Studio**) to playing (**Performanc
 | Guide | Description |
 |-------|-------------|
 | [Workspaces](./SYCORE_WORKSPACES.md) *New* | Home and the six workspaces (MIDI Flow, Studio, Arranger, Performance, Sound Design, Desktop): what each opens, how to switch, your desktops |
+| [The Toolbar](./SYCORE_TOOLBAR.md) *New* | The bar at the bottom: Home, Apps, track player, project, session, workspaces, Stop, Clock & sync, BPM, MIX, Panic, History, Backup |
 | [Connecting MIDI Devices](./SYCORE_MIDI_SETUP.md) | Step-by-step setup — connect hardware, register devices, route, map controls |
 | [Generative Engines (GEN)](./SYCORE_GENERATIVE_ENGINES.md) | Drums, sequences, basslines, chord progressions and songs written for you: shared styles, one key, GEN on stage |
 
@@ -44,7 +46,7 @@ Creative continuity: switch from composing (**Studio**) to playing (**Performanc
 | Guide | Description |
 |-------|-------------|
 | [Manifesto — why SY.CORE exists](./MANIFESTO.md) | Why SY.CORE exists — the personal story, principles, and the role of AI as a tool |
-| [Product Overview](./SYCORE_COMMERCIAL_PRESENTATION.md) | Full product overview — the problem, the solution, and the ecosystem |
+| [Product Overview](./SYCORE_COMMERCIAL_PRESENTATION.md) | What SY.CORE is and does today: the six workspaces, MIDI Flow, GEN, the Rig, sound design, Ableton Live |
 | [SY.CORE Advantages](./SYCORE_ADVANTAGES.md) | Why a browser-based app beats traditional desktop software |
 | [Open & Extensible Architecture](./SYCORE_OPEN_ARCHITECTURE.md) | MIT-licensed and local-first: customize without code, extend with code |
 | [Note for Entrepreneurs](./SYCORE_FOR_ENTREPRENEURS.md) | Selling what SY.CORE generates: a request for fairness, and an offer to collaborate |

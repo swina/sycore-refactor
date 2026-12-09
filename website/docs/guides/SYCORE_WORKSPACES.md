@@ -8,7 +8,7 @@
 
 **Home** (footer, left) shows the workspaces on the studio picture: the tablet is Arranger, the top rack Sound Design, the audio interface MIDI Flow, the Launchpad Performance, the synth Studio — click one (or its box below). It shows at every start while the setup loads under it, then **Continue** (the last workspace) or **Start** (the first time: Studio) closes it. **Alt+1…6** switch from anywhere: 1 MIDI Flow, 2 Studio, 3 Arranger, 4 Performance, 5 Sound Design, 6 Desktop. **MIX** (footer) opens / closes the Audio Mixer in any workspace (right-click: MIDI Learn). **Playlist** (footer) shows / hides the floating track player; **▶** next to it plays the playlist from its first track (shown only with a playlist loaded).
 
-The **workspace switch** is in the footer: **MIDI Flow | Studio | Arranger | Performance | Sound Design | Desktop**. The workspace of the last session comes back at start.
+The **workspace switch** is in the footer: **MIDI Flow | Studio | Arranger | Performance | Sound Design | Desktop**. The workspace of the last session comes back at start. All the toolbar's controls: [The Toolbar](./SYCORE_TOOLBAR.md).
 
 | Workspace | What it does |
 |---|---|

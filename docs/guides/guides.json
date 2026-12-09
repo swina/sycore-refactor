@@ -13,6 +13,13 @@
           "desc": "Home and the six workspaces (MIDI Flow, Studio, Arranger, Performance, Sound Design, Desktop): what each opens, how to switch, your desktops"
         },
         {
+          "id": "toolbar",
+          "label": "The Toolbar",
+          "file": "SYCORE_TOOLBAR",
+          "badge": "New",
+          "desc": "The bar at the bottom: Home, Apps, track player, project, session, workspaces, Stop, Clock & sync, BPM, MIX, Panic, History, Backup"
+        },
+        {
           "id": "start-here",
           "label": "Connecting MIDI Devices",
           "file": "SYCORE_MIDI_SETUP",
@@ -40,7 +47,7 @@
           "id": "commercial",
           "label": "Product Overview",
           "file": "SYCORE_COMMERCIAL_PRESENTATION",
-          "desc": "Full product overview — the problem, the solution, and the ecosystem"
+          "desc": "What SY.CORE is and does today: the six workspaces, MIDI Flow, GEN, the Rig, sound design, Ableton Live"
         },
         {
           "id": "advantages",

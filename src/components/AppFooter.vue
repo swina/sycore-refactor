@@ -226,6 +226,7 @@ onUnmounted(() => {
     <div class="h-full px-4 md:px-2 flex flex-row justify-between items-center gap-2">
 
       <button
+        data-footer-home
         @click="uiStore.isHomeOpen = !uiStore.isHomeOpen"
         title="Home: the workspaces"
         class="-ml-1 w-10 h-10 text-neutral-400 hover:bg-synth-cyan hover:text-black flex items-center justify-center transition-all active:scale-95 shadow-lg"
@@ -262,7 +263,7 @@ onUnmounted(() => {
 
       <!-- Left: Backing Track transport -->
       <!-- Track player in the footer: the library and TRACK PLAYER (shows / hides the floating player) -->
-      <div v-if="authStore.user" class="flex-none flex items-center gap-2 p-1">
+      <div v-if="authStore.user" data-footer-tracks class="flex-none flex items-center gap-2 p-1">
         <!-- Library toggle -->
         <button
           @click="isOpen = !isOpen"
@@ -383,7 +384,7 @@ onUnmounted(() => {
           <span class="text-[8px] font-black text-red-400 tracking-widest">REC</span>
         </div>
 
-        <div v-if="authStore.user" class="flex items-center gap-2">
+        <div v-if="authStore.user" data-footer-context class="flex items-center gap-2">
           <ProjectSwitcher />
           <SessionSwitcher />
           <WorkspaceSwitcher />
@@ -399,7 +400,7 @@ onUnmounted(() => {
           <ActiveMidiControllers />
         </div>
 
-        <div v-if="authStore.user" class="relative">
+        <div v-if="authStore.user" data-footer-tools class="relative">
           <button
             @click="toggleMixer()"
             @contextmenu.prevent="openMenu($event, { name: 'rig_mixer', label: 'Audio Mixer (open / close)' })"
@@ -459,6 +460,7 @@ onUnmounted(() => {
         </button>
         <button
           v-if="authStore.user"
+          data-footer-profile
           @click="uiStore.isProfileOpen = true"
           :title="authStore.isGuest ? 'Guest — Personal profile (optional): notifications, Freesound and AI keys' : `Profile — ${authStore.user.email}`"
           class="w-8 h-8 flex items-center justify-center hover:bg-synth-neon/40 rounded-full transition-all active:scale-90"

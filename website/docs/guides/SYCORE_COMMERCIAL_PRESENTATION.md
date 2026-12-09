@@ -1,209 +1,132 @@
 # SY.CORE
 ## Performance Tools & Sound Design Ecosystem for Electronic Musicians
 
-> *Where algorithmic intelligence meets hardware mastery. Zero latency. Offline-first. Stage-ready.*
+> *Your instruments, one setup: route, compose, arrange, perform and shape sounds — in the browser, offline, open source.*
 
-<img src="../../help/guides/landing.png" width="640"/>   
----
-
-## The Problem Every Electronic Musician Knows
-
-You've invested in premium hardware synths. You've spent hours designing sounds. But on stage — or in the studio — managing MIDI routing, syncing gear, triggering backing tracks, and keeping everything in sync still means juggling fragile DAW setups, driver conflicts, and too many open windows.
-
-**SY.CORE was built to fix this.**
+<img src="../../public/help/guides/workspaces/workspaces-home.webp"/>
 
 ---
 
-## What Is SY.CORE?
+## The problem every electronic musician knows
 
-SY.CORE is a **local-first, web-native performance and sound design platform** that unifies your hardware, your sounds, and your live workflow in a single, always-reliable environment.
+You have hardware synths, a controller or two, maybe Ableton Live. Making them play together — routing MIDI, keeping
+everything on one clock, recalling the right sound on each device, turning a studio idea into something you can play
+live — still means fragile setups, too many windows and a lot of time not making music.
 
-No installation. No drivers. No cloud dependency. Launch from a URL, go fully offline, and perform.
-
----
-
-## Two Workflows. One Platform.
-
-SY.CORE is purpose-built around the two moments that matter most:
-
-| | **Sound Design** | **Performance** |
-|---|---|---|
-| **When** | Studio, rehearsal, exploration | On stage, live sets, sessions |
-| **Goal** | Generate and sculpt unique sounds beyond hardware limits | Control, trigger, and synchronize everything in real time |
-| **Power** | Adaptive Sound Engine + visual feedback | MIDI hub, audio tools, live pads, mixer |
+**SY.CORE was built to fix this.** It doesn't replace your instruments: it sits in the middle and makes them one
+instrument.
 
 ---
 
-# Sound Design 
-### Powered by the Adaptive Sound Engine
+## What SY.CORE is
 
-## The Heart of Innovation
+A **local-first, browser-based** app for MIDI routing, generative composition, live performance and sound design.
 
-The **Adaptive Sound Engine** is SY.CORE's proprietary synthesis orchestration algorithm — purpose-built for the **Roland S-1** (with more hardware targets on the roadmap).
-
-This isn't a preset browser. It's a **generative intelligence layer** that computes mathematically balanced, stage-ready sounds on demand.
-
-### What It Does
-
-- **Generative Sound Creation** — Instantly synthesize Pads, Leads, Basses, Experimental, etc. (up to 18 different types) sounds with unique flavour variations. Every result is distinct, balanced, and performance-ready.
-- **Auto A/B Variations** — Every generated sound ships with an automatic variation for instant comparison.
-- **Sound Parameters Visualizer** — Understand your sound at a glance. Graphical visualizers for Flow, LFO, Oscillator, Filter, EFX, and more.
-- **Full Data Portability** — Export and import your custom sound banks. Your library travels with you.
-
-### Extend Your Hardware
-
-SY.CORE doesn't just send notes — it **talks to your gear**:
-
-- **Bi-directional Feedback** — Every physical knob turn on the Roland S-1 is instantly reflected in SY.CORE's UI. Every UI adjustment is transmitted to the synth with zero perceptible latency. One hybrid instrument, fully in sync.
-- **Extra 2 LFOs** — Add two fully configurable software LFOs and assign them to any hardware parameter. Go beyond your synthesizer's built-in capabilities.
-- **Velocity Mapping** — Map velocity to any hardware parameter for expressive, dynamic control.
-- **Custom Arpeggiator** — A dedicated arpeggiator engine integrated directly into the sound design flow.
-- **MIDI Learn (Contextual)** — Right-click any parameter to enter MIDI Learn mode. Map physical controllers to anything, instantly.
+- **No installation** — open a URL (or install it as an app); no drivers.
+- **Offline** — once loaded it works without a connection; your data stays on your computer.
+- **Open source** — MIT-licensed: use it, study it, change it.
+- **No account needed** — a profile is optional, only for notifications, Freesound and your AI keys.
 
 ---
 
-# Performance: Professional Orchestration at Your Fingertips
+## Six workspaces, one app
 
-## MIDI — Granular, Stable, Intuitive
+The app is organised by what you are doing. Switch from **Home** or the toolbar (**Alt+1…6**); what plays keeps
+playing. See [Workspaces](./SYCORE_WORKSPACES.md) and [The Toolbar](./SYCORE_TOOLBAR.md).
 
-SY.CORE's MIDI engine handles setups from a single synth to complex multi-device rigs:
-
-| Capability | Description |
+| Workspace | What you do there |
 |---|---|
-| **Auto-Discovery** | Devices appear automatically on connection |
-| **MIDI Routing** | Visual routing matrix for any signal path |
-| **MIDI Performance** | Real-time note and CC management |
-| **MIDI Mapping** | Assign any CC to any function with Pass Thru / Consume logic |
-| **MIDI Actions** | Trigger platform events from incoming MIDI signals |
-| **MIDI Sync / Automation** | Keep everything locked to a master clock |
-| **MIDI Monitor** | Live MIDI traffic inspector for fast debugging |
-| **Config Export/Import** | Save and restore your entire MIDI setup |
-
-### MIDI Capture — Advanced Piano Roll
-Capture live input with a full Piano Roll editor. Edit notes, quantize, export as MIDI files, or turn a jam into patterns (Tema).
-
-### MIDI Sequencer
-Three lanes — Main, Bass, Arp — each with 8 patterns A–H, generated by style, key and scale or written step by step. Up to **8 parameters per step** (P1–P8), each sent to the device and CC you choose; the lanes follow the Chord Prog's chords.
-
-### Device Program Change Manager
-Manage presets across hardware devices via Program Change messages. Supported auto-populated preset libraries:
-- **Arturia MicroFreak** (firmware 5.0): import .mfprojz presets automatically converted to Presets list (filter by category available)
-- **Yamaha SEQTRACK** (Multitimbral with MIDI Channel selector)
-
-### Performance Sets
-Bundle device presets into Performance Sets (Soundsets) and load your entire multi-device configuration in a single click.
+| **MIDI Flow** | The setup: your devices, the apps and the cables between them, as a canvas. Projects keep a whole setup. |
+| **Studio** | Compose and try parts: the Drum Machine, Chord Progression and Sequencer side by side with the Rig. |
+| **Arranger** | Build songs: sections (Intro, Build, Outro…) across five lanes — Drum, Chord, Seq, Bass, Arp. |
+| **Performance** | The stage: the song, the Rig's controls and the Launchpad layout, the Virtual Device. |
+| **Sound Design** | The sound of each device: the Roland S-1 Sound Engine, the MicroFreak Editor, the Virtual Device, Multi Sounds. |
+| **Desktop** | Your own layouts: any app, placed where you want, saved as desktops. |
 
 ---
 
-# Performance Tools
+## MIDI Flow — the setup, visible
 
-## Live Timeline
-
-A visual arrangement timeline for live performance. 
-It sequences backing track segments, fires MIDI/UI events at specific time positions (markers), and controls MIDI transport sync independently of the
-Backing Track Player's own sync logic.
-
-
-## Live Performance 
-A virtual surface controller completely mappable to external controllers with a practical MIDI Learn function.
-
-| Control | Description |
+| Capability | |
 |---|---|
-| **16 Soundset Pads** | One-touch loading of complete device preset configurations |
-| **16 Track Pads** | Instant playlist track selection during live performance |
-| **Volume Mixer** | Per-device MIDI CC mixer for real-time level control (device-dependent) |
+| **Auto-discovery** | Devices appear when connected; templates for common synths and controllers. |
+| **Routing canvas** | Devices, apps and cables; note-range and channel filters per cable; per-instrument latch. |
+| **MIDI apps** | Keyboard Split, Arpeggiator, Note Latch, Chord Root — routable like devices. |
+| **Controller Designer** | Your controllers' layouts and what each control does; templates for MIDI Mix, Launchpad Mini, Launchkey 49. |
+| **MIDI Learn** | Right-click almost any control and move a knob. |
+| **One clock** | SY.CORE as master, or following an external clock (Ableton Live); Clock and Start / Stop per device. |
+| **MIDI Diagnostics** | Test your ports — doubled clock, stuck devices, echo loops, hanging notes — and export a report. |
 
-
-## Looper *(Experimental)*
-An 8-track looper with autosync and autolimiting — built for the stage.
-
----
-
-# Audio Tools
-
-### Backing Tracks Player
-- Build and manage a library of mp3, ogg, and wav backing tracks
-- Full playlist engine: **autoplay, loop, crossfade, tempo sync, clock sync**
-
-### Audio Capture
-- Capture from any supported audio interface
-- Normalize with Gain/Gate controls
-- Crop audio with precise start/end markers
-- Loop playback with optional clock sync
-- Send captured clips directly to the Audio Looper / Backing Tracks Playlist
-- Import/Export in mp3 and wav formats
-
-
-# Platform Architecture
-
-## Why Web-Native?
-
-SY.CORE runs on the latest evolution of browser-based music technology — **Web MIDI API** and **Web Audio API** — delivering a lightweight, driver-free alternative to traditional desktop software.
-
-- **Zero Installation** — Launch via URL. No setup, no installers, no onboarding friction.
-- **Always Current** — Updates deploy server-side. You're always on the latest version automatically.
-- **Driverless Hardware Communication** — Direct integration with Windows MIDI Services and CoreMIDI. No driver conflicts, ever.
-- **Universal via PWA** — Full-screen, system-integrated experience on Windows, macOS, Linux, and Android.
-
-## Local-First Reliability
-
-Stage environments are unpredictable. SY.CORE's **Local-First Architecture** (IndexedDB + Service Workers) means your performance never depends on a network connection.
-
-- **Works Fully Offline** — Once saved to your device, the PWA launches and operates with zero internet.
-- **Instant Boot** — No cloud round-trips. Your sounds, presets, and tracks are ready as fast as your hardware.
-- **Persistent State** — All customizations, sessions, and data live on your device, not a server.
+See [MIDI Flow](./SYCORE_MIDI_FLOW.md) and [Connecting MIDI Devices](./SYCORE_MIDI_SETUP.md).
 
 ---
 
-# Technology Stack
+## Studio and Arranger — ideas that stay patterns
 
-| Technology | Role | Advantage |
-|:---|:---|:---|
-| **Web MIDI API** | Hardware device communication | Direct routing, near-zero latency |
-| **Web Audio API** | Synthesis and audio processing | Modular, high-performance node graph |
-| **Service Workers (PWA)** | Asset and resource management | Full offline functionality, instant reload |
-| **IndexedDB** | Local data persistence | Professional-grade state management |
-
----
-
-# Who SY.CORE Is For
-
-**Live Electronic Artists**
-Musicians who need a rock-solid, integrated alternative to fragile DAW setups on stage.
-
-**Sound Designers**
-Professionals seeking algorithmic, generative approaches to hardware sound creation.
-
-**Hardware Enthusiasts**
-Anyone ready to unlock the full potential of their MIDI synthesizers through intelligent software that speaks hardware natively.
+- **Drum Machine** — 11 tracks × 16 steps, banks A–H, Fill, Repeater, styles, Euclidean, a bassline.
+- **Chord Progression** — 8 chainable slots, chord library and suggestions, MIDI import, a tempo per slot.
+- **Sequencer** — Main, Bass and Arp lanes, 8 patterns each, per-step octave / accent / probability, up to 8 parameters per step (P1–P8) sent to the device and CC you choose; the lanes follow the chords.
+- **GEN** — every engine generates in a style and a key, and they share them: a progression, a bassline and a groove made a minute apart still fit. Vary and Mutate keep what works. See [Generative Engines](./SYCORE_GENERATIVE_ENGINES.md).
+- **Piano Roll** — record what you play, edit it, export it as MIDI.
+- **History** — every Generate keeps what it replaced: load it back, export it as MIDI.
+- **Songs** — in the Arranger, sections across the five lanes; patterns stay patterns, not audio frozen on a track.
 
 ---
 
-## Feature Summary
+## Performance — the studio becomes a stage instrument
 
-| Feature | Capability |
+- **The Rig** — the Rig Controls on screen and on a Launchpad: Play, slots, Fill, Repeat, chains, Latch, the key, Mute / Solo, GEN.
+- **Songs on stage** — the song drives the engines; next section, next song, fade out.
+- **MIDI Looper** — 8 tracks × parts A–H: record what you play and loop it in time, a sound per part, on the Launchpad.
+- **Live Set, Samples Machine, Tracks Player** — sound sets on pads, loops on 24 pads, backing tracks with playlist and crossfade.
+- **Audio Mixer** — per-channel volume, mute and solo, MIDI-mappable.
+
+---
+
+## Sound Design — your devices, deeper
+
+- **Roland S-1 Sound Engine** — generate and edit S-1 sounds: 19 types, AI, A/B, two extra LFOs, velocity mapping; the knobs on the S-1 and on screen stay in sync. Your sounds are a bank in Multi Sounds.
+- **Arturia MicroFreak Editor** — read, edit, generate and write MicroFreak presets and sequences over SysEx.
+- **Multi Sounds** — the banks and presets of every device, Program Change templates, imports (Virus, Analog Lab, K1, JSON).
+- **Virtual Device** — any device's face, sounds and controls on screen.
+- **Sampler, Freesound** — a 7-pad sampler, and sounds from freesound.org.
+
+---
+
+## Ableton Live
+
+The **SY.CORE Link** devices (Max for Live) connect SY.CORE to Live: Live's transport as the clock, SY.CORE's engines
+recorded on Live's tracks, the Rig Controller and Launchpad driving both. See
+[SY.CORE for Ableton Live](./SYCORE_FOR_ABLETON_LIVE.md) and the [Link & Rig Controller guide](./SYCORE_ABLETON_LIVE_GUIDE.md).
+
+---
+
+## Built on the web platform
+
+| Technology | Role |
 |:---|:---|
-| Adaptive Sound Engine | Generative synthesis for Roland S-1 with auto A/B variations |
-| MIDI Hub | Centralized routing (Grid/Flow views), USB-MIDI, Virtual Ports |
-| Smart Latch | Generative note-holding with FIFO policy and Replace Mode |
-| BPM Master Clock | Rock-solid synchronization for all time-based effects |
-| MIDI Learn | Right-click contextual mapping with Pass Thru / Consume logic |
-| Audio Looper | 8-track looper with autosync (experimental) |
-| Backing Tracks | Playlist engine with crossfade and clock sync |
-| Sequencer | Main / Bass / Arp lanes, scale-aware generation, per-step parameters P1–P8 |
-| Soundsets | One-click full multi-device preset configuration |
-| PWA | Offline-first, cross-platform, zero installation |
+| **Web MIDI API** | Talks to your devices directly — no drivers, low latency |
+| **Web Audio API** | The sampler, the players, the mixer, audio capture |
+| **Service Worker (PWA)** | Works offline, installs as an app on Windows, macOS, Linux |
+| **IndexedDB** | Everything you make, saved in your browser; one-file Backup & Restore |
+
+Your work never depends on a server: no cloud round-trips, no account, nothing to lose when the network drops on
+stage. See [SY.CORE Advantages](./SYCORE_ADVANTAGES.md) and [Open & Extensible Architecture](./SYCORE_OPEN_ARCHITECTURE.md).
 
 ---
 
-## About SY.CORE Lab
+## Who SY.CORE is for
 
-SY.CORE Lab is a research and development collective operating at the intersection of **Music Technology, Adaptive Algorithms, and Human-Instrument Interaction**.
-
-Our mission: build tools that feel like instruments, not software.
+- **Live electronic artists** — one reliable setup for hardware on stage, with or without a DAW.
+- **Composers and producers** — ideas fast from your own gear, kept as patterns you can rearrange.
+- **Sound designers and hardware lovers** — more from the synths you already own.
 
 ---
 
-*SY.CORE — Made with Precision & Neural Magic.*
+## Join in
 
-*© SY.CORE Lab. All rights reserved.*
+SY.CORE is in beta and grows with the people who use it: ideas, bug reports and tests on real setups are welcome in
+the [GitHub Discussions](https://github.com/swina/sycore-refactor/discussions) — start from
+[SY.CORE Beta Tester](https://github.com/swina/sycore-refactor/discussions/2).
+
+*SY.CORE is open source under the MIT license.*
