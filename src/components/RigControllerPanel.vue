@@ -168,7 +168,17 @@ const {
   clearToggle,
   syncButton,
   view,
+  lpPage,
+  toggleLpPage,
 } = useRigEngine()
+// the Launchpad's page (top button 6: Rig → Studio → Step → Looper), in the header: its colour as on the Launchpad
+const LP_PAGE_CHIP = {
+  rig: { label: 'Rig', cls: 'bg-amber-500/15 border-amber-500/40 text-amber-300' },
+  studio: { label: 'Studio', cls: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' },
+  step: { label: 'Step', cls: 'bg-red-500/15 border-red-500/40 text-red-300' },
+  looper: { label: 'Looper', cls: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' },
+}
+const lpPageChip = computed(() => LP_PAGE_CHIP[lpPage.value] ?? LP_PAGE_CHIP.rig)
 
 const emit = defineEmits(['close'])
 const { panelStyle, onDragStart, onResizeStart, isMinimized, toggleMinimize, bringToFront, maximize } = useDraggableResizable({
@@ -219,6 +229,9 @@ const arcPath = v => {
         </div>
         <h2 class="text-sm font-black text-white tracking-[0.1em] uppercase">Rig Controller</h2>
         <span @mousedown.stop><PlayEditToggle panel-id="rig-controller" /></span>
+        <button data-rig-lp-page @mousedown.stop @click="toggleLpPage()"
+                class="px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase tracking-wider" :class="lpPageChip.cls"
+                title="The Launchpad's page (its top button 6, Page): Rig — the slots · Studio — the settings · Step — Step REC · Looper — the MIDI Looper. Click: the next page">Page · {{ lpPageChip.label }}</button>
         <span v-if="live && !play" class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[9px] font-bold uppercase tracking-wider text-emerald-300" title="Chord, Drum, Seq, Bass and Arp rows drive the real apps; the other controls are still simulated">Live · all rows connected</span>
         <span v-else-if="!live" class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[9px] font-bold uppercase tracking-wider text-amber-300">Simulation · no MIDI</span>
       </div>

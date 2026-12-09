@@ -343,7 +343,7 @@ Turn on **Launchpad Rig** in the Rig Controller's mode bar. The Launchpad then b
 
 ### The Studio page (top **Page**)
 
-**Page** (top button 6) switches rows 1–5 from the slots to **creative** settings — the **Studio page** (Page green; press again: the Step page, then the Rig page). Key, Mod and Transpose of the Seq lanes stay on Rig Controls › Performance. Rows 6–8, the side and the top buttons stay as they are, so Fill, the sections and GEN still work. The choice is remembered.
+**Page** (top button 6) switches rows 1–5 from the slots to **creative** settings — the **Studio page** (Page green; press again: the Step page, then the Rig page). Key, Mod and Transpose of the Seq lanes stay on Rig Controls › Performance. Rows 6–8, the side and the top buttons stay as they are, so Fill, the sections and GEN still work. The choice is remembered. The Rig Controller's header shows the page (**Page · Rig / Studio / Step / Looper**, coloured as the Launchpad's button); click it for the next page.
 
 | Pad | Drum | Chord | Seq · Bass · Arp (Bass / Arp on their Seq lane) |
 |---|---|---|---|
