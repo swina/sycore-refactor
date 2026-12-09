@@ -217,7 +217,13 @@ For example:
 | **Transpose** | −24 to +24 semitones — shifts all notes in real time without rewriting the pattern |
 | **Transport position** | Displays as `BAR : BEAT : 16TH` |
 
-**Sync to Backing Track:** Enable the link in the [MIDI Sync Matrix](./SYCORE_MIDI%20MANAGER.md) (`Backing Track → Step Sequencer`). When the backing track starts, the sequencer starts with it.
+**With the other apps:** the Sequencer starts and stops with the transport — see [Global Transport](./SYCORE_GLOBAL_TRANSPORT.md) (Clock & sync).
+
+**TIMING MIDI / AUDIO** (button in the header): how the app times its steps. **MIDI** (recommended): each note sent at its exact time, in time even when the audio is busy; it also runs with Live as the clock. **AUDIO**: the browser's audio engine. It is not the clock source (that is SYNC › CLOCK › SOURCE).
+
+**Slot names**: each slot A–H can have a name (up to 16 characters), shown as `Verse-A` in the app, the Songs view and on the Launchpad. A GEN names the slot with its style; a name you write stays. Rename: double-click the slot (a pattern A–H).
+
+**History**: every Generate on a lane keeps its take — filters **Seq · Bass · Arp**, one per lane; Preview / Load put a take back into its lane, and the MIDI export has a folder per lane.
 
 ---
 

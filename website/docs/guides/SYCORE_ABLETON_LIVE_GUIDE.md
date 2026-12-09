@@ -339,6 +339,8 @@ Turn on **Launchpad Rig** in the Rig Controller's mode bar. The Launchpad then b
 | **Side** | **GEN** Drum, Chord, Seq, Bass, Arp (**Shift: Mute** that lane, red while muted; Mutate: the panel's Shift + GEN) · **DJ** Filter (hold: the cutoff CC — default 21, set in the Launchpad panel's **DJ Filter CC** — closes on every real app, release: opens) · **Capt** · **S·SEC / S·CAP** (row 7: Sections / Captures) |
 | **Top** | Beat/Tap · EXT/INT (hold) · **Shift** · Gen AI · **Song** (the bottom row: the song's sections, Shift + bottom row: the session's songs — on the next bar line; off: Latch 1–8) · **Page** (Rig → **Studio** → **Step** page, below; amber · green · red) · **Play / Stop** (as Rig Controls' Play) · Panic (hold: stops every lane and the song at once, all notes off) |
 
+**Layout** (the Rig Controller's Launchpad view): **Default** (the lanes as rows, as above) or **Live (vertical lanes)**, as Live's Session view: Drum, Chord, Seq, Bass, Arp in columns 1–5, slots A–H top to bottom, the top round buttons on the side and the side buttons on top. Only a repositioning: every pad keeps its function. It applies to every page (Rig, Studio, Step: on the Step page only the round buttons swap), on the screen, on the Launchpad and in the SY.CORE Rig device. Saved per browser.
+
 ### The Studio page (top **Page**)
 
 **Page** (top button 6) switches rows 1–5 from the slots to **creative** settings — the **Studio page** (Page green; press again: the Step page, then the Rig page). Key, Mod and Transpose of the Seq lanes stay on Rig Controls › Performance. Rows 6–8, the side and the top buttons stay as they are, so Fill, the sections and GEN still work. The choice is remembered.

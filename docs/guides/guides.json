@@ -39,13 +39,13 @@
         {
           "id": "advantages",
           "label": "SY.CORE Advantages",
-          "file": "SYCORE_ADVANTEGES",
+          "file": "SYCORE_ADVANTAGES",
           "desc": "Why a browser-based app beats traditional desktop software"
         },
         {
           "id": "entrepreneurs",
           "label": "Note for Entrepreneurs",
-          "file": "SYCORE_FOR_ENTERPRENEURS",
+          "file": "SYCORE_FOR_ENTREPRENEURS",
           "desc": "Licensing notice regarding preset distribution"
         }
       ]

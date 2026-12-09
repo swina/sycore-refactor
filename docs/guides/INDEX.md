@@ -39,8 +39,8 @@ Creative continuity: You can switch from composition (STUDIO DEV) to execution (
 | [Connecting MIDI Devices](./SYCORE_MIDI_SETUP.md) | Step-by-step setup — connect hardware, register devices, route, map controls |
 | [Generative Engines (GEN)](./SYCORE_GENERATIVE_ENGINES.md) | Drums, sequences, basslines, chord progressions and songs written for you: shared styles, one key, GEN on stage |
 | [Product Overview](./SYCORE_COMMERCIAL_PRESENTATION.md) | Full product overview — the problem, the solution, and the ecosystem |
-| [SY.CORE Advantages](./SYCORE_ADVANTEGES.md) | Why a browser-based app beats traditional desktop software |
-| [Note for Entrepreneurs](./SYCORE_FOR_ENTERPRENEURS.md) | Licensing notice regarding preset distribution |
+| [SY.CORE Advantages](./SYCORE_ADVANTAGES.md) | Why a browser-based app beats traditional desktop software |
+| [Note for Entrepreneurs](./SYCORE_FOR_ENTREPRENEURS.md) | Licensing notice regarding preset distribution |
 
 ## MIDI Flow
 

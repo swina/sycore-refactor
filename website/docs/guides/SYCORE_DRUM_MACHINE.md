@@ -161,11 +161,19 @@ Located between the track grid and the footer, the transport bar holds the main 
 | **REC SYNC** | Arms a synchronized Audio Capture recording (see below). The **bar multiplier** input (default 1) controls how many 16-step bars to record |
 | **Preset name** | Displays the currently loaded preset name (right side, truncated) |
 
+**TIMING MIDI / AUDIO** (button in the header): how the app times its steps. **MIDI** (recommended): each note sent at its exact time, in time even when the audio is busy; it also runs with Live as the clock. **AUDIO**: the browser's audio engine. It is not the clock source (that is SYNC › CLOCK › SOURCE).
+
+**Slot names**: each slot A–H can have a name (up to 16 characters), shown as `Verse-A` in the app, the Songs view and on the Launchpad. A GEN names the slot with its style; a name you write stays. Rename: double-click the slot (a sequence tab; a bassline slot).
+
 ---
 
 ## Master Volume
 
 A **Vol** slider in the footer controls the overall output gain of all 11 tracks simultaneously (0–100). This is separate from per-track volume and is not stored in presets. Right-click to MIDI-learn. In **MIDI OUT ONLY** it also sends **CC 7** on the Drum Machine's MIDI channel (the one its notes go out on), when it moves and when MIDI OUT ONLY is switched on. The per-track Vol faders only set the samples' level.
+
+### MIDI Transpose
+
+In EDIT, next to *MIDI Out Only*: **Transp**, from **−24 to +48** semitones, added to every drum track's MIDI note — set it to how your device maps its drum kit. It applies to MIDI OUT ONLY, a track's MIDI OUT, pad hits and the export (.mid and recorded WAVs), not to the bassline. A track's *MIDI →* label shows the note sent. Type a value or scroll; double-click for 0. Shown when the Drum Machine is cabled to a device or a track has MIDI OUT on.
 
 ---
 

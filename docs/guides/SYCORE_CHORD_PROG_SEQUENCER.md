@@ -63,6 +63,9 @@ The sequencer holds **8 progression slots**, labelled **A–H**, in a row of but
 - **Click a slot letter** to switch the editable/displayed slot. The previously active slot is saved automatically before switching.
 - The slot ring highlights **purple** for the slot currently being edited/displayed.
 - A pulsing **yellow dot** marks whichever slot is actually **sounding** — during Chain playback this can differ from the displayed slot.
+- **A tempo per slot**: each slot can have its own **BPM** (EDIT, next to the slots; empty = the tempo stays). When that slot comes in while playing (a pad, the chain, a start), the tempo goes to it — SY.CORE's, or Live's over SY.CORE Link. Following a plain external MIDI clock, the master keeps its tempo.
+- **Slot names**: each slot A–H can have a name (up to 16 characters), shown as `Verse-A` in the app, the Songs view and on the Launchpad. A GEN names the slot with its style; a name you write stays. Rename: double-click the slot, or right-click › **Name…**.
+- **TIMING MIDI / AUDIO** (button in the header): how the app times its steps. **MIDI** (recommended): each note sent at its exact time, in time even when the audio is busy; it also runs with Live as the clock. **AUDIO**: the browser's audio engine. It is not the clock source (that is SYNC › CLOCK › SOURCE).
 
 ### Chain Mode
 
@@ -339,16 +342,16 @@ A delayed **All Notes Off** panic (`AOF ms`) fires after stop to catch any notes
 
 | Option | Where to enable |
 |--------|----------------|
-| **MIDI START/STOP sync** | Enable *Sync MIDI Transport* in the MIDI Manager — sends MIDI Start/Stop messages alongside play/stop. |
+| **MIDI Start / Stop + clock** | Automatic: when any app plays, SY.CORE sends MIDI Start and the clock to your devices (see [Global Transport](./SYCORE_GLOBAL_TRANSPORT.md)). |
 | **Audio Capture sync** | Enable **REC SYNC** in the Chord Prog header — recording starts/stops with the sequencer. |
 
-The sequencer output is tagged `MidiSource.CHORD_PROG` internally, which allows the MIDI routing matrix to route it separately from keyboard and Step Sequencer output.
+In [MIDI Flow](./SYCORE_MIDI_FLOW.md) the Chord Prog is an app of its own: cable it to the instruments it plays, apart from your keyboard.
 
 ---
 
 ## 17. Tips & Best Practices
 
-- **Combine with the Step Sequencer** — run a bass/lead pattern in the Step Sequencer on one MIDI channel while the Chord Prog Sequencer drives pads or strings on another.
+- **Combine with the Sequencer** — its lanes (Main, Bass, Arp) follow the Chord Prog's chords on their own channels while the Chord Prog drives pads or strings on another. See [Sequencer](./SYCORE_SEQUENCER.md).
 - **Use per-step transpose for modulation** — assign the same chord to multiple steps, then use per-step Tr offsets to create a modulating progression without changing the chord.
 - **Use slots for song sections** — put verse, chorus, and bridge progressions in separate slots (A, B, C…), then chain them in the Chain tab to play the whole song's harmony in order.
 - **Mix Chord and Arp within one progression** — override individual steps' Mode instead of switching the whole slot, e.g. arpeggiate a held pad chord on one step then strum a stab on the next.
