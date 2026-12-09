@@ -494,7 +494,7 @@ function getDialIndicator(cfg, r = 18) {
 </script>
 
 <template>
-  <div class="w-full m-auto h-full flex flex-col overflow-hidden bg-neutral-950 relative bg-container">
+  <div data-s1-engine class="w-full m-auto h-full flex flex-col overflow-hidden bg-neutral-950 relative bg-container">
 
     <!-- ── NO PRESET: idle prompt ── -->
     <template v-if="!selectedPreset">
@@ -531,7 +531,7 @@ function getDialIndicator(cfg, r = 18) {
     <template v-else>
 
       <!-- ── NEW THREE-COLUMN HEADER ── -->
-      <div class="shrink-0 px-6 py-4 pb-2 border-b border-neutral-900 border-t-2 border-t-synth-neon/30 bg-neutral-900/90 backdrop-blur-2xl flex flex-col lg:grid lg:grid-cols-[1.2fr_auto_1.5fr] items-start gap-4">
+      <div data-s1-header class="shrink-0 px-6 py-4 pb-2 border-b border-neutral-900 border-t-2 border-t-synth-neon/30 bg-neutral-900/90 backdrop-blur-2xl flex flex-col lg:grid lg:grid-cols-[1.2fr_auto_1.5fr] items-start gap-4">
         
         <!-- COLUMN 1: IDENTITY & NAV -->
         <div class="flex flex-col gap-3 min-w-0 w-full">
@@ -805,7 +805,7 @@ function getDialIndicator(cfg, r = 18) {
   </div>
 
       <!-- Nav & Tabs Container -->
-      <div class="flex items-center justify-between shrink-0 px-6 py-3 border-b border-neutral-900 bg-neutral-900/90 backdrop-blur-2xl gap-4">
+      <div data-s1-tabs class="flex items-center justify-between shrink-0 px-6 py-3 border-b border-neutral-900 bg-neutral-900/90 backdrop-blur-2xl gap-4">
         <!-- LEFT: Nav & Tabs -->
         <div class="flex items-center gap-4 min-w-0 flex-1">
             <!-- History Circular Nav -->

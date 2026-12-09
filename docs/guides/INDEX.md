@@ -80,7 +80,7 @@ Creative continuity: You can switch from composition (STUDIO DEV) to execution (
 | Guide | Description |
 |-------|-------------|
 | [Arturia MicroFreak Editor](./SYCORE_MICROFREAK_EDITOR.md) *New* | Read, edit, generate and write MicroFreak presets and sequences over SysEx; My presets |
-| [Roland S-1 Sound Engine](./SYCORE_SOUND_ENGINE_S1.md) | Preset identity, real-time parameter control, modulation |
+| [Roland S-1 Sound Engine](./SYCORE_SOUND_ENGINE_S1.md) | Edit and generate Roland S-1 sounds: types, AI, A/B, LFOs, velocity, Sound Bank |
 | [Multi Sound (Program Change)](./SYCORE_DEVICE_PROGRAM_CHANGE.md) | Banks and presets of every device — PC templates, imports (Virus, Analog Lab, K1, JSON) |
 | [Sampler](./SYCORE_SAMPLER.md) *Beta* | 7-pad multi-bank sampler — velocity, pitch, ADSR, lo-fi, granular |
 | [Freesound.org Browser](./SYCORE_FREESOUND_BROWSER.md) | Search, preview and use sounds from freesound.org |

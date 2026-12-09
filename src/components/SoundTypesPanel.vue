@@ -104,7 +104,7 @@ function discardAndGenerate() {
 <template>
   <div class="fixed inset-0 z-[1200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
     <Transition name="sy-modal" appear>
-      <div class="bg-neutral-950/90 border border-synth-neon/30 glow-neon rounded-3xl w-full max-w-4xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh] relative">
+      <div data-sound-types class="bg-neutral-950/90 border border-synth-neon/30 glow-neon rounded-3xl w-full max-w-4xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh] relative">
 
         <!-- Header -->
         <div class="p-6 border-b border-neutral-900 flex justify-between items-center bg-neutral-900/50 backdrop-blur-md sticky top-0 z-20">
