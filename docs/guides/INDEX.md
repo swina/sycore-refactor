@@ -35,10 +35,15 @@ Creative continuity: switch from composing (**Studio**) to playing (**Performanc
 
 | Guide | Description |
 |-------|-------------|
-| [Manifesto — why SY.CORE exists](./MANIFESTO.md) | Why SY.CORE exists — the personal story, principles, and the role of AI as a tool |
 | [Workspaces](./SYCORE_WORKSPACES.md) *New* | Home and the six workspaces (MIDI Flow, Studio, Arranger, Performance, Sound Design, Desktop): what each opens, how to switch, your desktops |
 | [Connecting MIDI Devices](./SYCORE_MIDI_SETUP.md) | Step-by-step setup — connect hardware, register devices, route, map controls |
 | [Generative Engines (GEN)](./SYCORE_GENERATIVE_ENGINES.md) | Drums, sequences, basslines, chord progressions and songs written for you: shared styles, one key, GEN on stage |
+
+## About SY.CORE
+
+| Guide | Description |
+|-------|-------------|
+| [Manifesto — why SY.CORE exists](./MANIFESTO.md) | Why SY.CORE exists — the personal story, principles, and the role of AI as a tool |
 | [Product Overview](./SYCORE_COMMERCIAL_PRESENTATION.md) | Full product overview — the problem, the solution, and the ecosystem |
 | [SY.CORE Advantages](./SYCORE_ADVANTAGES.md) | Why a browser-based app beats traditional desktop software |
 | [Open & Extensible Architecture](./SYCORE_OPEN_ARCHITECTURE.md) | MIT-licensed and local-first: customize without code, extend with code |
@@ -63,7 +68,7 @@ Creative continuity: switch from composing (**Studio**) to playing (**Performanc
 | Guide | Description |
 |-------|-------------|
 | [Drum Machine](./SYCORE_DRUM_MACHINE.md) | 11 tracks × 16 steps, A–H banks, Fill, Repeater, styles, Euclidean, Bassline |
-| [Chord Prog](./SYCORE_CHORD_PROG_SEQUENCER.md) | Harmonic sequencer — 8 chainable slots, chord library and suggestions, MIDI import |
+| [Chord Progression](./SYCORE_CHORD_PROG_SEQUENCER.md) | Harmonic sequencer — 8 chainable slots, chord library and suggestions, MIDI import |
 | [Sequencer](./SYCORE_SEQUENCER.md) | Main / Bass / Arp lanes, per-step octave / accent / probability, P1–P8 with per-lane targets |
 | [Sequencer — Generate](./SYCORE_SEQUENCER_GENERATE.md) | Style, key / scale, density, rhythm, melody, chords; Vary / Mutate; links with Chord Prog, Rig and Map |
 | [Piano Roll](./SYCORE_MIDI_CAPTURE.md) | Record, view, edit and export MIDI — capture clips from the Rig |
@@ -74,8 +79,18 @@ Creative continuity: switch from composing (**Studio**) to playing (**Performanc
 | Guide | Description |
 |-------|-------------|
 | [MIDI Looper](./SYCORE_MIDI_LOOPER.md) *New* | 8 tracks × parts A–H: record what you play, loop it in time; a sound per part; on the Launchpad |
+| [Live Set](./SYCORE_LIVE_PERFORMANCE_PAD.md) | Pad-based panel for sounds and sequences on stage |
+| [Samples Machine](./SYCORE_LOOP_MACHINE.md) | 24-pad loop player with quantized starts, mixer and sets |
+| [Tracks Player](./SYCORE_BACKING_TRACK_PLAYER.md) | Dual-slot playback with crossfade, playlist and MIDI sync |
+| [Live Timeline](./SYCORE_LIVE_TIMELINE.md) | Arrangement timeline — segments, MIDI and tempo markers |
+| [DECK](./SYCORE_INSTRUMENT_COCKPIT.md) | Performance console — controllers, apps and instruments |
+
+## Audio
+
+| Guide | Description |
+|-------|-------------|
 | [Audio Mixer](./SYCORE_AUDIO_MIXER.md) | Per-channel volume / mute / solo, EXT mode, MIDI mappable |
-| [Backing Track Player](./SYCORE_BACKING_TRACK_PLAYER.md) | Dual-slot playback with crossfade, playlist and MIDI sync |
+| [Audio Capture](./SYCORE_AUDIO_CAPTURE.md) | Record audio inside SY.CORE |
 
 ## Sound Design
 
@@ -83,7 +98,7 @@ Creative continuity: switch from composing (**Studio**) to playing (**Performanc
 |-------|-------------|
 | [Arturia MicroFreak Editor](./SYCORE_MICROFREAK_EDITOR.md) *New* | Read, edit, generate and write MicroFreak presets and sequences over SysEx; My presets |
 | [Roland S-1 Sound Engine](./SYCORE_SOUND_ENGINE_S1.md) | Edit and generate Roland S-1 sounds: types, AI, A/B, LFOs, velocity; your sounds in Multi Sound |
-| [Multi Sound (Program Change)](./SYCORE_DEVICE_PROGRAM_CHANGE.md) | Banks and presets of every device — PC templates, imports (Virus, Analog Lab, K1, JSON) |
+| [Multi Sounds (Program Change)](./SYCORE_DEVICE_PROGRAM_CHANGE.md) | Banks and presets of every device — PC templates, imports (Virus, Analog Lab, K1, JSON) |
 | [Sampler](./SYCORE_SAMPLER.md) *Beta* | 7-pad multi-bank sampler — velocity, pitch, ADSR, lo-fi, granular |
 | [Freesound.org Browser](./SYCORE_FREESOUND_BROWSER.md) | Search, preview and use sounds from freesound.org |
 
@@ -94,17 +109,6 @@ Creative continuity: switch from composing (**Studio**) to playing (**Performanc
 | [Link & Rig Controller — Guide](./SYCORE_ABLETON_LIVE_GUIDE.md) | SY.CORE Link devices, track layout and recording, Rig Controller |
 | [SY.CORE for Ableton Live](./SYCORE_FOR_ABLETON_LIVE.md) | For musicians: generate and play inside Live |
 | [SY.CORE per Ableton Live (IT)](./SYCORE_FOR_ABLETON_LIVE_IT.md) | La stessa guida, in italiano |
-
-## And also
-
-| Guide | Description |
-|-------|-------------|
-| [Samples Machine](./SYCORE_LOOP_MACHINE.md) | 24-pad loop player with quantized starts, mixer and sets |
-| [Audio Looper](./SYCORE_LOOPER.md) *Beta* | Sample-accurate looper for live playing |
-| [Audio Capture](./SYCORE_AUDIO_CAPTURE.md) | Record audio inside SY.CORE |
-| [DECK](./SYCORE_INSTRUMENT_COCKPIT.md) | Performance console — controllers, apps and instruments |
-| [Live Set](./SYCORE_LIVE_PERFORMANCE_PAD.md) | Pad-based panel for sounds and sequences on stage |
-| [Live Timeline](./SYCORE_LIVE_TIMELINE.md) | Arrangement timeline — segments, MIDI and tempo markers |
 
 ## Platform
 

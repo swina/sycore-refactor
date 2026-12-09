@@ -2,7 +2,6 @@
 
 The **Samples Machine** is a 24-pad simultaneous loop player built for live performance. Load a sound on a pad — from a local audio file or straight from the Freesound Browser — and trigger it as a seamless, gapless loop. Pads can play together, start quantized to a master loop, retune the global BPM, drive Audio Capture recording, and be mixed in real time from an always-visible 24-channel mixer. Every control is MIDI-learnable with a right-click.
 
-> **Not to be confused with the [Audio Looper](./SYCORE_LOOPER.md)** — the Looper *records* live audio into layered tracks; the Samples Machine *plays back* pre-loaded loop samples on pads.
 
 <img src="../../help/guides/sycore-loop-machine.png"/>
 
@@ -176,6 +175,5 @@ Everything here is saved in this browser and restored when you reopen SY.CORE; [
 - [Live Set](./SYCORE_LIVE_PERFORMANCE_PAD.md) — Performance Sets, the 16 Loop Pads, and snapshots
 - [Freesound Browser](./SYCORE_FREESOUND_BROWSER.md) — assigning freesound.org sounds to pads
 - [Audio Capture](./SYCORE_AUDIO_CAPTURE.md) — the recorder driven by Rec Sync
-- [Audio Looper](./SYCORE_LOOPER.md) — live audio loop *recording*
 - [Controller Designer](./SYCORE_MIDI_CONTROLLER_DESIGNER.md) — your controllers and what each control does
 - [Drum Machine](./SYCORE_DRUM_MACHINE.md) — the sequencer controllable from the Samples Machine mixer

@@ -6,12 +6,6 @@
       "color": "text-synth-neon",
       "items": [
         {
-          "id": "manifesto",
-          "label": "Manifesto — why SY.CORE exists",
-          "file": "MANIFESTO",
-          "desc": "Why SY.CORE exists — the personal story, principles, and the role of AI as a tool"
-        },
-        {
           "id": "workspaces",
           "label": "Workspaces",
           "file": "SYCORE_WORKSPACES",
@@ -29,6 +23,18 @@
           "label": "Generative Engines (GEN)",
           "file": "SYCORE_GENERATIVE_ENGINES",
           "desc": "Drums, sequences, basslines, chord progressions and songs written for you: shared styles, one key, GEN on stage"
+        }
+      ]
+    },
+    {
+      "label": "About SY.CORE",
+      "color": "text-violet-400",
+      "items": [
+        {
+          "id": "manifesto",
+          "label": "Manifesto — why SY.CORE exists",
+          "file": "MANIFESTO",
+          "desc": "Why SY.CORE exists — the personal story, principles, and the role of AI as a tool"
         },
         {
           "id": "commercial",
@@ -129,7 +135,7 @@
         },
         {
           "id": "chord-progression-sequencer",
-          "label": "Chord Prog",
+          "label": "Chord Progression",
           "file": "SYCORE_CHORD_PROG_SEQUENCER",
           "desc": "Harmonic sequencer — 8 chainable slots, chord library and suggestions, MIDI import"
         },
@@ -171,16 +177,52 @@
           "desc": "8 tracks × parts A–H: record what you play, loop it in time; a sound per part; on the Launchpad"
         },
         {
+          "id": "live-pad",
+          "label": "Live Set",
+          "file": "SYCORE_LIVE_PERFORMANCE_PAD",
+          "desc": "Pad-based panel for sounds and sequences on stage"
+        },
+        {
+          "id": "loop-machine",
+          "label": "Samples Machine",
+          "file": "SYCORE_LOOP_MACHINE",
+          "desc": "24-pad loop player with quantized starts, mixer and sets"
+        },
+        {
+          "id": "backing-track",
+          "label": "Tracks Player",
+          "file": "SYCORE_BACKING_TRACK_PLAYER",
+          "desc": "Dual-slot playback with crossfade, playlist and MIDI sync"
+        },
+        {
+          "id": "live-timeline",
+          "label": "Live Timeline",
+          "file": "SYCORE_LIVE_TIMELINE",
+          "desc": "Arrangement timeline — segments, MIDI and tempo markers"
+        },
+        {
+          "id": "instrument-cockpit",
+          "label": "DECK",
+          "file": "SYCORE_INSTRUMENT_COCKPIT",
+          "desc": "Performance console — controllers, apps and instruments"
+        }
+      ]
+    },
+    {
+      "label": "Audio",
+      "color": "text-orange-400",
+      "items": [
+        {
           "id": "audio-mixer",
           "label": "Audio Mixer",
           "file": "SYCORE_AUDIO_MIXER",
           "desc": "Per-channel volume / mute / solo, EXT mode, MIDI mappable"
         },
         {
-          "id": "backing-track",
-          "label": "Backing Track Player",
-          "file": "SYCORE_BACKING_TRACK_PLAYER",
-          "desc": "Dual-slot playback with crossfade, playlist and MIDI sync"
+          "id": "audio-capture",
+          "label": "Audio Capture",
+          "file": "SYCORE_AUDIO_CAPTURE",
+          "desc": "Record audio inside SY.CORE"
         }
       ]
     },
@@ -203,7 +245,7 @@
         },
         {
           "id": "program-change",
-          "label": "Multi Sound (Program Change)",
+          "label": "Multi Sounds (Program Change)",
           "file": "SYCORE_DEVICE_PROGRAM_CHANGE",
           "desc": "Banks and presets of every device — PC templates, imports (Virus, Analog Lab, K1, JSON)"
         },
@@ -243,49 +285,6 @@
           "label": "SY.CORE per Ableton Live (IT)",
           "file": "SYCORE_FOR_ABLETON_LIVE_IT",
           "desc": "La stessa guida, in italiano"
-        }
-      ]
-    },
-    {
-      "label": "And also",
-      "color": "text-neutral-400",
-      "items": [
-        {
-          "id": "loop-machine",
-          "label": "Samples Machine",
-          "file": "SYCORE_LOOP_MACHINE",
-          "desc": "24-pad loop player with quantized starts, mixer and sets"
-        },
-        {
-          "id": "looper",
-          "label": "Audio Looper",
-          "file": "SYCORE_LOOPER",
-          "badge": "Beta",
-          "desc": "Sample-accurate looper for live playing"
-        },
-        {
-          "id": "audio-capture",
-          "label": "Audio Capture",
-          "file": "SYCORE_AUDIO_CAPTURE",
-          "desc": "Record audio inside SY.CORE"
-        },
-        {
-          "id": "instrument-cockpit",
-          "label": "DECK",
-          "file": "SYCORE_INSTRUMENT_COCKPIT",
-          "desc": "Performance console — controllers, apps and instruments"
-        },
-        {
-          "id": "live-pad",
-          "label": "Live Set",
-          "file": "SYCORE_LIVE_PERFORMANCE_PAD",
-          "desc": "Pad-based panel for sounds and sequences on stage"
-        },
-        {
-          "id": "live-timeline",
-          "label": "Live Timeline",
-          "file": "SYCORE_LIVE_TIMELINE",
-          "desc": "Arrangement timeline — segments, MIDI and tempo markers"
         }
       ]
     },
