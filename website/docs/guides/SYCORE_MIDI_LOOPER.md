@@ -39,7 +39,7 @@ At the top, **Stop all** stops every track at once (the loops stay). SY.CORE's *
 ## Record a part
 
 1. Select a part (**A**) and its **Mode**: *Beats* and its bars, or *Free*.
-2. Press **●**: the part is armed (red, blinking). Thru moves to its track: you hear what you play.
+2. Press **●**: the part is armed (red, blinking; on the Launchpad steady red, blinking while it records). Thru moves to its track: you hear what you play.
 3. Play. The recording starts with **the first note**, on the bar line of that note (a note played just ahead of the bar counts as on it).
 4. **Beats**: at the end of its bars the recording stops and the part plays on at once, in time. **Free**: press **●** again; the length is rounded to whole bars.
 
@@ -47,17 +47,29 @@ At the top, **Stop all** stops every track at once (the loops stay). SY.CORE's *
 
 While it records, the meter is red and counts the bars (*of 8*, or *free*). Recording a part again replaces its loop; the part playing on its track stops meanwhile.
 
+## Settings
+
+In the app's header:
+
+- **Sync start** — when a part you start or stop takes effect: the next **Beat**, the next **Bar** (default) or the next **4 bars**. The recording itself always starts on its first note's bar line.
+- **LP bars** — how many bars an empty pad records on the Launchpad: 4, 8 or 16 (the same as the Launchpad's Song button).
+
+## Select a part: the Virtual Device follows
+
+Selecting a part (click, or its pad on the Launchpad) puts the **Virtual Device** and the Program Change panel on that part's target device and channel, and sends **the preset recorded with the part** on that channel — ready to tweak its sound. Not while another loop plays on the same channel (its sound would change under it), and not for *MIDI Flow* targets.
+
 ## Play the parts
 
-- A recorded part starts on **the next bar** (▶, a double-click, or its pad) and loops until you stop it — again on the next bar.
+- A recorded part starts on **the next bar** (or beat / 4 bars: *Sync start*; ▶, a double-click, or its pad) and loops until you stop it — again on the sync.
 - **One part per track** plays at a time: start B while A plays and B takes over on the next bar, A's last notes ending there.
 - Different tracks play together, all on the same bars.
+- Starting a part puts SY.CORE's **transport in Play** (MIDI Start and clock to the synced devices), as a sequence does; it stops when no part plays or records any more.
 
 ## Thru
 
-The Thru lets you hear what you play through a track's target — **one track at a time**, armed or not. Click 👂 to move it to a track (again: off); arming a track moves it there.
+The Thru lets you hear what you play through a track's target — **one track at a time**, armed or not. Click 👂 to move it to a track (again: off); arming a track, or selecting it (a part in the app, its pad, the Launchpad's **Track** button), moves it there.
 
-If a MIDI Flow cable already takes the source to the same target, the Thru does not double it.
+If MIDI Flow already takes the source to the same device — a cable, or an app that plays the keys through (**Keyboard Split**, **Note Latch**; e.g. the keyboard → Keyboard Split → the X3 on CH 1) — the Thru takes it over while it is on that track: you hear what you play **only on the track's channel** (its selected part's), not on the cable's too. Move the Thru away (or off) and the cable plays as before. The keyboard's other controls (knobs, pitch bend) still go through the cable. With *MIDI Flow* as the target the cable plays and the Thru does not double it.
 
 ## A sound per part
 
@@ -89,13 +101,13 @@ In the [Rig Controller](./SYCORE_ABLETON_LIVE_GUIDE.md), the Launchpad's **Page*
 
 | Pad | Press |
 |---|---|
-| Off — empty | Records into it (armed, from the first note). |
+| Off — empty | Records into it (armed, from the first note), for the bars of the **Song** button. |
 | Amber — recorded | Plays on the next bar. |
 | Green — playing | Stops on the next bar. |
 | Green blinking — starting | Cancels. |
 | Amber blinking — stopping | Keeps it playing. |
-| Red blinking — armed | Disarms. |
-| Red — recording | Stops it (Free; Beats: before its end). |
+| Red — armed | Disarms. |
+| Red blinking — recording | Stops it (before its end). |
 | **Shift** + a recorded pad | Clears it (recorded pads dim red while Shift is on). |
 
 The **Thru's column** has its empty pads dim red: that is the channel you hear when you play. The Rig display names it (track → device, channel).
@@ -106,7 +118,10 @@ The **Thru's column** has its empty pads dim red: that is the channel you hear w
 |---|---|
 | **1–4** (side) | The **bar meter**: the bars played lit green, the bar now blinking green, the last one blinking amber; all off when the loop starts again. 8 bars: an LED per 2. It follows the recording, else the track you touched last, else whatever plays (a Drum Machine pattern, the sequences, the transport, Live) in phrases of 4 bars. |
 | **5–8** (side) | **Fill**, **Auto** Fill, **Repeat** (hold), **DJ** filter (hold) — as on the Rig page. |
+| **Track** (top 1, Beat elsewhere) | Selects the next track (tracks linked to a sequence are skipped): on screen its first pad gets a red border, and the Virtual Device follows its part. |
+| **Sound** (top 2, EXT/INT elsewhere) | Saves the preset the channel has now into the **armed** part (else the selected part of the selected track): green when the part has one, amber without, off with no part / no target device. Saved while armed, the recording keeps it. |
 | **CFG** (top 4, Gen AI elsewhere) | Opens / closes the MIDI Looper app. |
+| **Song** (top 5) | The bars an empty pad records: **4** green → **8** amber → **16** red. A pad armed and still waiting for its first note takes them too. |
 | **Page**, **Shift**, **Play**, **Panic**… | As on every page. |
 
 With the Launchpad's **Live** layout the side and top buttons swap: the bar meter and Fill · Auto · Repeat · DJ are on the top row, from the left.
