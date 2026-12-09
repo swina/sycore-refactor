@@ -66,7 +66,7 @@ const emit = defineEmits(['allow-sysex', 'generate', 'close'])
       </button>
       <span class="text-[10px] text-neutral-500 leading-snug">Written on the first free Init slot and played at once. Then turn the knobs — <b>Auto</b> keeps them — or Generate again.</span>
     </div>
-    <p class="text-[9px] font-mono text-neutral-600">Shown once. The guide's <b>Quick start</b> has the same steps.</p>
+    <p class="text-[9px] font-mono text-neutral-600">Shown the first time, and at a start without the MicroFreak. The guide's <b>Quick start</b> has the same steps.</p>
   </div>
   </ModalShell>
 </template>

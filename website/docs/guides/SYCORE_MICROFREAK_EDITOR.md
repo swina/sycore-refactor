@@ -16,7 +16,7 @@ Open it from the launcher, *Sound Design › MicroFreak Editor*, or straight fro
 
 <img src="../../public/help/guides/sound-design/microfreak-welcome.webp"/>
 
-The welcome card lights up the first three steps by itself as they happen; it shows once per browser.
+The welcome card lights up the first three steps by itself as they happen; it shows the first time, and again at every start while the MicroFreak is not connected (close it: the panel waits for the synth, the steps on it).
 
 ## Setup
 

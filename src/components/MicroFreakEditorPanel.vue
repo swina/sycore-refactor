@@ -487,6 +487,20 @@ const syncModalHidden = ref(false)
 const LS_WELCOME = 'SYCORE_MF_WELCOME_DONE'
 const welcome = ref((() => { try { return localStorage.getItem(LS_WELCOME) !== '1' } catch { return false } })())
 function closeWelcome() { welcome.value = false; try { localStorage.setItem(LS_WELCOME, '1') } catch {} }
+// …and at every start (once per run) while no MicroFreak is connected: the editor opened, a few seconds for the
+// ports and the auto-setup, still none → the card again (it tells what to do and lights up when it is found)
+let welcomeAskedThisRun = false
+let welcomeTimer = 0
+watch(() => uiStore.isMicroFreakEditorOpen, open => {
+  clearTimeout(welcomeTimer)
+  if (!open || welcomeAskedThisRun || welcome.value) return
+  welcomeTimer = setTimeout(() => {
+    if (!uiStore.isMicroFreakEditorOpen || devices.value.length) return
+    welcomeAskedThisRun = true
+    welcome.value = true
+  }, 3000)
+}, { immediate: true })
+onUnmounted(() => clearTimeout(welcomeTimer))
 const sysexOk = ref(midiService.isSysExEnabled())
 let sysexPoll = 0
 watch(welcome, on => { clearInterval(sysexPoll); if (on) sysexPoll = setInterval(() => { sysexOk.value = midiService.isSysExEnabled() }, 1000) }, { immediate: true })
