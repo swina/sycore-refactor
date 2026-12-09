@@ -34,8 +34,6 @@ SY.CORE's MIDI configuration lives in four tools, each with a distinct job:
 | **MIDI Controller Designer** | Bind a controller's knobs/pads/keys to synth parameters or app actions |
 | **MIDI Learn** | Not a panel — right-click any fader/button anywhere in the app to bind it to a physical CC/note on the spot |
 
-You'll also see a **MIDI Manager** entry (and its Routing/Performance/Matrix sub-views) in Module Manager — these are legacy, disabled by default, and duplicate state the 4 tools above already own (same underlying device registrations, same routing data, different UI). They're not deleted, just off by default; re-enable them from Module Manager only if you specifically need their config-preset export/import or a grid-style view instead of the canvas. This guide only covers the 4 canonical tools.
-
 ---
 
 ## Step 1 — Connect Your Hardware
@@ -91,7 +89,7 @@ Click **Add to routing** on the device you want to use. Registered devices persi
 
 Open **MIDI Flow**. Full reference: [MIDI Flow guide](./SYCORE_MIDI_FLOW.md).
 
-Drag your registered devices and any app you want to route (Step Sequencer, Chord Sequencer, etc.) onto the canvas, then draw a cable from one node's **OUT** port to another's **IN** port. Routing applies live — no separate "apply" step.
+Drag your registered devices and any app you want to route (Sequencer, Chord Prog, Drum Machine, etc.) onto the canvas, then draw a cable from one node's **OUT** port to another's **IN** port. Routing applies live — no separate "apply" step.
 
 A typical controller + one synth setup: drag the Keystep and the Roland S-1 onto the canvas, cable Keystep's OUT to Roland S-1's IN.
 
@@ -167,7 +165,7 @@ Each IN entry shows who took it, as small tags at the end of the row:
 | amber | Taken by the Rig Controller or the Live / Perf key, or ignored because the controller is in Live mode |
 | red **conflict** | Two mappings act on the same message: that button is assigned twice. Remove one of them |
 
-No tag: no mapping took it and no cable plays it (an open panel that listens to MIDI, e.g. the Step Sequencer, may still use it). Search also finds the tags (e.g. type `mute`).
+No tag: no mapping took it and no cable plays it (an open panel that listens to MIDI may still use it). Search also finds the tags (e.g. type `mute`).
 
 If IN entries appear but OUT entries do not, check MIDI Flow and confirm the cable to that device has **NOTE** and/or **CC** enabled. MIDI Monitor is also reachable directly from MIDI Flow's footer while you're wiring things up.
 
@@ -177,7 +175,7 @@ Use the **Direction**, **Type**, and **Device** filters to narrow the view when 
 
 ## Resetting MIDI Configuration
 
-If something's behaving strangely and you want to rule out a stale mapping, a full reset (device registrations, routing, keyboard split, smart latch, **and both mapping systems** — MIDI Learn and MIDI Actions) is available from the legacy MIDI Manager's Settings tab. Since MIDI Manager is off by default (see above), enable it first from **Module Manager**, open it, go to **Settings**, and use **Reset all MIDI settings to defaults**. This is also where config-preset export/import lives if you want a full backup before making changes.
+If something's behaving strangely and you want to rule out a stale mapping: **MIDI Settings** (the gear in the MIDI Flow header) › **Configuration** › **Reset all MIDI settings to defaults** clears device registrations, routing, keyboard split, Smart Latch and the mappings. It is destructive: **Export** first. See [General Settings](./SYCORE_MIDI_GENERAL_SETTINGS.md).
 
 ---
 

@@ -61,7 +61,6 @@ Several apps can feed one multipart device, each cable on its own channel: Seque
 | **Seq Arp / Seq Bass** | the Sequencer's Arp / Bass lane | as the Sequencer (without a cable, a lane follows the Sequencer's IN) |
 | **Sequencer** | the Main lane | the chords it follows |
 | **Sound Engine** | the S-1 controls | — |
-| **Step Sequencer** | its steps | the notes it follows; a note starts it |
 | **Transport / Clock** | clock, Start / Stop | — |
 | **Virtual Keyboard** | the on-screen keys | the notes, shown and played |
 

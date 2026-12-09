@@ -7,24 +7,25 @@
 
 SY.CORE acts as an intelligent conductor that unifies and enhances your existing setup, transforming the hardware and software instruments you already own into a cohesive, expressive ecosystem.
 
-> Rather than imposing a new sound engine or yet another closed environment, this interface (as shown in the SY.CORE REFACTOR screen) sits at the center of your workflow to solve three classic bottlenecks in music production and live performance:
+> Rather than imposing a new sound engine or yet another closed environment, SY.CORE sits at the center of your workflow to solve three classic bottlenecks in music production and live performance:
 
 ## Unified Control of Hardware and Plugins
 
-Sound-source independence: The bottom-right panel shows direct control over an external module (E-MU X3 MULTI, channel 10, preset bts:Trancer) alongside its MIDI CC parameters (Cutoff, Resonance, Rev, Delay). SY.CORE doesn’t necessarily generate the sound—it precisely drives the gear you already love to use.
+Sound-source independence: SY.CORE drives the gear you already love — a hardware synth, a sound module, a plugin in Live — with its presets and its MIDI CC parameters (cutoff, resonance, reverb, delay…). It doesn't necessarily make the sound: it plays and shapes it.
 
-Instant mapping: The central KNOBS section and lower controls translate simple gestures into complex modulations across your synths or VSTs, eliminating the need for tedious MIDI configurations for every single track.
+Instant mapping: right-click any control to MIDI Learn it, or lay out your controllers in the Controller Designer — simple gestures become modulations across your synths, without configuring MIDI track by track.
 
 ## From Creative Block to Fluid Arrangement
-Dynamic structure: The SESSION BROWSER displays a clear grid divided into sections (1 INTRO, 2 BUILD, 3 OUTRO) and functional tracks (DRUM, CHORD, SEQ, BASS, ARP). This approach lets you organize ideas from external instruments without having to commit them to static audio tracks right away.
 
-Non-invasive assisted generation: Features like the GEN buttons on the RIG CONTROLLER or GENERATE: BUILT-IN, along with the Density, Swing, Gate, and Intensity controls, create instant variations on existing patterns—sparking new rhythmic and melodic ideas starting directly from your current setup.
+Dynamic structure: in **Arranger** and **Performance**, songs are sections (Intro, Build, Outro…) across five lanes — Drum, Chord, Seq, Bass, Arp — so ideas played on your instruments stay patterns you can rearrange, not audio frozen on a track.
+
+Non-invasive assisted generation: **GEN** (on the Rig, in each app) and the Density, Swing, Gate and Intensity controls make instant variations of your patterns — new rhythmic and melodic ideas from your own setup. See [Generative Engines](./SYCORE_GENERATIVE_ENGINES.md).
 
 ## Turning the Studio into a Stage Instrument
 
-Real-time performance: The RIG CONTROLLER matrix on the right and the PERFORMANCE controls (FILL, REPEAT, DRUM/CHORD/SEQ CHAIN, Key A modal) transform a static studio session into a playable live instrument.
+Real-time performance: the Rig Controller (on screen and on a Launchpad) and the Performance controls — Fill, Repeat, chains, Latch, the key — turn a studio session into a playable live instrument.
 
-Creative continuity: You can switch from composition (STUDIO DEV) to execution (PERFORMANCE) within the exact same environment, avoiding the hassle of rebuilding your tracks from scratch in another software just to play them live.
+Creative continuity: switch from composing (**Studio**) to playing (**Performance**) in the same environment — the [Workspaces](./SYCORE_WORKSPACES.md) — without rebuilding your tracks in another program to play them live.
 
 > In short, SY.CORE doesn’t replace your instruments: it breaks down the technical barriers between them, letting you focus purely on musical interaction and composition.
 
@@ -116,4 +117,4 @@ Creative continuity: You can switch from composition (STUDIO DEV) to execution (
 
 ---
 
-*Last updated: 2026-12-07*
+*Last updated: 2026-12-09*

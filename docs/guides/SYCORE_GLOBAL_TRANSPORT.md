@@ -17,7 +17,7 @@
 | **Arm Record** | Records (MIDI Capture) when the transport starts — an app played, or the external clock's Start — and stops with it. The number: beats to wait. |
 | **Count-in** | Off / 1 / 2 bars before a Play on SY.CORE's own clock (Rig Controls, Instrument Cockpit, a learned Play All). Never on an external Start. |
 | **Clock › Source** | **Internal (INT)**: SY.CORE is the master. **EXT · Live (M4L)** (SY.CORE Link) or **EXT · a MIDI input**: follow it. |
-| **Start with the source's Play** | Only with an external source: which apps start on its Start (Step Sequencer, Sequencer, Chord Prog, Samples Machine, Drum Machine, Backing Track), each with its beats to wait; on the bar line. |
+| **Start with the source's Play** | Only with an external source: which apps start on its Start (Sequencer, Chord Prog, Samples Machine, Drum Machine, Backing Track), each with its beats to wait; on the bar line. |
 | **On clock loss / Forward clock / Control Map** | As before (external source only). |
 | **Devices that get SY.CORE's clock** | A table: every device that gets SY.CORE's clock (CLK ●) and Start / Stop (TRSP ●) right now, by the same rules as the transport, with the MIDI Flow canvas' devices that get neither. The Note says why: *Clock twice → double tempo* (a port that gets it as an output and through a virtual instrument on it: turn SYNC off on one), *the clock source's loopback*, *Not in MIDI Flow (set in MIDI Devices)* — e.g. a controller still getting the clock —, *In MIDI Flow, SYNC / TRSP off*. A device that should follow and doesn't: SYNC / TRSP on its card in **MIDI Flow** (the link opens it). |
 | **SY.CORE Link** | The bridge to Ableton Live. |

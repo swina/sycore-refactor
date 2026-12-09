@@ -1,6 +1,6 @@
 # MIDI GENERAL SETTINGS
 
-Open **MIDI Settings** — the gear icon in the MIDI Flow header, or the **Settings** tab of the MIDI Manager window.
+Open **MIDI Settings** — the gear icon in the MIDI Flow header.
 
 This is the global, app-wide MIDI configuration: channel defaults, clock/transport behavior, Smart Latch, saved configuration presets, and emergency controls. It's separate from per-device routing, which lives in [MIDI Flow](./SYCORE_MIDI_FLOW.md) and [Devices](./SYCORE_MIDI_DEVICES.md).
 
@@ -18,7 +18,7 @@ This is the global, app-wide MIDI configuration: channel defaults, clock/transpo
 | **Send MIDI Clock** | Broadcasts MIDI Clock pulses (24 PPQN) from the app's own tempo to every registered output that has Clock enabled |
 | **Block Incoming Clock Thru** | See callout below — **keep this ON** |
 | **Sync MIDI Transport** | The app's global Start/Stop follows incoming MIDI transport messages from an input device |
-| **Sync Sequencer Transport** | The Step Sequencer's play/stop follows incoming MIDI transport |
+| **Sync Sequencer Transport** | The Sequencer's play / stop follows incoming MIDI transport |
 | **Incoming Clock BPM** | Read-only display — the tempo detected from whatever clock is arriving on any input, smoothed over a 24-pulse ring buffer. Only shown once clock is actually being received |
 
 ### ⚠️ Preventing MIDI echo — Block Incoming Clock Thru

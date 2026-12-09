@@ -34,7 +34,7 @@ Each card shows the device's [uploaded image](./SYCORE_MIDI_DEVICES.md) if one i
 
 ## Apps (right column)
 
-Only the internal MIDI apps (Step Sequencer, Chord Sequencer, Virtual Keyboard, Arpeggiator, Transport/Clock, Sound Engine, Drum Machine, Sampler) that are **present as a node on the MIDI Flow canvas** are listed — same rule as Controllers. Click one to jump straight to its panel (Transport/Clock has no dedicated panel of its own, so it's inert).
+Only the internal MIDI apps (Sequencer, Chord Prog, Virtual Keyboard, Arpeggiator, Transport/Clock, Sound Engine, Drum Machine, Sampler) that are **present as a node on the MIDI Flow canvas** are listed — same rule as Controllers. Click one to jump straight to its panel (Transport/Clock has no dedicated panel of its own, so it's inert).
 
 ---
 
@@ -72,7 +72,7 @@ Each card shows:
 
 Hovering a Controller or App highlights every Instrument it actually reaches:
 
-- For a real controller or app (an actual MIDI Flow canvas node), DECK traces forward through the canvas's own cables — so multi-hop chains like *Controller → Step Sequencer → S-1* highlight correctly, not just direct connections.
+- For a real controller or app (an actual MIDI Flow canvas node), DECK traces forward through the canvas's own cables — so multi-hop chains like *Controller → Sequencer → S-1* highlight correctly, not just direct connections.
 - For a synthesized virtual-output-port entry (the **Port** badge), it highlights whichever virtual instruments are actually bound to that port, since there's no cable to trace.
 
 If nothing highlights, the hovered controller/app simply has no cable drawn to it yet in MIDI Flow.
