@@ -696,6 +696,14 @@ let generateHidden = ref(false)
           </div>
         </div>
 
+        <!-- Auto-start: a note played on the Sequencer's input starts it (lib: core/engines/sequencer.js) -->
+        <button @click="uiStore.seqAutoStart = !uiStore.seqAutoStart"
+                :class="['px-2 py-1 rounded-lg border text-[11px] font-bold uppercase transition-colors',
+                  uiStore.seqAutoStart ? 'bg-synth-amber/20 text-synth-amber border-synth-amber/40' : 'bg-black/40 text-neutral-500 border-neutral-800 hover:text-neutral-300']"
+                title="Auto-start — a note played on the Sequencer's input starts it (On) · Off: only Play starts it">
+          Auto {{ uiStore.seqAutoStart ? 'On' : 'Off' }}
+        </button>
+
         <div class="flex items-center gap-2">
           <span class="text-[12px] font-mono text-neutral-500 uppercase">Oct</span>
           <!-- <div class="flex items-center gap-1 p-1 rounded-lg border border-neutral-800/50"> -->

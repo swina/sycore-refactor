@@ -3,6 +3,8 @@ import { ref, computed, watch } from 'vue'
 import { useAuthStore } from './useAuthStore'
 import { userKey } from '@/lib/userKey'
 import { bigLoad, bigSave } from '@/lib/big-storage'
+import { S1_BANK_SOURCE, S1_DEFAULT_BANK, presetsToS1Sounds } from '@/lib/s1-bank'
+import { usePresetStore } from './usePresetStore'
 
 const STORAGE_KEY = 'SYCORE_USER_PRESET_BANKS'
 
@@ -13,6 +15,9 @@ export interface PresetBankEntry {
   // undefined = legacy (.mfprojz or Standard JSON, saved before these were
   // distinguishable) — treated permissively as belonging to either template.
   source?: 'emulatorx3' | 'mfprojz' | 'json' | 'kawai-k1' | 'arturia' | 'access-virus' | 'roland-s1'
+  // 'sound-library': the Roland S-1's Sound Library itself (the sound engine's saved sounds), not a
+  // copy: its presets are read live from the preset store, nothing is stored in the entry.
+  live?: 'sound-library'
 }
 
 export interface PresetBanks {
@@ -32,10 +37,13 @@ export const useUserBanksStore = defineStore('userBanks', () => {
     loadedKey = null
     const v = await bigLoad<PresetBanks>(key, {})
     if (key !== userKey(STORAGE_KEY)) return // the user changed meanwhile
-    banks.value = v && typeof v === 'object' ? v : {}
+    banks.value = migrateLive(v && typeof v === 'object' ? v : {})
     loadedKey = key
   }
   const ready = load()
+
+  // The S-1 Sound Library bank's sounds: the preset store's history, as it is now
+  const liveSoundLibrary = computed(() => presetsToS1Sounds(usePresetStore().history))
 
   let saveTimer: ReturnType<typeof setTimeout> | null = null
   watch(banks, () => {
@@ -70,12 +78,42 @@ export const useUserBanksStore = defineStore('userBanks', () => {
   }
 
   function getPresets(deviceName: string, bankName: string): any[] {
-    return banks.value[deviceName]?.find(b => b.name === bankName)?.presets ?? []
+    const entry = banks.value[deviceName]?.find(b => b.name === bankName)
+    if (entry?.live === 'sound-library') return liveSoundLibrary.value
+    return entry?.presets ?? []
+  }
+
+  /** The S-1 Sound Library bank (live) on this device, replacing a stored bank of that name. */
+  function addSoundLibraryBank(deviceName: string) {
+    if (isLiveBank(deviceName, S1_DEFAULT_BANK)) return
+    addBank(deviceName, S1_DEFAULT_BANK, [], S1_BANK_SOURCE)
+    const entry = banks.value[deviceName].find(b => b.name === S1_DEFAULT_BANK)
+    if (entry) entry.live = 'sound-library'
+  }
+
+  function isLiveBank(deviceName: string, bankName: string): boolean {
+    return banks.value[deviceName]?.find(b => b.name === bankName)?.live === 'sound-library'
   }
 
   function hasBank(deviceName: string, bankName: string): boolean {
     return !!banks.value[deviceName]?.some(b => b.name === bankName)
   }
 
-  return { banks, ready, getBanksForDevice, addBank, removeBank, getPresets, hasBank }
+  return { banks, ready, getBanksForDevice, addBank, removeBank, getPresets, hasBank, addSoundLibraryBank, isLiveBank }
 })
+
+/**
+ * Before 2026-12-09 the S-1's "Sound Library" bank was a copy of the Sound Library made once;
+ * it is now the Sound Library itself (live). Stored copies under that name become live banks.
+ */
+export function migrateLive(banks: PresetBanks): PresetBanks {
+  for (const list of Object.values(banks)) {
+    for (const b of list ?? []) {
+      if (b && b.source === S1_BANK_SOURCE && b.name === S1_DEFAULT_BANK && !b.live) {
+        b.live = 'sound-library'
+        b.presets = []
+      }
+    }
+  }
+  return banks
+}

@@ -36,9 +36,11 @@ export default {
       run: async (h) => { await h.click(tab('Filter')); await h.wait(1000) }, shot: ENGINE, pad: 0 },
     { file: 's1-flow', note: 'FLOW: the signal path and the patch notes',
       run: async (h) => { await h.click(tab('Flow')); await h.wait(1000) }, shot: ENGINE, pad: 0 },
-    { file: 's1-sound-bank', note: 'The Sound Bank',
-      run: async (h) => { await h.click(`${ENGINE} button[title="Sound Library"]`); await h.waitFor('[data-sound-bank]'); await h.wait(600) },
-      shot: '[data-sound-bank]', pad: 0,
-      after: async (h) => { await h.click('[data-sound-bank] button:has-text("Close")'); await h.wait(300) } },
+    { file: 's1-sound-library', note: 'Multi Sound: the S-1 Sound Library bank (the sound engine\'s sounds)',
+      run: async (h) => {
+        const lib = '[data-multi-sound] button:has-text("Sound Library")'
+        await h.waitFor(lib); await h.click(lib); await h.page.mouse.move(960, 1000); await h.wait(800)
+      },
+      shot: '[data-multi-sound]', pad: 0 },
   ],
 }

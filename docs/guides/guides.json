@@ -193,7 +193,7 @@
           "id": "sound-engine",
           "label": "Roland S-1 Sound Engine",
           "file": "SYCORE_SOUND_ENGINE_S1",
-          "desc": "Edit and generate Roland S-1 sounds: types, AI, A/B, LFOs, velocity, Sound Bank"
+          "desc": "Edit and generate Roland S-1 sounds: types, AI, A/B, LFOs, velocity; your sounds in Multi Sound"
         },
         {
           "id": "program-change",

@@ -1,7 +1,7 @@
 <script setup>
 import { STEP_SEQUENCER_ENABLED } from '@/constants/features'
 import { ref, computed, watch, onUnmounted, onMounted, nextTick } from 'vue'
-import { Edit3, BookOpen, Play, Square, Copy, Trash2, Save, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Heart, Zap, Layers, ListMusic, LayoutGrid, Grid3x3, Settings2, Plus, RefreshCw, Network, SlidersHorizontal, SlidersVertical, List, Undo2, Sparkles } from 'lucide-vue-next'
+import { Edit3, BookOpen, Play, Square, Copy, Trash2, Save, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Heart, Zap, Layers, ListMusic, LayoutGrid, Grid3x3, Settings2, Plus, RefreshCw, Network, SlidersHorizontal, SlidersVertical, Undo2, Sparkles } from 'lucide-vue-next'
 import { MidiSource } from '@/core/midi/midi-service'
 import { usePresetStore } from '@/stores/usePresetStore'
 import { useMidiStore } from '@/stores/useMidiStore'
@@ -431,7 +431,7 @@ const presetIndexLabel = computed(() => {
   if (!selectedPreset.value) return ''
   const idx = presetStore.history.findIndex(p => p.id === selectedPreset.value.id)
   if (idx === -1) return ''
-  return `#${presetStore.history.length - idx} `
+  return `#${idx + 1} ` // its number in Multi Sound's S-1 Sound Library bank (program 1..N)
 })
 
 function getCategoryIcon(cat) {
@@ -517,12 +517,6 @@ function getDialIndicator(cfg, r = 18) {
             <Zap class="w-4 h-4" />
             {{ presetStore.isGenerating ? 'Generating...' : 'Generate Sound' }}
           </SyButton>
-          <button
-            @click="uiStore.isHistoryOpen = false"
-            class="flex items-center gap-2 bg-neutral-800 text-neutral-300 px-6 py-3 rounded-xl font-black text-xs uppercase tracking-widest hover:bg-neutral-700 transition-colors border border-neutral-700 active:scale-95"
-          >
-            <Layers class="w-4 h-4" /> Library
-          </button>
         </div>
       </div>
     </template>
@@ -542,7 +536,7 @@ function getDialIndicator(cfg, r = 18) {
             <div class="absolute inset-0 z-10 pointer-events-none scanlines"></div>
 
             <!-- Category icon (No background) -->
-            <div @click="uiStore.isHistoryOpen = !uiStore.isHistoryOpen" class="text-xl flex items-center justify-center select-none z-30 drop-shadow-[0_0_8px_rgba(0,255,136,0.5)]">
+            <div class="text-xl flex items-center justify-center select-none z-30 drop-shadow-[0_0_8px_rgba(0,255,136,0.5)]">
               {{ getCategoryIcon(presetStore.currentCategory) }}
             </div>
 
@@ -578,7 +572,7 @@ function getDialIndicator(cfg, r = 18) {
                   <span v-else-if="getVal('polyMode') === 1" class="text-orange-400">Unison</span>
                   <span v-else class="text-neutral-400">Mono</span>
                 </span>
-                <span v-if="hasLinkedSequence" class="px-1.5 py-0.5 rounded border border-violet-500/40 text-[7px] font-black uppercase text-violet-400 bg-violet-500/10 backdrop-blur-sm">SEQ</span>
+                <span v-if="STEP_SEQUENCER_ENABLED && hasLinkedSequence" class="px-1.5 py-0.5 rounded border border-violet-500/40 text-[7px] font-black uppercase text-violet-400 bg-violet-500/10 backdrop-blur-sm">SEQ</span>
               </div>
             </div>
           </div>
@@ -699,8 +693,8 @@ function getDialIndicator(cfg, r = 18) {
               <ListMusic class="w-5 h-5" />
             </button>
 
-            <!-- Play Sequence + Auto-start flag -->
-            <div class="flex items-center">
+            <!-- Play Sequence + Auto-start (parked Step Sequencer only; the Sequencer's Auto is in its panel) -->
+            <div v-if="STEP_SEQUENCER_ENABLED" class="flex items-center">
               <button
                 @click="toggleSequencerPlay()"
                 @contextmenu.prevent="openMenu($event, { name: 'seq_play_stop', label: 'Play Sequence' })"
@@ -719,16 +713,10 @@ function getDialIndicator(cfg, r = 18) {
                   uiStore.seqAutoStart
                     ? 'bg-violet-600/20 text-violet-400 border-violet-500 shadow-violet-500/20'
                     : 'bg-neutral-900 border-neutral-800 text-neutral-600 hover:text-neutral-400']"
-                title="Toggle auto-start sequencer on note-on">
+                title="Sequencer auto-start: a note played starts the Sequencer">
                 AUTO
               </button>
             </div>
-          
-            <button @click="uiStore.isHistoryOpen = !uiStore.isHistoryOpen" 
-              class="w-10 h-10 rounded-full border border-neutral-700 bg-neutral-800 text-neutral-500 flex items-center justify-center hover:text-purple-400 hover:border-purple-500/50 hover:bg-purple-500/10 transition-all active:scale-90"
-              title="Sound Library">
-              <List class="w-5 h-5" />
-            </button>
           </div>
         </div>
 

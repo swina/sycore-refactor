@@ -96,11 +96,8 @@ export const usePresetStore = defineStore('preset', () => {
           recallPreset(preset, false)
           showResults.value = true
 
-          // Restore filter if it was saved
-          const savedFilter = localStorage.getItem(userKey('sycore_history_filter'))
-          if (savedFilter) {
-            historyCategoryFilter.value = savedFilter
-          }
+          // (the saved Sound Bank filter is not restored: the Sound Bank panel is gone, its sounds are
+          // Multi Sound's S-1 Sound Library bank, so ◁ ▷ step through all of them)
         }
       } catch (e) {
         console.error("Failed to load cached session", e)

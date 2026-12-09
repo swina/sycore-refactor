@@ -61,7 +61,6 @@ import { STEP_SEQUENCER_ENABLED } from '@/constants/features'
 import Sequencer from '@/components/Sequencer.vue'
 import { seqActiveLane } from '@/lib/seq-lanes'
 import ChordProgSequencer from '@/components/ChordProgSequencer.vue'
-import PresetHistoryPanel from '@/components/PresetHistoryPanel.vue'
 import MidiLoggerPanel from '@/components/MidiLoggerPanel.vue'
 import Fm1EmulatorPanel from '@/components/Fm1EmulatorPanel.vue'
 import VirtualDevicePanel from '@/components/VirtualDevicePanel.vue'
@@ -232,7 +231,6 @@ const alwaysMountedPanels = [
 
 // v-if gated on a single flag, single @close, no other props.
 const simpleTogglePanels = [
-  { openId: 'history', focusKey: 'history', component: PresetHistoryPanel, transition: 'sy-modal' },
   { openId: 'midi_matrix', focusKey: 'midiMatrix', component: MidiMatrix, transition: 'sy-modal' },
   { openId: 'midilearn', focusKey: 'midiMapping', component: MidiMappingPanel, transition: 'sy-modal' },
   { openId: 'looper', focusKey: 'looper', component: AudioLooper, transition: 'sy-modal' },

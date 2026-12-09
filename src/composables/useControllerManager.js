@@ -79,7 +79,7 @@ export function useControllerManager() {
           case 'panel_tab_advanced':  return uiStore.activeVisualizerCategory === 'ADVANCED' && !uiStore.isPanelCollapsed
           case 'panel_tab_dynamic':   return uiStore.activeVisualizerCategory === 'DYNAMIC' && !uiStore.isPanelCollapsed
           case 'toggle_types':      return uiStore.isTypesOpen
-          case 'toggle_history':    return uiStore.isHistoryOpen
+          case 'toggle_history':    return uiStore.isDeviceProgramChangePanelOpen
           case 'toggle_keyboard':   return uiStore.isKeyboardOpen
           case 'toggle_midilearn':  return uiStore.isMidiMappingOpen
           case 'toggle_manual':    return uiStore.isManualOpen

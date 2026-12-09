@@ -6,6 +6,7 @@ import { useMidiStore } from '@/stores/useMidiStore'
 import { useDeviceRegistry } from '@/composables/useDeviceRegistry'
 import { userKey } from '@/lib/userKey'
 import { usePresetStore } from '@/stores/usePresetStore'
+import { useAuthStore } from '@/stores/useAuthStore'
 import { useUserBanksStore } from '@/stores/useUserBanksStore'
 import { useUiStore } from '@/stores/useUiStore'
 import { useMappingStore } from '@/stores/useMappingStore'
@@ -56,6 +57,7 @@ const uiStore        = useUiStore()
 watch(() => uiStore.isDeviceProgramChangePanelOpen, (v) => { if (v) bringToFront() })
 const presetStore    = usePresetStore()
 const userBanksStore = useUserBanksStore()
+const authStore      = useAuthStore()
 const mappingStore   = useMappingStore()
 const { openMenu }   = useMidiContextMenu()
 
@@ -623,14 +625,29 @@ watch([catalogDevice, selectedDeviceName, () => selectedReg.value?.pcChannel, ()
   }
 })
 
-// An S-1 device with no bank yet gets one from the Sound Library as soon as it has presets, so
-// the Virtual Device can step through them right away.
-watch([selectedDeviceName, isS1Device, () => presetStore.history.length], () => {
-  if (!isS1Device.value || userBanks.value.length || !presetStore.history.length) return
-  const sounds = presetsToS1Sounds(presetStore.history)
-  sameTemplateDevices().forEach(dev => userBanksStore.addBank(dev, S1_DEFAULT_BANK, sounds, S1_BANK_SOURCE))
+// An S-1 device always has the Sound Library bank: the sound engine's saved sounds themselves
+// (live, useUserBanksStore) — what Save / Generate / Delete do there shows here at once, and the
+// Virtual Device steps through them.
+watch([selectedDeviceName, isS1Device, () => userBanksStore.ready], async () => {
+  if (!isS1Device.value) return
+  await userBanksStore.ready
+  if (!isS1Device.value) return
+  sameTemplateDevices().forEach(dev => userBanksStore.addSoundLibraryBank(dev))
   if (!selectedBank.value) selectBank(S1_DEFAULT_BANK)
 }, { immediate: true })
+
+// The Sound Library bank: delete all its sounds (confirmed), or bring back the factory sounds
+const isLiveBankSelected = computed(() => !!selectedBank.value && userBanksStore.isLiveBank(selectedDeviceName.value, selectedBank.value))
+const confirmDeleteLibrary = ref(false)
+async function deleteLibrarySounds() {
+  // marked as seeded first, so the store doesn't seed the factory sounds right back
+  localStorage.setItem(userKey('sycore_bank_seeded'), 'true')
+  await presetStore.deleteAllPresets()
+  confirmDeleteLibrary.value = false
+}
+function restoreLibraryDefaults() {
+  if (authStore.user) presetStore.seedDefaultBank(authStore.user.uid, true)
+}
 
 const bankConfig = computed(() => {
   if (!selectedBank.value) return null
@@ -1688,7 +1705,7 @@ function assignToPad(setId, padIdx) {
 <template>
   <div class="overflow-hidden">
     <Transition name="performance" appear>
-      <div class="bg-neutral-900 max-h-[94vh] border border-violet-500/30 rounded-xl overflow-hidden shadow-[0_0_50px_rgba(139,92,246,0.15)] flex flex-col" :style="panelStyle" v-show="!isMinimized" @mousedown.capture="bringToFront">
+      <div data-multi-sound class="bg-neutral-900 max-h-[94vh] border border-violet-500/30 rounded-xl overflow-hidden shadow-[0_0_50px_rgba(139,92,246,0.15)] flex flex-col" :style="panelStyle" v-show="!isMinimized" @mousedown.capture="bringToFront">
 
         <!-- Header -->
         <PanelHeader title="Multi Sound" :subtitle="inSoundDesign && selectedDeviceName ? selectedDeviceName : 'Banks & presets per device'" :icon="Music2" accent="text-violet-300"
@@ -2399,11 +2416,35 @@ function assignToPad(setId, padIdx) {
                       <div class="flex items-center gap-1.5">
                         <!-- Roland S-1: a bank from the Sound Library, import / export a bank file -->
                         <template v-if="isS1Device">
+                          <template v-if="isLiveBankSelected">
+                            <template v-if="confirmDeleteLibrary">
+                              <button @click="deleteLibrarySounds"
+                                class="px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-500/40 text-red-300 hover:bg-red-500/30 transition-all text-[8px] font-black uppercase tracking-wider">
+                                Delete {{ presetStore.history.length }} sounds
+                              </button>
+                              <button @click="confirmDeleteLibrary = false"
+                                class="px-2.5 py-1 rounded-lg bg-neutral-800 border border-neutral-700 text-neutral-400 hover:text-white transition-all text-[8px] font-black uppercase tracking-wider">
+                                Cancel
+                              </button>
+                            </template>
+                            <button v-else-if="presetStore.history.length" @click="confirmDeleteLibrary = true"
+                              class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/10 border border-red-500/25 text-red-400 hover:bg-red-500/20 hover:border-red-500/40 transition-all text-[8px] font-black uppercase tracking-wider"
+                              title="Delete every sound of the Sound Library">
+                              <Trash2 class="w-2.5 h-2.5" />
+                              Delete All
+                            </button>
+                            <button v-else @click="restoreLibraryDefaults"
+                              class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-500/25 text-sky-400 hover:bg-sky-500/20 hover:border-sky-500/40 transition-all text-[8px] font-black uppercase tracking-wider"
+                              title="Bring back the factory sounds">
+                              <RotateCcw class="w-2.5 h-2.5" />
+                              Restore Defaults
+                            </button>
+                          </template>
                           <button @click="createS1BankFromLibrary"
                             class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-500/25 text-sky-400 hover:bg-sky-500/20 hover:border-sky-500/40 transition-all text-[8px] font-black uppercase tracking-wider"
-                            :title="'Create a bank from the Sound Library presets (' + presetStore.history.length + ')'">
+                            :title="'A copy of the Sound Library as it is now, as a bank of its own (' + presetStore.history.length + ' sounds)'">
                             <Layers class="w-2.5 h-2.5" />
-                            From Sound Library
+                            Snapshot
                           </button>
                           <button @click="triggerImportS1"
                             class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-500/10 border border-teal-500/25 text-teal-400 hover:bg-teal-500/20 hover:border-teal-500/40 transition-all text-[8px] font-black uppercase tracking-wider"
@@ -2570,11 +2611,12 @@ function assignToPad(setId, padIdx) {
                             : 'bg-black/40 border-neutral-800 text-neutral-500 hover:border-neutral-600 hover:text-neutral-300'
                         ]"
                       >
-                        <FolderOpen v-if="isUserBank(bank)" class="w-2.5 h-2.5 shrink-0" />
+                        <Layers v-if="userBanksStore.isLiveBank(selectedDeviceName, bank)" class="w-2.5 h-2.5 shrink-0" />
+                        <FolderOpen v-else-if="isUserBank(bank)" class="w-2.5 h-2.5 shrink-0" />
                         {{ bank }}
-                        <!-- Delete user bank -->
+                        <!-- Delete user bank (not the S-1 Sound Library: the sound engine's sounds) -->
                         <span
-                          v-if="isUserBank(bank)"
+                          v-if="isUserBank(bank) && !userBanksStore.isLiveBank(selectedDeviceName, bank)"
                           @click.stop="deleteUserBank(bank)"
                           class="ml-0.5 text-neutral-600 hover:text-red-400 transition-colors"
                           title="Delete this bank"

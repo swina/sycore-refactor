@@ -295,7 +295,7 @@ export function useAppActions() {
         break
       case 'open_loop_machine':  uiStore.isLoopMachineOpen           = ccVal > 63; break
       case 'open_sound_types':   uiStore.isTypesOpen                  = ccVal > 63; break
-      case 'open_sound_history': uiStore.isHistoryOpen                = ccVal > 63; break
+      case 'open_sound_history': uiStore.isDeviceProgramChangePanelOpen = ccVal > 63; break // the Sound Bank is Multi Sound's S-1 Sound Library bank now
       case 'open_midi_matrix':   uiStore.isMidiMatrixOpen             = ccVal > 63; break
       case 'open_lpp':           uiStore.isLivePerformancePadOpen     = ccVal > 63; break
       case 'open_sampler':       uiStore.isSamplerOpen                = ccVal > 63; break
