@@ -7,7 +7,7 @@
 
 ## Overview
 
-`Multi Sound` is a full-featured, per-device MIDI Program Change (PC) browser and dispatcher. It surfaces as a modal overlay and provides three distinct interaction modes:
+**Multi Sound** is a per-device MIDI Program Change (PC) browser: pick a device, a bank and a sound, and SY.CORE sends it. It provides three distinct interaction modes:
 
 | Mode | Trigger condition | Description |
 |---|---|---|
@@ -48,60 +48,25 @@ The file:
 
 Entries without a valid `pc` or `name` are left out. **One bank goes to every device with the same PC Template**: two virtual instruments on "Standard JSON" get the same banks — leave the other one on *Auto*.
 
-### 2. Make a Program Change Template (built into SY.CORE)
+### 2. A template built into SY.CORE
 
-For a device every user may have: its presets ship with the app and the device gets its own **PC Template** in MIDI Devices.
-
-1. **The presets file** in `public/data/program_change/<folder>/` — e.g. `public/data/program_change/nux_mighty/presets.json`. It must be under `public/` (the panel downloads it from there); a copy under `src/data` alone is not seen.
-2. **The entry** in `src/data/program_change/program_change.json`: the device's name, its banks, each bank's file and how its fields read:
-
-```json
-"NUX Mighty": {
-    "Factory": {
-        "data": "./nux_mighty/presets.json",
-        "msb": false,
-        "lsb": false,
-        "category_field": "category",
-        "program_field": "pc",
-        "program_base": -1,
-        "offset": false,
-        "bank_size": false
-    }
-}
-```
-
-| Key | |
-|---|---|
-| the device's name (`"NUX Mighty"`) | The template's name in MIDI Devices. |
-| the bank's name (`"Factory"`) | One per bank (a device can have several: SEQTRAK's AWM2, DX, Drums, Sampler). |
-| `data` | `./<folder>/<file>.json`, under `public/data/program_change/`. |
-| `program_field` | The field holding the program: `"pc"` for files as in way 1, `"program"` for others. |
-| `program_base` | Added to it to get the 0-based Program Change: **-1** when it counts from 1 (`pc` 1–128), **0** when from 0. |
-| `msb` / `lsb` | `true`: send the preset's own `msb` / `lsb` fields as Bank Select; `false`: MSB = program ÷ 128, LSB 0. |
-| `category_field` | The field with the category (`"category"`). |
-
-3. **Run the app again** (dev server: it reloads by itself; deployed: a new build). The device appears in **MIDI Devices › PC Template** under **Built-in catalog**. Pick it on your device (whatever its port is called — e.g. "NUX NMP-03"): Multi Sound and the Virtual Device show its banks.
-
-Without a template picked (*Auto*), a catalog device is found only when the port's name contains its name (or the other way round): "NUX NMP-03" is not "NUX Mighty", so pick the template.
+A device can also get a built-in template, added to SY.CORE itself: ask for it (or see `docs/dev/SYCORE_DEVICE_PROGRAM_CHANGE.md` if you build SY.CORE yourself).
 
 ---
 
-## Architecture & Data Flow
-
-<img src="../../help/guides/multi-program-change.png" width="640"/>
 
 
 ## Component Structure
 
 ### Left Column — PC Device List
 
-- Reads `midiStore.routingConfig.registrations` and filters to entries where **both** `outEnabled` and `pcEnabled` are true.
+- Lists the devices registered in **MIDI Devices** with both **OUT** and **PC** on.
 - Devices are sorted: online first, then alphabetically.
 - Each row shows:
   - Online/offline indicator (green dot / grey dot)
   - Device name
   - Context badge: `UI` (sky), `Multi` (purple), or channel + last PC number
-- Auto-selects the first online PC-enabled device on `onMounted`.
+- Opens on the first online device.
 
 ### Left Column — Performance Sets
 
@@ -123,7 +88,7 @@ Each set snapshot contains, per device:
 
 Operations: **Save** (new set), **Recall** (restore all devices + re-send MIDI), **Update** (overwrite existing), **Delete**.
 
-On recall, for hardware devices, if `pcChannels` contains multi-channel state, all channels are replayed; otherwise the single-channel `pcProgram` is sent.
+On recall, a device with several channels gets every channel's sound again; a single-channel device gets its one Program Change.
 
 ### Solo Sets
 
@@ -144,7 +109,6 @@ Two modes:
 
 Top-level keys are device name fragments matched case-insensitively with partial substring matching (`includes`).
 
-Sound data files are lazy-loaded at runtime via `fetch()` when a bank is selected.
 
 ### Currently indexed devices
 
@@ -160,33 +124,6 @@ A catalog device without a template of its own is also a **PC Template** (`catal
 User-imported banks are device-scoped and stored client-side; they are visually distinguished with a teal color scheme and a `FolderOpen` icon.
 
 ---
-
-## MIDI Message Dispatch
-
-### Catalog / user-bank send (`sendCatalogSound`)
-
-```
-CC 0  (Bank Select MSB): value from sound.msb  OR derived from program number (prog / 128)
-CC 32 (Bank Select LSB): value from sound.lsb  OR 0
-PC    (0xC0 | ch):       sound[program_field] clamped to 0–127 after applying program_base
-```
-
-### Manual fallback send
-
-- MSB / LSB are optional (checkbox-gated).
-- Program is entered as 1–128 (converted internally to 0-based MIDI value).
-
-### State persistence (`recordChannelState`)
-
-After every send, the component calls `midiStore.updateRegistration()` to write:
-- `pcChannels[ch]` → `{ program, bank, soundName }`
-- `pcProgram` → last sent program number
-- `pcBank` → last selected bank name
-
-This state survives panel close/reopen and is the source of truth for the "Current Program Change" display.
-
----
-
 ## MIDI CC Scroll / MIDI Learn
 
 Allows a physical knob/encoder to scroll the preset list without touching the UI.
@@ -204,29 +141,10 @@ SY.CORE supports multiple import formats for loading preset banks into the Progr
 | **.syx (Kawai K1)** | Kawai K1 | SysEx dump from a Kawai K1 synthesizer. Parsed into a named bank. |
 | **.syx (OsTirus-Access Virus Emulation)** | OsTirus | SysEx bank dump containing up to 128 single-program dumps. Names extracted from the @-prefixed field at offset 248. |
 | **Scan synth (MicroFreak)** | The MicroFreak itself, over USB | No file: **Scan synth** reads every slot's name, category and oscillator over SysEx (about a minute, **Stop** any time) — 4 banks of 128, the trailing empty "Init" slots left out, presets numbered as on the synth. Needs the browser's SysEx permission. |
-| **Standard JSON** | Any | Simple JSON file — an array of `{ pc, name }` entries (see `src/data/program_change/json/standard.json`). |
+| **Standard JSON** | Any | Simple JSON file — an array of `{ pc, name }` entries. |
 
-### Parse pipeline (.mfprojz)
 
-1. Open `.mfprojz` as a ZIP (via JSZip).
-2. Iterate entries matching `*.mbp` (excludes `test_empty`, directories).
-3. Extract slot number from filename using three pattern strategies.
-4. Parse the MBP binary header with a fixed-width regex to extract preset name and category ID.
-5. Map category ID to string via `CATEGORY_MAP` (12 categories: Bass → Vocoder).
-6. Sort by slot, then map to the standard preset schema: `{ category, no, name, msb, lsb, bank, program }`.
 
-### Scan synth (MicroFreak)
-
-1. Shown when the device is a MicroFreak (template **Arturia MicroFreak**, or a device whose name matches it).
-2. For each slot 1–512: a name request, then the first 2 data chunks (enough for the oscillator) — `lib/microfreak/reader.ts`.
-3. `bankFromScan` (`lib/microfreak/sysex.ts`) turns the result into the preset schema, with `program` = the number on the synth (bank = (program − 1) / 128).
-4. The rename dialog opens with `MicroFreak synth <date>`; the bank is a user bank like an import.
-
-### In-component flow (all formats)
-
-1. On parse success → inline rename dialog pre-filled with filename (extension stripped).
-2. On confirm → `userBanksStore.addBank(deviceName, bankName, presets)`.
-3. Bank immediately selected and available for sending.
 
 
 ---
@@ -277,15 +195,5 @@ The **multi-timbral display** renders the current program state per channel, giv
 | Sound Library integration (UI device) | Yes | No |
 | Manual PC fallback | Yes | Sometimes |
 | Zero install / browser-native | Yes | No |
-
----
-
-## Limitations & Known Constraints
-
-- Catalog sound files are loaded via `fetch('/src/data/program_change/...')` — requires a Vite dev server or correct static asset serving in production.
-- Device catalog matching uses a substring strategy; ambiguous device names (e.g. two devices whose names partially overlap) may resolve to the wrong catalog entry.
-- Performance Sets store `pcChannels` as a snapshot at save time; if the routing matrix changes after saving (device added/removed), the set may reference devices that no longer exist — stale entries are silently skipped on recall.
-- `.mfprojz` parsing depends on the binary MBP header format produced by Arturia MIDI Control Center; format changes in future Arturia software versions may break the parser regex.
-- MIDI CC scroll uses relative delta (value change per message), which works correctly with endless encoders but may behave unexpectedly with absolute pot controllers.
 
 ---

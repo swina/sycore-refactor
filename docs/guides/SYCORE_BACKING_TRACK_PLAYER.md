@@ -52,6 +52,6 @@ Users with Admin privileges can:
 - Delete tracks from the persistent database.
 
 ## Technical Details
-- **Persistence**: Track library is stored in IndexedDB (local-first) with optional Firebase synchronization.
+- **Saved**: the track library is kept in this browser.
 - **Storage**: Audio files are loaded via URL (cloud storage or local blob URLs).
 - **Communication**: Uses `CustomEvent` for cross-component communication (e.g., `playlist-add-from-capture`, `bpm-update`).

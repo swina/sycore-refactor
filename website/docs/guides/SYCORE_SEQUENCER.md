@@ -210,7 +210,7 @@ For example:
 
 | Control | Behaviour |
 |---------|-----------|
-| **▶ Play** | Starts the Tone.js transport; the amber step cursor begins moving |
+| **▶ Play** | Starts the Sequencer; the amber step cursor begins moving |
 | **■ Stop** | Stops transport, sends Note Off to all active notes, restores Expression (CC 11) to 127 |
 | **BPM** | Numeric input — changes tempo immediately; syncs to incoming MIDI clock if a clock source is configured |
 | **Steps** | 2–64 — shrink or extend the loop length without clearing existing steps |

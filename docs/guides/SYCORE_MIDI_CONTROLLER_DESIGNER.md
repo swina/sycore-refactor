@@ -39,7 +39,7 @@ Each control has editable properties via the **Properties Panel** (right sidebar
 - **New Preset** (`:Plus:`) — creates a blank preset with a chosen name
 - **Duplicate Preset** (`:Copy:`) — clones the active preset with all controls, prompting for a new name
 - **Preset Selector** — dropdown to switch between saved presets
-- **Save** (`:Save:`) — persists all presets to IndexedDB via `persistControllerPresets()`
+- **Save** — keeps all your controller layouts (in this browser; Backup & Restore includes them)
 
 ### Auto-Generate Surface Layout
 

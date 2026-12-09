@@ -15,7 +15,7 @@ The **Samples Machine** is a 24-pad simultaneous loop player built for live perf
 | **Home page** | Click the **Samples Machine** tile |
 | **Toolbar** | Add "Samples Machine" via Toolbar Settings |
 
-The panel opens as a floating, **draggable and resizable** window (initial 1020 × 600 px, minimum 720 × 440 px). It can be **minimised** to a title chip without stopping playback. Position and size are saved to `localStorage` and restored on next open.
+The panel opens as a floating, **draggable and resizable** window (initial 1020 × 600 px, minimum 720 × 440 px). It can be **minimised** to a title chip without stopping playback. Position and size are remembered and restored on next open.
 
 ---
 
@@ -49,7 +49,7 @@ There are two ways to fill a pad:
 1. **Local file** — click any empty pad and pick an audio file (wav, mp3, ogg…). The file is decoded for its duration and stored in the local cache, so it survives page reloads and works offline.
 2. **Freesound Browser** — use the **LM** action on any search result to assign it to a Samples Machine pad. See the [Freesound Browser guide](./SYCORE_FREESOUND_BROWSER.md).
 
-Hover a loaded pad and click the small **✕** in the corner to clear it. Pad assignments persist in `localStorage` and are restored automatically.
+Hover a loaded pad and click the small **✕** in the corner to clear it. Pad assignments are remembered and restored automatically.
 
 ### Gapless playback engine
 
@@ -161,21 +161,13 @@ Right-click any control to open the MIDI Learn context menu. While learning, an 
 | `lm_dm_seq_a` … `lm_dm_seq_f` | Switch Drum Machine pattern A–F | Trigger |
 | `lm_dm_play_stop` | Drum Machine Play / Stop | Trigger |
 
-Triggers respond to Note On or any non-zero CC value; mappings are device- and channel-aware (configured in [MIDI Mapping](./SYCORE_MIDI_MAPPING.md)).
+Triggers respond to Note On or any non-zero CC value; mappings are device- and channel-aware (right-click → MIDI Learn, or the [Controller Designer](./SYCORE_MIDI_CONTROLLER_DESIGNER.md)).
 
 ---
 
-## Persistence
+## Saved
 
-| Data | Storage | Survives reload |
-|------|---------|-----------------|
-| Pad assignments (24) | `localStorage` | ✔ |
-| Loaded local files / Freesound audio | Local cache (IndexedDB) | ✔ — fully offline |
-| Sync, Rec Sync | `localStorage` | ✔ |
-| Fade Out / Fade In settings | `localStorage` | ✔ |
-| Session BPM value, Session BPM toggle, Vol Reset toggle | `localStorage` | ✔ |
-| Panel position / size / minimized | `localStorage` | ✔ |
-| Performance Sets & slot layout | Shared with Live Set | ✔ |
+Everything here is saved in this browser and restored when you reopen SY.CORE; [Backup & Restore](./SYCORE_SESSION_MANAGER.md) includes it. Sounds loaded from your files or Freesound are kept in the browser, so they play offline.
 
 ---
 
@@ -185,5 +177,5 @@ Triggers respond to Note On or any non-zero CC value; mappings are device- and c
 - [Freesound Browser](./SYCORE_FREESOUND_BROWSER.md) — assigning freesound.org sounds to pads
 - [Audio Capture](./SYCORE_AUDIO_CAPTURE.md) — the recorder driven by Rec Sync
 - [Audio Looper](./SYCORE_LOOPER.md) — live audio loop *recording*
-- [MIDI Mapping](./SYCORE_MIDI_MAPPING.md) — managing learned mappings
+- [Controller Designer](./SYCORE_MIDI_CONTROLLER_DESIGNER.md) — your controllers and what each control does
 - [Drum Machine](./SYCORE_DRUM_MACHINE.md) — the sequencer controllable from the Samples Machine mixer

@@ -29,7 +29,7 @@ The Audio Mixer is available as a mappable action group in the [MIDI Controller 
 | Action | Description |
 |--------|-------------|
 | **Toggle Audio Mixer** | Opens/closes the mixer panel |
-| **Master Volume** | Continuous CC — sets master volume via `useAudioMixerStore.setMasterVol` |
+| **Master Volume** | Continuous CC — sets the master volume |
 | **Ch 1–16 Volume** | Per-channel volume fader |
 | **Ch 1–16 Mute** | Per-channel mute toggle |
 | **Ch 1–16 Solo** | Per-channel solo toggle |
@@ -40,4 +40,4 @@ Assignments include a numbered channel-slot parameter, so you can map a single p
 
 ## Persistence
 
-Mixer configuration (per-channel volumes, mute/solo states, EXT flags) is persisted in `localStorage` and included in [Backup & Restore](./SYCORE_SESSION_MANAGER.md).
+Mixer configuration (per-channel volumes, mute/solo states, EXT flags) is remembered and included in [Backup & Restore](./SYCORE_SESSION_MANAGER.md).

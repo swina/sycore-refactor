@@ -73,9 +73,9 @@ Right-click any pad to open the MIDI learn context menu. Param name: `lpp_set_N`
 
 The backing track section uses the `PlaylistPadGrid` component — 16 clickable track pads driven by `livePadStore.playlist`.
 
-- Click a pad to start that track immediately (dispatches `playlist-play` with crossfade).
+- Click a pad to start that track immediately (with a crossfade).
 - MIDI learn prefix: `lpp_bt_N` (0-based).
-- The playlist state is shared with `LiveSet` via `livePadStore` and the `BackingTrackPlayer` event bus.
+- The playlist is the Backing Track Player's: what you do here shows there too.
 
 ### Player Footer
 
@@ -97,11 +97,11 @@ The **REC SYNC** indicator in the player footer has two independent sources:
 | Source | Behaviour |
 |--------|-----------|
 | **MidiSyncMatrix** (Backing Track → Capture or Loop Pads → Capture) | Persistent global setting — survives page reload, shared with all consumers |
-| **Local REC SYNC toggle** (in the Live Performance Pad footer) | Session-only — never writes to the sync store, does not affect MidiSyncMatrix settings |
+| **Local REC SYNC toggle** (in the Live Performance Pad footer) | For this session only — the Sync settings are not changed |
 
 The indicator lights up when **any** of the three is active. Clicking it toggles only the local session flag; it never overrides the Matrix settings.
 
-When the local toggle is on and a backing track starts or stops, `capture-start-rec` / `capture-stop-rec` events are dispatched to Audio Capture. The footer background pulses red while both local sync and playback are active.
+When the local toggle is on and a backing track starts or stops, Audio Capture starts / stops recording with it. The footer background pulses red while both local sync and playback are active.
 
 ---
 
@@ -119,7 +119,7 @@ A 16-pad grid (two rows of 8) for triggering looped audio samples. Pads are inde
 | **Local file** | Click the folder icon on an empty pad — loads MP3/WAV/OGG directly |
 | **Audio Capture** | Click **→ Loop Pad** in Audio Capture, pick a slot in the modal |
 
-Assignments are saved to localStorage (`SYCORE_LPP_LOOP_PADS`) and restored on reload. Sounds from Freesound or Audio Capture are also cached in IndexedDB so they play without re-downloading.
+Assignments are remembered and restored on reload. Sounds from Freesound or Audio Capture are kept in the browser, so they play without downloading again.
 
 ### Playing and stopping
 
@@ -152,29 +152,11 @@ A snapshot saves the complete assignment of all 16 pads (which PC set is assigne
 | **Load** | Restores pad assignments from the snapshot |
 | **Delete** | Removes snapshot from storage |
 
-The active snapshot is highlighted in the list and its name appears in the header. Snapshots are persisted in `SYCORE_LPP_SNAPSHOTS` (localStorage).
+The active snapshot is highlighted in the list and its name appears in the header. Snapshots are remembered.
 
 **Old 8-pad snapshots** are automatically migrated to 16 pads (padded with empty entries) on load.
 
 ---
-
-## MIDI Listener
-
-A dedicated raw MIDI listener runs independently of the main CC listener. It monitors all inputs and resolves mapped param names:
-
-| Param pattern | Trigger |
-|--------------|---------|
-| `lpp_set_N` | Triggers Performance Set pad N (fires on note-on or CC > 0) |
-| `lpp_loop_N` | Toggles Loop Pad N (play/stop) |
-| `lpp_bt_N` | Plays backing track N |
-| `lpp_mix_DeviceName` | Sets device volume to the CC value |
-| `lpp_playstop` | Toggles playlist play/stop |
-
-LED feedback is sent for all `lpp_set_N` and `lpp_loop_N` mappings: **green** = active/playing, **amber** = inactive/stopped. The active state for loop pads is tracked in `livePadStore.loopActivePads` and watched by the controller manager.
-
-
----
-
 ## Tips
 
 - **Set order matters:** Pad 1 should be your opener set — it's the first pad a controller will hit if mapped sequentially.

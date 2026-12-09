@@ -28,7 +28,7 @@ The **Chord Progression Sequencer** is a dedicated step-based engine for buildin
 
 Click the **Chord Prog** button in the SY.CORE toolbar (or the relevant trigger in your performance layout). The panel opens as a floating window at **z-index 700**, above most other panels.
 
-The panel can be **minimised** (title bar only) without stopping playback, and can be dragged and resized freely on screen. Its position and size are saved to `localStorage` and restored on next open.
+The panel can be **minimised** (title bar only) without stopping playback, and can be dragged and resized freely on screen. Its position and size are remembered.
 
 ---
 
@@ -43,7 +43,7 @@ The panel can be **minimised** (title bar only) without stopping playback, and c
 | Control | Description |
 |---------|-------------|
 | **Bar:Beat:16th display** | Real-time position counter driven by internal tick counter (384th-note resolution). Resets to `001:1:1` on stop. |
-| **Play / Stop** | Starts or stops the sequence. Tone.js transport is started on first play. |
+| **Play / Stop** | Starts or stops the sequence. |
 | **Steps ◀ / ▶** | Increase or decrease the active step count (1–16). Steps beyond the count are greyed out and skipped. |
 | **Chord \| Arp** | Toggles between simultaneous voicing and staggered arpeggio mode. |
 | **Rate** | Arp step interval for this slot. Ranges from 128th note to 8 bars, with dotted and triplet variants. Always visible — applies both when the slot is in Arp mode and when individual steps use a per-step Arp override. |
@@ -136,7 +136,7 @@ The Suggest tab shows up to 18 common chord types — maj, min, 7, maj7, m7, dim
 **FAVORITE CHORDS**
 
 
-Collect your favorite chords and assign to any slot later. Click the **Favorite** button on any built chord in the Chord Builder or Suggest tab to save it to your favorites list (stored in IndexedDB). The Favorites tab lists all saved chords with preview and assign buttons.
+Collect your favorite chords and assign to any slot later. Click the **Favorite** button on any built chord in the Chord Builder or Suggest tab to save it to your favorites list (kept in this browser). The Favorites tab lists all saved chords with preview and assign buttons.
 
 **MIDI IN**
 1. Click **Start Listening** — a pulsing indicator confirms the listener is active.

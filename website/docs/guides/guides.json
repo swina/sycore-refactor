@@ -280,12 +280,6 @@
           "label": "Live Timeline",
           "file": "SYCORE_LIVE_TIMELINE",
           "desc": "Arrangement timeline — segments, MIDI and tempo markers"
-        },
-        {
-          "id": "step-sequencer",
-          "label": "Step Sequencer",
-          "file": "SYCORE_STEP_SEQUENCER",
-          "desc": "Style-based algorithmic sequencer, 8 slots"
         }
       ]
     },

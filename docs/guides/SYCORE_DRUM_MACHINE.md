@@ -397,16 +397,9 @@ Triggers respond to Note On or any CC value > 0. Sequence switches are quantized
 
 ---
 
-## Persistence
+## Saved
 
-| Data | Storage | Survives reload |
-|------|---------|-----------------|
-| All 8 sequences (steps, velocity, accent, ratchet, lengths) | `localStorage` | ✔ |
-| Sound assignments per sequence per track | `localStorage` (blob keys in IndexedDB) | ✔ |
-| FX settings (pan, pitch, tone, reverb, delay) per track per sequence | `localStorage` | ✔ |
-| BPM, Swing, Repeater settings | `localStorage` | ✔ |
-| Presets | `localStorage` | ✔ |
-| Panel position / size / minimized | `localStorage` | ✔ |
+Everything here is saved in this browser and restored when you reopen SY.CORE; [Backup & Restore](./SYCORE_SESSION_MANAGER.md) includes it.
 
 ---
 
@@ -414,6 +407,6 @@ Triggers respond to Note On or any CC value > 0. Sequence switches are quantized
 
 - [Audio Capture](./SYCORE_AUDIO_CAPTURE.md) — recorder driven by REC SYNC
 - [Samples Machine](./SYCORE_LOOP_MACHINE.md) — pad-based loop playback with DrumMachine automation controls
-- [Step Sequencer](./SYCORE_STEP_SEQUENCER.md) — melodic MIDI sequencing engine
-- [MIDI Mapping](./SYCORE_MIDI_MAPPING.md) — managing learned CC mappings
+- [Sequencer](./SYCORE_SEQUENCER.md) — Main / Bass / Arp lanes, the melodic sequencer
+- [Controller Designer](./SYCORE_MIDI_CONTROLLER_DESIGNER.md) — your controllers and what each control does
 - [Freesound Browser](./SYCORE_FREESOUND_BROWSER.md) — loading samples from freesound.org

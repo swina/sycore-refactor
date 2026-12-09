@@ -64,17 +64,4 @@ Values: **100** = a whole new pattern (default), **25** = a quarter, **0** = not
 - **Seq Free (Rig):** the Sequencer ignores the Chord Prog's notes, stop and section changes.
 - **P1 / P2 → Map (Ableton Live):** the generated values also move Map · Live Instruments slots, with a row per track in the **→ Map** modal. SY.CORE Link 1.8 is needed for the tracks the Map isn't driving.
 
-## References
-
-| What | File |
-| --- | --- |
-| User guide | [Sequencer](./SYCORE_SEQUENCER.md) (§5.3 Generating a Pattern, §5.5 P1–P8) |
-| Engine: Generate, the Rig's GEN, Vary | `src/core/engines/sequencer.js` (`_generateSequence`, `_generateFresh`, `_rigGenerate`) |
-| Rhythm (Wgt / Eucl / Rnd) | `src/lib/seq-gen/rhythm.ts` |
-| Melody (Line / Classic) | `src/lib/seq-gen/melody.ts` |
-| Harmony and Arpeggio | `src/lib/seq-gen/harmony.ts` |
-| Chords / Alt | `src/lib/seq-gen/chords.ts` |
-| P1–P8 RND% | `src/lib/seq-gen/params.ts` |
-| P1–P8 → Targets | `src/lib/seq-param-targets.ts`, `src/stores/useSeqParamTargetsStore.ts` |
-| Vary / Mutate | `src/lib/seq-gen/mutate.ts` |
-| Phase plan | `docs/plans/sequencer-generation.md` |
+See also: [Sequencer](./SYCORE_SEQUENCER.md).

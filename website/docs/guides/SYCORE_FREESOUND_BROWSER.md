@@ -99,7 +99,7 @@ Dispatches a `freesound-add-to-playlist` custom event with the track metadata. T
 4. Optionally type a BPM override — if left blank, the BPM is taken from Freesound's acoustic analysis or not set
 5. Click **Assign** to confirm
 
-The assignment dispatches a `loop-pad-assign` custom event. The **Live Performance Pad** writes it to localStorage immediately so it survives page reload. The sound resolves from the local cache on playback if it has been downloaded; otherwise it streams from the Freesound preview URL.
+The **Live Set** keeps the assignment at once, so it survives a reload. The sound resolves from the local cache on playback if it has been downloaded; otherwise it streams from the Freesound preview URL.
 
 > Clicking **Pad** again on the same sound before assigning cancels the picker.
 
@@ -113,7 +113,7 @@ Right-click any slot button in the pad picker to open the MIDI learn context men
 2. A BPM picker appears inline — pre-filled with the sound's analysed BPM or the current global BPM
 3. Adjust BPM if needed, then click **Send**
 
-The browser fetches the full preview blob (or uses the local cache), then dispatches a `freesound-send-to-capture` event with the blob, metadata, and BPM. The **Audio Capture** panel loads it as a new recording and runs automatic loop-point discovery.
+The browser fetches the full preview blob (or uses the local cache), then sends it, with its name and BPM, to **Audio Capture**: the panel panel loads it as a new recording and runs automatic loop-point discovery.
 
 When a BPM is confirmed, the global BPM is updated everywhere: `arpStore.arpBpm` (footer display and arpeggiator), `midiStore.currentBpm`, and the MIDI clock output.
 
@@ -123,7 +123,7 @@ When a BPM is confirmed, the global BPM is updated everywhere: `arpStore.arpBpm`
 
 ## Local Cache
 
-Sounds can be downloaded and stored locally in the browser's IndexedDB — they load instantly on next use and play back even without internet access.
+Sounds can be downloaded and stored in the browser — they load instantly on next use and play back even without internet access.
 
 ### Downloading a sound
 
@@ -142,38 +142,9 @@ Deleting a sound revokes its blob URL and removes the IDB entry. The count badge
 
 ### Removing a cached sound
 
-Click the **Trash** icon in the Local view action buttons. The entry is deleted from IndexedDB immediately.
+Click the **Trash** icon in the Local view action buttons. The sound is deleted from the browser at once.
 
 ---
-
-## Integration Map
-
-| Event dispatched | Consumer | Effect |
-|-----------------|----------|--------|
-| `freesound-add-to-playlist` | `TracksPlayer.vue` | Appends sound to active playlist |
-| `loop-pad-assign` | `LivePerformancePad.vue` | Writes track to localStorage slot |
-| `freesound-send-to-capture` | `AudioCapture.vue` | Loads blob as new recording, sets BPM |
-
-The `loop-pad-assign` event carries `{ padIdx, track }` where `track` is `{ id, label, url, author, duration, bpm? }`. The Live Performance Pad resolves playback via `useFreesoundCache.resolveUrl(id, url)` — returning the cached blob URL if available, otherwise the streaming URL.
-
----
-
-## Local Cache — Technical Notes
-
-Cached sounds are stored in IndexedDB under the `freesound_cache` object store. Each entry contains:
-
-| Field | Content |
-|-------|---------|
-| `id` | Track ID e.g. `freesound_123456` |
-| `blob` | Full audio blob (MP3) |
-| `name` | Sound title |
-| `author` | Freesound username |
-| `duration` | Seconds |
-| `size` | Bytes |
-| `downloadedAt` | ISO timestamp |
-
-The `useFreesoundCache` composable maintains a reactive `cachedIds` Set at module level — it survives component unmount/remount cycles so the cache state is always in sync across the app without re-querying IDB on every open.
-
 ---
 
 ## Keyboard Shortcut

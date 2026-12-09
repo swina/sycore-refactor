@@ -103,7 +103,6 @@ Creative continuity: You can switch from composition (STUDIO DEV) to execution (
 | [DECK](./SYCORE_INSTRUMENT_COCKPIT.md) | Performance console — controllers, apps and instruments |
 | [Live Set](./SYCORE_LIVE_PERFORMANCE_PAD.md) | Pad-based panel for sounds and sequences on stage |
 | [Live Timeline](./SYCORE_LIVE_TIMELINE.md) | Arrangement timeline — segments, MIDI and tempo markers |
-| [Step Sequencer](./SYCORE_STEP_SEQUENCER.md) | Style-based algorithmic sequencer, 8 slots |
 
 ## Platform
 

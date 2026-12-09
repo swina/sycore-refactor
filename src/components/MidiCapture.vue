@@ -1,4 +1,5 @@
 <script setup>
+import { STEP_SEQUENCER_ENABLED } from '@/constants/features'
 import { ref, watch, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { X, Minus, Download, RotateCcw, Play, Square, Scissors, SendHorizonal, Trash2, Magnet, Music, Repeat } from 'lucide-vue-next'
 import { buildMidiFile, parseMidiFile, downloadBlob } from '@/lib/midi-file'
@@ -1910,9 +1911,9 @@ onUnmounted(() => {
               <option v-for="g in QUANTIZE_GRIDS" :key="g[0]" :value="g[0]">{{ g[1] }}</option>
             </select>
 
-            <!-- Send to Sequencer -->
+            <!-- Send to Sequencer (the parked Step Sequencer only: off with it) -->
             <button
-              v-if="phase === 'review'"
+              v-if="STEP_SEQUENCER_ENABLED && phase === 'review'"
               @click="sendToSequencer"
               :disabled="croppedNotes.length === 0"
               class="px-3 py-1.5 bg-purple-600 text-[9px]text-white rounded-lg hover:bg-purple-500 transition-all font-bold text-xs uppercase tracking-widest flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"

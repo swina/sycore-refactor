@@ -18,7 +18,7 @@ effective BPM mid-playback.
 - **BPM display**: live `midiStore.currentBpm`
 - **Active segment name**: shown while a segment is playing
 - **Transport controls**: Stop (■) | Play/Pause (▶/⏸) buttons
-- **Position counter**: `bars:beats` format (e.g. `9:3`) — shows current bar and beat, driven by `timelineBpm`
+- **Position counter**: `bars:beats` format (e.g. `9:3`) — shows the current bar and beat at the timeline's BPM
 - **Close button**
 
 ### Toolbar (Timeline tab only)
@@ -51,7 +51,7 @@ Both columns show BPM, labels, values, and position timestamps.
 
 ## Segments
 
-Segments play in their defined order — when the playhead enters a segment's bounds, that track begins playing at the corresponding `segStart` offset.
+Segments play in their defined order — when the playhead enters a segment's bounds, that track begins playing from the segment's start offset.
 
 ### Adding a Segment
 
@@ -73,38 +73,30 @@ The fallback handles tracks that were added to the playlist before BPM was part 
 
 ## Markers
 
-Markers fire at their `position` (seconds) as the playhead passes them. Each marker is fired exactly once per playback pass, tracked in the `_fired` Set. On loop restart, `_fired` is cleared so all markers re-arm.
+Markers fire as the playhead passes them, once per pass. When the timeline loops, every marker fires again.
 
 ### Marker Types
 
-| Type | Label | Value Input | Effect |
-|---|---|---|---|
-| `tempo` | Change Tempo | BPM (20–300) | Sets `arpStore.arpBpm`, `midiStore.currentBpm`, `midiStore.setBpm()`, dispatches `bpm-update` |
-| `perf-set` | Select Perf Set Pad | Pad 1–16 (index 0–15) | Dispatches `timeline-trigger-perf-set` → LPP calls `triggerSetPad(idx)` |
-| `load-perf-set` | Load Performance Set | Dropdown of saved sets | Dispatches `timeline-load-perf-set` with `setId` → LPP calls `recallSet(set)` directly |
-| `crossfade` | CrossFade | Duration (ms) | Dispatches `playlist-mutate { key: 'crossfadeSec', value: ms/1000 }` to BTP |
-| `program-change` | Program Change (PC) | PC 0–127 + Device + Channel | Sends Bank Select (CC0/CC32) + PC to the selected MIDI output port |
-| `seq-start` | Start Sequencer | — | Dispatches `toggle-sequencer { play: true, source: 'timeline' }` |
-| `seq-stop` | Stop Sequencer | — | Dispatches `toggle-sequencer { play: false, source: 'timeline' }` |
-| `transport-start` | MIDI Sync Start | — | Sets `_lastTransportWasPlay = true`, calls `midiStore.sendStart()` |
-| `transport-stop` | MIDI Sync Stop | — | Sets `_lastTransportWasPlay = false`, calls `midiStore.sendStop()` |
-| `clock-start` | Start Clock (ticks only) | — | Calls `midiStore.startClock()` — sends 0xF8 ticks only, no 0xFA |
-| `clock-stop` | Stop Clock (ticks only) | — | Calls `midiStore.stopClock()` |
-| `cp-start` | Start Chord Prog | Slot (A–H) + Chain toggle | Dispatches `cp-start` event — starts chord progression playback with optional slot/chain extras |
-| `cp-stop` | Stop Chord Prog | — | Dispatches `cp-stop` event |
-| `cp-select-pattern` | Select Chord Prog Slot | Slot (A–H) | Dispatches `cp-slot-select` event |
+| Marker | Value | What it does |
+|---|---|---|
+| **Change Tempo** | BPM (20–300) | Sets the global BPM |
+| **Select Perf Set Pad** | Pad 1–16 | Triggers that pad of the Live Set, as if you pressed it |
+| **Load Performance Set** | A saved set | Loads that Performance Set directly (no pad needed) |
+| **CrossFade** | Duration (ms) | Sets the Backing Track Player's crossfade |
+| **Program Change (PC)** | PC 0–127 + device + channel | Sends Bank Select + Program Change to the device |
+| **Start / Stop Sequencer** | — | Starts / stops the Sequencer |
+| **MIDI Sync Start / Stop** | — | Sends MIDI Start (with clock) / Stop to your devices |
+| **Start / Stop Clock (ticks only)** | — | Sends / stops the MIDI clock, without Start / Stop |
+| **Start Chord Prog** | Slot (A–H) + Chain | Starts the Chord Prog, from that slot, chained or not |
+| **Stop Chord Prog** | — | Stops the Chord Prog |
+| **Select Chord Prog Slot** | Slot (A–H) | Selects the Chord Prog's slot |
 
-### `perf-set` vs `load-perf-set`
-
-- **`perf-set`** triggers a pad slot (0–15) on the Live Performance Pad. The set must already be assigned to that pad.
-- **`load-perf-set`** loads a saved performance set directly by its persisted ID from `SYCORE_PC_PERFORMANCE_SETS` in localStorage. No pad assignment required — `recallSet()` is called directly.
 
 ### Program Change Browser
 
-When adding a `program-change` marker with a device that has a preset catalog entry and a **Browse** button appears.
+When you add a **Program Change** marker for a device with a preset catalog, a **Browse** button appears.
 
-The PC Preset Browser loads bank and lets the user select a sound by name.  
-On selection: computes the PC number from `program_base`, stores `msb` / `lsb` / `soundName`.
+It lists the device's banks: pick a sound by name, and the marker gets its bank and program number.
 
 ---
 
@@ -112,85 +104,13 @@ On selection: computes the PC number from `program_base`, stores `msb` / `lsb` /
 
 ### Rules
 
-1. **Stop** always sends MIDI STOP (0xFC) — regardless of whether a `transport-start` marker had fired
-2. **Pause** always sends MIDI STOP (0xFC)
-3. **Resume from Pause**: if `_lastTransportWasPlay === true` (a `transport-start` marker had fired before the pause point), re-sends `midiStore.sendStart()` (0xFC reset → 0xFA start + clock)
-4. **Timeline end** (non-loop): sends MIDI STOP
-5. **Loop restart**: resets `_lastTransportWasPlay = false`; no automatic transport message is sent
-6. **`transport-start` / `transport-stop` markers are the only way** to auto-send MIDI START during playback
+1. **Stop** and **Pause** always send MIDI Stop.
+2. **Resume after Pause** sends MIDI Start again, if a *MIDI Sync Start* marker had fired before the pause.
+3. **The timeline's end** (not looping) sends MIDI Stop.
+4. **A loop restart** sends nothing: put *MIDI Sync Stop / Start* markers near the loop's edges if your devices need to restart.
+5. **MIDI Sync Start / Stop markers are the only way** to send MIDI Start during playback.
 
-### `transport-start` vs `clock-start`
 
-| Marker | MIDI bytes sent | Use case |
-|---|---|---|
-| `transport-start` | 0xFC (reset) → 10ms → 0xFA (start) + 0xF8 ticks | Full sync; device needs START to lock to clock |
-| `clock-start` | 0xF8 ticks only | Device already started; just re-enable the clock |
 
-### BTP Integration and `source: 'timeline'`
-
-The timeline passes `source: 'timeline'` in every `playlist-play` event. BTP's transport sync
-watcher (`watch(isPlaying)`) checks `triggerSource.value === 'timeline'` and skips auto-sync,
-preventing double transport messages when the timeline controls BTP playback.
-
-Without this guard, a `transport-start` marker firing 10 seconds into a set would race with BTP's
-own `sendStart()` triggered by track playback starting.
-
-## Playback Engine
-
-```
-play()
-  └─ requestAnimationFrame(_tick)
-
-_tick():
-  timelinePos = _posAtStart + (performance.now() - _startedAt) / 1000
-  ├─ check end → stop() or loop restart
-  ├─ auto-scroll canvas (keeps playhead 35% from right edge)
-  ├─ _checkSegments()   → fires playlist-play + BPM sync
-  └─ _checkMarkers()    → fires each marker once (guarded by _fired Set)
-       └─ requestAnimationFrame(_tick)
-```
-
-### Seeking
-
-Click anywhere on the time ruler to seek. If currently playing:
-- `_posAtStart` and `_startedAt` are reset to the new position
-- All markers and segments before the new position are added to `_fired` (will not re-fire)
-
-### Loop
-
-When `loopTimeline` is true and the playhead reaches the end of the last segment:
-- `timelinePos` resets to 0
-- `_posAtStart` and `_startedAt` reset
-- `_fired` is cleared (all markers re-arm)
-- `_lastTransportWasPlay` resets to `false`
 
 ---
-
-## Event Bus API
-
-All events are dispatched and consumed via `window.dispatchEvent` / `window.addEventListener`.
-
-### Dispatched by LiveTimeline
-
-| Event | Detail | Consumer |
-|---|---|---|
-| `playlist-play` | `{ idx, playlist, crossfade, source: 'timeline' }` | BackingTrackPlayer |
-| `playlist-seek` | `ratio` (0–1) | BackingTrackPlayer |
-| `toggle-backing-track` | `{ play: false }` | BackingTrackPlayer (stop only) |
-| `playlist-mutate` | `{ key: 'crossfadeSec', value: sec }` | BackingTrackPlayer |
-| `bpm-update` | `{ bpm }` | AppFooter, ArpPanel, global listeners |
-| `toggle-sequencer` | `{ play, source: 'timeline' }` | StepSequencer |
-| `timeline-trigger-perf-set` | `{ idx }` | LivePerformancePad |
-| `timeline-load-perf-set` | `{ setId }` | LivePerformancePad |
-
-### Consumed by LiveTimeline
-
-None — the timeline only dispatches; it does not listen to external events.
-
----
-
-## Known Constraints
-
-- **Segment `segStart`/`segEnd`**: sub-region playback is passed to BTP via `playlist-play`; actual track seek support depends on BTP implementing the seek offset.
-- **Performance set loading**: `recallSet()` in LivePerformancePad is called synchronously; any async loading (e.g., large soundfonts) is not awaited by the timeline.
-- **Loop + MIDI transport**: On loop restart, no MIDI STOP/START pair is automatically sent. Place explicit `transport-stop` and `transport-start` markers near the loop boundary if devices need resync.

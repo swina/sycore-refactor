@@ -42,7 +42,7 @@ Some devices (e.g. Roland S-1) send note-on events that arrive as a pair — the
 
 ### Time Sync to First Note
 
-The internal clock (`recordingStartTs`) is set on the **first** note-on received, not when you press Capture. This means there is no leading silence in the captured session regardless of how long you wait before playing.
+The recording's time starts at the **first** note received, not when you press Capture. This means there is no leading silence in the captured session regardless of how long you wait before playing.
 
 ### Live Pitch Range
 
@@ -145,38 +145,18 @@ The orange range handles (IN ▲ and OUT ▲) are also editable as text — type
 
 Playback is routed as a **MIDI Flow app source** ("Piano Roll") instead of picking a MIDI output device directly in the panel. Drop the "Piano Roll" node onto the MIDI Flow canvas and cable it to a destination, or leave it unwired to broadcast to every enabled output.
 
-### Playback Engine
-
-Uses `setTimeout` chains (one per note) rather than Web Audio clock, giving browser-accurate timing for the note density of typical MIDI captures. A `requestAnimationFrame` loop drives the playhead animation and auto-scroll independently.
 
 ---
 
 ## Quantize (1/16)
 
-Snaps every note's `startTime` to the nearest 1/16 subdivision relative to the recording start. Calculated as `Math.round(relativeMs / sixteenthMs) * sixteenthMs`.
+Moves every note's start to the nearest 1/16, counted from the recording's start.
 
 ---
 
 ## Crop to Range
 
-Keeps only notes whose `startTime` falls between the IN and OUT handles. After cropping:
-- `rangeStartMs` resets to 0.
-- `rangeEndMs` is set to the end of the last note.
-- The piano roll redraws to the new, shorter view.
-
----
-
-## Send to Sequencer
-
-Converts the cropped notes into Step Sequencer steps and emits `sendToSequencer`:
-
-1. **Step count:** Rounded to the nearest multiple of 16, between 16 and 64, based on the range duration.
-2. **Step mapping:** For each step time slot, find all notes that start within that slot. If multiple notes land in one step, they become a chord (`notes: [pitch1, pitch2, …]`).
-3. **Gate:** Average note duration as a percentage of the step duration (5–100%).
-4. **Velocity:** Average velocity of notes in the step.
-5. **Empty steps:** `{ active: false }`.
-
-The resulting payload is ready for the Step Sequencer to load directly.
+Keeps only the notes that start between the IN and OUT handles. After cropping, the range starts at 0 and ends with the last note, and the piano roll shows the new, shorter view.
 
 ---
 
@@ -199,33 +179,31 @@ Each extraction is a Session take: the slot / banks replaced can be restored. Qu
 
 ## MIDI Export
 
-Exports the cropped range as a standard MIDI file (`.mid`) via `buildMidiFile()` from `@/lib/midi-file`. Notes are time-normalized so the first note starts at tick 0. The file uses the current BPM as the tempo header.
+Exports the cropped range as a standard MIDI file (`.mid`). Notes are time-normalized so the first note starts at tick 0. The file uses the current BPM as the tempo header.
 
 ---
 
 ## Timeline Bars
 
-The 4-bar timeline (top right of the controls bar) shows recording/playback progress. It sweeps left-to-right using `performance.now()`, driven by the current BPM. The bars selector (`1 / 2 / 4 / 8`) changes the total sweep duration. This is purely visual feedback; it does not affect recording length.
+The 4-bar timeline (top right of the controls bar) shows recording/playback progress. It sweeps left to right at the current BPM. The bars selector (`1 / 2 / 4 / 8`) changes the total sweep duration. This is purely visual feedback; it does not affect recording length.
 
 ---
 
 ## Zoom
 
-Horizontal zoom (`zoomX`, range 0.25×–8×) scales `PX_PER_SIXTEENTH` (20px at ×1). At ×1 and 120 BPM, one 1/16 note = 20px wide. Increasing zoom expands the canvas width via `reviewCanvasWidth` computed from total content duration × pixels-per-ms.
+Horizontal zoom, 0.25× to 8×: at ×1 a 1/16 note is 20 px wide. Zooming in widens the piano roll; scroll to move along it.
 
 ---
 
-## Persistence
+## Saved
 
-`useCaptureStore` persists `frozenNotes`, `phase`, `rangeStartMs`, and `rangeEndMs` across panel open/close cycles. On re-mount, if phase is `review` and notes exist, the piano roll redraws immediately.
-
-The store is cleared only on explicit **Reset**.
+The capture stays when you close and reopen the panel; it is cleared only by **Reset**.
 
 ---
 
 ## Tips
 
-- **Capture timing:** Notes are timestamped at the OS level (`Date.now()`) so BPM has no effect on when notes are recorded — only on how they are displayed and how the grid is drawn.
+- **Capture timing:** Notes are timestamped as they arrive, so BPM has no effect on when notes are recorded — only on how they are displayed and how the grid is drawn.
 - **Chord detection:** The Send to Sequencer function groups overlapping notes into a single step automatically — you don't need to pre-edit for chords.
 - **Precise crop:** Set the OUT handle just after the last desired note rather than at the exact note end, because range filtering uses `note.startTime < re` (notes starting before OUT are included).
 - **Dedup quirk:** The 2 ms hardware dedup window is intentionally tight. Legitimate chord notes played on the same keyboard arrive 2+ ms apart due to key scanning latency.

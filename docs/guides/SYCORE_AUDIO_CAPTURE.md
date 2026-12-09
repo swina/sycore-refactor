@@ -19,20 +19,8 @@
 | **Recording** | Same oscilloscope + red REC dot | Active (turns red when clipping) |
 | **Playback / Edit** | Recorded waveform with loop handles | Hidden |
 
-The component manages state through `isMonitoring`, `isRecording`, and `isPlaying` refs. All three can only be active one at a time in practice.
+Only one of the three is active at a time.
 
-### Web Audio Pipeline
-
-```
-getUserMedia → MediaStreamSource → AnalyserNode → (level meter + canvas)
-                                 ↓
-                           MediaRecorder → chunks[] → Blob → blobURL
-                                                             ↓
-                                              AudioElement 1 ─┬─→ GainNode 1 ─┐
-                                              AudioElement 2 ─┴─→ GainNode 2 ─┴→ destination
-```
-
-Dual audio elements (`audioRef1` / `audioRef2`) plus two gain nodes enable **crossfade looping** — when the playhead nears the loop end, the second element begins playing from the loop start while the first fades out.
 
 ---
 
@@ -47,13 +35,13 @@ Dual audio elements (`audioRef1` / `audioRef2`) plus two gain nodes enable **cro
 | **RESET** | Clears everything and restarts monitoring |
 | **MIDI Sync** | Arms recording; fires automatically on first incoming MIDI note |
 
-When `hasBackingTrack` prop is true, starting a recording also sends `toggle-backing-track` to start the backing track player in sync.
+With a backing track loaded, starting a recording also starts the Backing Track Player, in sync.
 
 **MIDI learn:** Right-click the REC button to assign any CC or note via `audioCapture_record` param name.
 
 ### Auto-add to Playlist
 
-Toggle the **PL** button in the device bar to automatically send every completed recording to the backing track playlist (dispatches `playlist-add-from-capture` with URL, label, duration, and current BPM).
+Toggle the **PL** button in the device bar to automatically send every completed recording to the backing track playlist (with its name, length and the current BPM).
 
 ### Append Mode
 
@@ -121,12 +109,12 @@ A row of measure bars sits above the waveform canvas. Each bar sweeps left-to-ri
 
 | Mode | Trigger | Progress source |
 |------|---------|-----------------|
-| **Sync** | Automatic when playing or recording | Locked to `currentPlaybackTime` — accurate to the playhead |
+| **Sync** | Automatic when playing or recording | Locked to the playhead |
 | **Manual** | User-controlled | A dedicated ▶/■ button starts and stops the sweep independently of audio transport — useful for counting bars during live monitoring |
 
 In **Manual** mode a small Play/Stop button appears next to the mode selector. Clicking it starts or stops the bar sweep without affecting the recording or playback state.
 
-**Bars selector:** `1 / 2 / 4 / 8 / 16` — sets the number of measures in one sweep cycle. Persisted in localStorage (`S1_CAPTURE_TIMELINE_MEASURES`).
+**Bars selector:** `1 / 2 / 4 / 8 / 16` — sets the number of measures in one sweep cycle. Remembered.
 
 ---
 
@@ -137,7 +125,7 @@ In **Manual** mode a small Play/Stop button appears next to the mode selector. C
 | **MP3** | Exports the selected loop region as 192kbps MP3 (via `@breezystack/lamejs`) |
 | **Save (WAV / WebM)** | If the loop is cropped: exports a 16-bit WAV; otherwise the raw WebM/OGG. A companion `.s1loop.json` sidecar is downloaded alongside it (see below). |
 | **+PL (Nx)** | Sends the cropped region to the backing track playlist (with repeat count) |
-| **→ Loop Pad** | Opens the Loop Pad assignment modal — crop is encoded as WAV, cached in IndexedDB, and assigned to the chosen pad in Live Performance Pad |
+| **→ Loop Pad** | Opens the Loop Pad assignment modal — the crop is saved as WAV in the browser and assigned to the chosen pad of the Live Set |
 | **Import** | Loads any MP3/OGG/WAV file as the "recording" for editing/re-export. Drop a `.s1loop.json` sidecar to restore loop points without reloading audio. |
 
 ### Loop Point Sidecar (`.s1loop.json`)
@@ -165,7 +153,7 @@ Clicking **→ Loop Pad** opens a 4×4 modal grid showing all 16 pads with their
 - If the target pad is already occupied, an amber **overwrite** badge appears as a warning.
 - A summary line at the bottom describes the outcome (`→ replaces "…"` or `→ Pad N (empty)`).
 
-After confirming, the cropped audio is encoded as WAV, cached in IndexedDB (so the pad survives page reload), and dispatched via `loop-pad-assign` to Live Performance Pad.
+After confirming, the cropped audio is saved as WAV in the browser (so the pad survives a reload) and assigned to the Live Set's pad.
 
 ### Normalization
 
@@ -185,19 +173,6 @@ The **NORM** button in the footer normalizes the current recording in-place. Bef
 > Set CEIL to −0.1 dBFS for the loudest possible result. Use a less aggressive GATE (e.g. −80 dBFS) if the recording has intentionally quiet sections you don't want gated out.
 
 ---
-
-## Crossfade Looping — Technical Detail
-
-When `isLooping` is true and the active audio element reaches `loopEnd - crossfadeDur`:
-1. The **inactive** element is seeked to `loopStart` and played.
-2. A Web Audio `linearRampToValueAtTime` fades the active gain from 1 → 0 and the inactive from 0 → 1 over `crossfadeDur` seconds.
-3. After the fade, the old active element is paused and the reference swaps.
-4. `isCrossfading` flag prevents re-triggering until the swap completes.
-
-This produces gapless looping for sample-accurate material when crossfade = 0, or smooth blended loops when crossfade > 0.
-
----
-
 ## Footer Recording Indicator
 
 Whenever Audio Capture is actively recording, a pulsing red **REC** badge appears in the app footer — visible even when the Audio Capture panel is closed or minimised. Clicking the badge opens the Audio Capture panel. The badge reflects any recording trigger: direct panel use, backing-track sync, or Loop Pad REC SYNC.
@@ -206,7 +181,7 @@ Whenever Audio Capture is actively recording, a pulsing red **REC** badge appear
 
 ## MIDI Mapping
 
-The `audioCapture_record` param name can be mapped to any CC or Note via right-click on the REC button. When triggered, it calls `handleRecordClick()` which respects the current armed/recording state:
+Right-click the REC button to map it to any CC or Note (MIDI Learn). When triggered, it acts like a click on REC, from the current state:
 
 - If idle → start (or arm if MIDI sync enabled)
 - If armed → cancel arm

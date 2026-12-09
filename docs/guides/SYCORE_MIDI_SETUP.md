@@ -105,7 +105,7 @@ Click a device node to reveal its inline controls, right on the canvas:
 | **TRSP** | Forward Start / Stop / Continue messages |
 | **NOTE** | Forward note data |
 | **CC** | Forward Control Change messages |
-| **PC** | Enable Program Change dispatch |
+| **PC** | Let Program Change messages through |
 | **IN ch** | `OMNI` or a fixed 1–16 |
 | **OUT ch** | `OMNI`/pass-through or a fixed 1–16 |
 

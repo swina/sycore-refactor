@@ -18,7 +18,7 @@ Click the image icon in the DECK title bar to upload any image as the panel's ba
 
 ### Performance Sets
 
-DECK includes a **Save/Recall Performance Set** button in its bottom bar. This saves and restores the current instrument patches and device configuration using the same `usePerformanceSets` composable as the Multi Sound panel — useful for switching between complete patch configurations mid-performance.
+DECK includes a **Save/Recall Performance Set** button in its bottom bar. This saves and restores the current instrument patches and device configuration the same Performance Sets as the Multi Sound panel — useful for switching between complete patch configurations mid-performance.
 
 ---
 
