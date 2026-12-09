@@ -624,6 +624,7 @@ export class MidiService {
       const outConfig = this.routingConfig?.registrations[virtName];
       if (!outConfig || !outConfig.outEnabled) return;
       if (outConfig.midiThru === false) return;
+      if (this.thruClaimed(inputName, virtName, data)) return;
 
       const isRoutedByMatrix = targetsFromMatrix ? targetsFromMatrix.has(virtName) : false;
       const hasMappings = !!targetsFromMatrix && targetsFromMatrix.size > 0;
@@ -747,7 +748,45 @@ export class MidiService {
       getSequencerPlaying,
       getOutputRouteFilter,
       onSent,
+      isThruClaimed: (from, to, data) => this.thruClaimed(from, to, data),
     });
+  }
+
+  // ── Thru claim: an app taking over a device→device Thru cable (the MIDI Looper's Thru) ──
+  private thruClaim: ((inputName: string, outputName: string, data: Uint8Array) => boolean) | null = null;
+  /**
+   * While set, a Thru cable's message the claim returns true for is not forwarded (the claimer plays it
+   * itself, e.g. on another channel). Only note-ons and the sustain pedal are asked: note-offs always pass
+   * (a note started before the claim must end). null: none.
+   */
+  setThruClaim(fn: ((inputName: string, outputName: string, data: Uint8Array) => boolean) | null): void {
+    this.thruClaim = fn;
+  }
+  private thruClaimed(from: string, to: string, data: Uint8Array): boolean {
+    if (!this.thruClaim) return false;
+    const type = data[0] & 0xf0;
+    const noteOn = type === 0x90 && data[2] > 0;
+    const pedal = type === 0xb0 && data[1] === 64;
+    if (!noteOn && !pedal) return false;
+    try { return this.thruClaim(from, to, data); } catch { return false; }
+  }
+  /**
+   * An app that plays a device's keys through (Keyboard Split…): its note-on / pedal from input `inputName`
+   * taken over by the Thru claim when one of the app's cables goes to a device the claim holds — the app then
+   * skips it (the MIDI Looper's Thru plays it on its track's channel instead of the app's).
+   */
+  isAppInputClaimed(inputName: string, app: string, data: ArrayLike<number>): boolean {
+    if (!this.thruClaim || !inputName) return false;
+    const bytes = Uint8Array.from(data as ArrayLike<number>);
+    return this.getCableTargets(app).some(to => this.thruClaimed(inputName, to, bytes));
+  }
+  /** Two output names reach the same port: the same name, or a virtual instrument bound to the other / to the same port. */
+  samePort(a: string, b: string): boolean {
+    if (!a || !b) return false;
+    if (a === b) return true;
+    const pa = this.virtualOutputPorts.get(a) ?? a;
+    const pb = this.virtualOutputPorts.get(b) ?? b;
+    return pa === pb;
   }
 
   // ══════════════════════════════════════════════════════════════════════════

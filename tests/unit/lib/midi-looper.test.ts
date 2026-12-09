@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { presetLabel, partChannel, normalizeParts, barMeter, PARTS, trackLabel, barBeatSix, loopStartOf, freeSteps, buildLoop, eventsInStep, loopPos, loopSummary, normalizeConfig, isLoop } from '@/lib/midi-looper'
+import { presetLabel, partChannel, normalizeParts, barMeter, PARTS, trackLabel, barBeatSix, loopStartOf, freeSteps, buildLoop, eventsInStep, loopPos, loopSummary, normalizeConfig, isLoop,
+  syncSteps, syncNext, nextLpBars, normalizeSettings, LP_BARS_COLOR } from '@/lib/midi-looper'
 
 describe('MIDI Looper — loops', () => {
   it('starts on the bar of the first note (a note just ahead of a bar belongs to it)', () => {
@@ -91,5 +92,27 @@ describe('MIDI Looper — loops', () => {
     expect(barMeter(16 * 6, 128, 4).join(' ')).toBe('green green green amberFlash')
     expect(L(16 * 8, null)).toBe('greenFlash off off off off off off off')   // Free: the 9th bar starts over
     expect(L(16 * 9, null)).toBe('green greenFlash off off off off off off')
+  })
+})
+
+describe('looper settings', () => {
+  it('sync steps: beat 4, bar 16, 4 bars 64; unknown → bar', () => {
+    expect(syncSteps('beat')).toBe(4)
+    expect(syncSteps('bar')).toBe(16)
+    expect(syncSteps('phrase')).toBe(64)
+    expect(syncSteps('x')).toBe(16)
+    expect(syncNext('phrase')).toBe('the next 4 bars')
+  })
+  it('Launchpad bars cycle 4 → 8 → 16 → 4, colours green / amber / red', () => {
+    expect(nextLpBars(4)).toBe(8)
+    expect(nextLpBars(8)).toBe(16)
+    expect(nextLpBars(16)).toBe(4)
+    expect(nextLpBars(3)).toBe(8)
+    expect([LP_BARS_COLOR[4], LP_BARS_COLOR[8], LP_BARS_COLOR[16]]).toEqual(['green', 'amber', 'red'])
+  })
+  it('normalizeSettings: defaults for missing / bad values', () => {
+    expect(normalizeSettings(null)).toEqual({ sync: 'bar', lpBars: 4 })
+    expect(normalizeSettings({ sync: 'beat', lpBars: 16 })).toEqual({ sync: 'beat', lpBars: 16 })
+    expect(normalizeSettings({ sync: 'nope', lpBars: 5 })).toEqual({ sync: 'bar', lpBars: 4 })
   })
 })

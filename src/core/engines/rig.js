@@ -81,7 +81,7 @@ import { downloadBlob } from '@/lib/midi-file'
 import { useSyncStore } from '@/stores/useSyncStore'
 import { countIn, startCountIn, cancelCountIn } from '@/lib/count-in'
 import { useMidiLooper } from '@/core/engines/midi-looper'
-import { PART_LABELS as LOOPER_PARTS, loopSummary as looperSummary, trackLabel as looperTrackLabel } from '@/lib/midi-looper'
+import { PART_LABELS as LOOPER_PARTS, loopSummary as looperSummary, trackLabel as looperTrackLabel, LP_BARS_COLOR as LOOPER_BARS_COLOR } from '@/lib/midi-looper'
 
 /** The SY.CORE Rig device's rows (bridge protocol: rows 0–4). */
 const RIG_LINK_ORDER = ['chord', 'drum', 'seq', 'bass', 'arp']
@@ -2371,10 +2371,28 @@ function createRigEngine() {
       rig: 'Page (press: the Studio page — Style, Oct, Scale, Time, Direction per lane)',
       studio: 'Studio page: rows 1–5 = Style ◀ ▶; Seq / Bass / Arp: Oct − +, Scale Own / Seq, Time − +, Direction; Chord: Transpose (press: the Step page)',
       step: 'Step page: rows 1–2 the steps, row 3 Lane · Page ◀ ▶ · Hear · REC, row 4 Rest · Tie · Back · Clear · Gate − + (press: the Looper page)',
-      looper: 'Looper page: columns = the 8 tracks, rows = parts A–H — empty: record · recorded: play / stop on the next bar · Shift + pad: clear; side = the bar meter (press: the Rig page)',
+      looper: 'Looper page: columns = the 8 tracks, rows = parts A–H — empty: record (Song: its bars) · recorded: play / stop (Settings › Sync start) · Shift + pad: clear; side = the bar meter (press: the Rig page)',
     }[lpPage.value] }
     if (i === 6) color = countIn.active ? 'amberFlash' : playOn.value ? 'green' : 'amber'
     if (i === 7) color = holding.panic ? 'amberFlash' : 'red'
+    // Looper page: Beat → Track: the selection to the next track (its first pad ringed red on screen)
+    if (i === 0 && lpPage.value === 'looper') {
+      const f = looperOf().state.focus
+      return { label: 'Track', color: f == null ? 'amber' : 'green', id: `CC ${lpTopCc(i)}`, title: `Track: select the next track${f == null ? '' : ` (now: ${looperTrackLabel(looperOf().state.tracks[f].config, f)})`} — the Virtual Device follows its part` }
+    }
+    // Looper page: EXT/INT → Sound: the target channel's preset now saved into the armed part (else the selected one)
+    if (i === 1 && lpPage.value === 'looper') {
+      const t = looperOf().soundTarget()
+      const has = !!t?.part.preset
+      return { label: 'Sound', color: !t ? 'off' : has ? 'green' : 'amber', id: `CC ${lpTopCc(i)}`, title: !t
+        ? 'Sound: arm a pad (or select a part) of a track with a target device first'
+        : `Sound: save the preset its channel has now into ${looperTrackLabel(looperOf().state.tracks[t.i].config, t.i)} ${LOOPER_PARTS[t.p]}${has ? ` (now: ${t.part.preset.soundName || `PC ${t.part.preset.program}`})` : ''}` }
+    }
+    // Looper page: Song → the bars of the next recording (4 green · 8 amber · 16 red)
+    if (i === 4 && lpPage.value === 'looper') {
+      const b = looperOf().state.settings.lpBars
+      return { label: `${b} BARS`, color: LOOPER_BARS_COLOR[b], id: `CC ${lpTopCc(i)}`, title: `Bars of the next recording: ${b} (press: 4 green → 8 amber → 16 red; an armed part still waiting takes them too)` }
+    }
     // Song: the bottom row shows the song's sections (Shift: the session's songs) instead of Latch 1–8
     if (i === 4) return { label, color: songPage.value ? 'green' : 'amber', id: `CC ${lpTopCc(i)}`, title: songPage.value ? 'Song page on: bottom row = the song\'s sections, Shift + bottom row = the songs (press: Latch 1–8)' : 'Song page (press: bottom row = the song\'s sections, Shift = the songs)' }
     return { label, color, id: `CC ${lpTopCc(i)}` }
@@ -2463,6 +2481,11 @@ function createRigEngine() {
   let looperEngine = null
   const looperOf = () => (looperEngine ??= useMidiLooper())
   function looperPad(row, col) {
+    const c = looperPadCell(row, col)
+    // the selected track (the last one touched): its first pad ringed red on screen (the Launchpad unchanged)
+    return row === 0 && looperOf().state.focus === col ? { ...c, sel: true } : c
+  }
+  function looperPadCell(row, col) {
     const looper = looperOf()
     const L = looper.state, t = L.tracks[col], part = t.parts[row]
     // linked to a Rig sequence (Drum Machine…): its slots A–H, as on the Rig page
@@ -2476,17 +2499,19 @@ function createRigEngine() {
     const name = `${looperTrackLabel(t.config, col)} ${LOOPER_PARTS[row]} (→ ${to}${thru ? ' · Thru: what you play sounds here' : ''})`
     const short = row === 0 ? looperTrackLabel(t.config, col).slice(0, 6) : LOOPER_PARTS[row]
     const armed = L.armed === col && L.armedPart === row
-    if (armed && (L.rec === 'recording' || L.rec === 'tail')) return { label: `${name}: recording (press: stop)`, short, color: 'red' }
-    if (armed) return { label: `${name}: armed — play to record (press: disarm)`, short, color: 'redFlash' }
+    // recording: blinking red · armed, waiting for the first note: steady red
+    if (armed && (L.rec === 'recording' || L.rec === 'tail')) return { label: `${name}: recording (press: stop)`, short, color: 'redFlash' }
+    if (armed) return { label: `${name}: armed — play to record (press: disarm)`, short, color: 'red' }
     // the Thru's column (the channel you hear when you play): its empty pads dim red
-    if (!part.loop) return { label: `${name}: empty (press: record ${part.mode === 'beats' ? `${part.bars} bar${part.bars === 1 ? '' : 's'}` : 'Free'})`, short, color: thru ? 'redDim' : 'off' }
+    if (!part.loop) return { label: `${name}: empty (press: record ${L.settings.lpBars} bars — the Song button)`, short, color: thru ? 'redDim' : 'off' }
     const sum = looperSummary(part.loop)
     if (s.shift) return { label: `${name}: ${sum} (Shift + press: clear)`, short, color: 'redDim' }
-    if (t.next === row) return { label: `${name}: ${sum} · starts on the next bar (press: cancel)`, short, color: 'greenFlash' }
+    const nx = looper.syncNext()
+    if (t.next === row) return { label: `${name}: ${sum} · starts on ${nx} (press: cancel)`, short, color: 'greenFlash' }
     if (t.cur === row) return t.stop
-      ? { label: `${name}: ${sum} · stops on the next bar (press: keep playing)`, short, color: 'amberFlash' }
-      : { label: `${name}: ${sum} · playing (press: stop on the next bar)`, short, color: 'green' }
-    return { label: `${name}: ${sum} (press: play on the next bar)`, short, color: 'amber' }
+      ? { label: `${name}: ${sum} · stops on ${nx} (press: keep playing)`, short, color: 'amberFlash' }
+      : { label: `${name}: ${sum} · playing (press: stop on ${nx})`, short, color: 'green' }
+    return { label: `${name}: ${sum} (press: play on ${nx})`, short, color: 'amber' }
   }
   /** A looper track's target as text: "MIDI WIN 2 (B) CH3" / "MIDI Flow CH3". */
   function looperTarget(t) {
@@ -2503,6 +2528,20 @@ function createRigEngine() {
   watch(() => (lpPage.value === 'looper' ? looperOf().state.thru : false), (v) => { if (v !== false) s.display = looperThruText() })
   // the bar meter follows the clock too (a pattern started, the transport) while the Looper page is shown
   watch(() => lpPage.value === 'looper', (on) => { if (on || looperEngine) looperOf().followClock(on) }, { immediate: true })
+  function looperTrack() {
+    const L = looperOf(), i = L.nextTrack()
+    if (i == null) { s.display = 'Track: every track is linked to a sequence'; return }
+    const t = L.state.tracks[i]
+    s.display = `Looper: ${looperTrackLabel(t.config, i)} (track ${i + 1}) · part ${LOOPER_PARTS[t.sel]} → ${looperTarget(t)}`
+  }
+  function looperSound() {
+    const r = looperOf().saveSound()
+    s.display = r ? `Looper ${r.name}: sound saved — ${r.sound}` : 'Sound: arm a pad (or select a part) of a track with a target device whose channel has a preset'
+  }
+  function looperBars() {
+    const b = looperOf().cycleLpBars()
+    s.display = `Looper: the next recording ${b} bars`
+  }
   function toggleLooperApp() {
     if (uiStore.isMidiLooperOpen) { uiStore.isMidiLooperOpen = false; s.display = 'MIDI Looper: closed'; return }
     uiStore.openPanel('midi-looper')
@@ -2514,9 +2553,15 @@ function createRigEngine() {
     const name = `${looperTrackLabel(t.config, col)} ${LOOPER_PARTS[row]}`
     const armed = L.armed === col && L.armedPart === row
     if (s.shift && part.loop) { looper.clear(col, row); s.display = `Looper ${name}: cleared`; return }
-    if (armed || !part.loop) { looper.arm(col, row); s.display = L.message || `Looper ${name}: disarmed`; return }
+    if (armed || !part.loop) {
+      // an empty part armed from here: the Song button's bars
+      if (!armed && L.rec !== 'tail') looper.setPart(col, row, { mode: 'beats', bars: L.settings.lpBars })
+      looper.arm(col, row); s.display = L.message || `Looper ${name}: disarmed`; return
+    }
+    looper.selectPart(col, row)     // the Virtual Device on its device / channel (+ its preset)
     looper.toggle(col, row)
-    s.display = `Looper ${name}: ${t.next === row ? 'starts on the next bar' : t.stop ? 'stops on the next bar' : t.cur === row ? 'keeps playing' : 'cancelled'}`
+    const nx = looper.syncNext()
+    s.display = `Looper ${name}: ${t.next === row ? `starts on ${nx}` : t.stop ? `stops on ${nx}` : t.cur === row ? 'keeps playing' : 'cancelled'}`
   }
   /**
    * The side buttons on the Looper page: 1–4 the bar meter, from the top (the bar now blinking, the last amber;
@@ -2744,11 +2789,11 @@ function createRigEngine() {
   }
 
   function lpTopDown(i) {
-    if (i === 0) tap()
-    if (i === 1) holdStart('int', doInt)
+    if (i === 0) { if (lpPage.value === 'looper') looperTrack(); else tap() }
+    if (i === 1) { if (lpPage.value === 'looper') looperSound(); else holdStart('int', doInt) }
     if (i === 2) toggleShift()
     if (i === 3) { if (lpPage.value === 'looper') toggleLooperApp(); else toggleGenMode() }
-    if (i === 4) toggleSongPage()
+    if (i === 4) { if (lpPage.value === 'looper') looperBars(); else toggleSongPage() }
     if (i === 5) { view.value = 'rig'; toggleLpPage() }
     if (i === 6) togglePlay() // Play / Stop, as Rig Controls' Play
     if (i === 7) holdStart('panic', doPanic)

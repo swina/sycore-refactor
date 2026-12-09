@@ -509,7 +509,7 @@ const arcPath = v => {
             <!-- 8 rows: 8 pads + 1 side button -->
             <template v-for="(padRow, r) in lpView.pads" :key="'r' + r">
               <button v-for="(p, c) in padRow" :key="'p' + r + c" :data-lp-pad="`${r}-${c}`" :data-lp-color="p.color"
-                      :class="['relative rounded-md border font-sans font-semibold tracking-tight leading-tight', play ? 'w-full h-full text-[clamp(9px,2.6cqmin,14px)]' : 'w-10 h-10 text-[10px]', ledClass(p.color), p.key.col === 0 && p.key.row < 5 ? 'uppercase text-amber-300' : '']"
+                      :class="['relative rounded-md border font-sans font-semibold tracking-tight leading-tight', play ? 'w-full h-full text-[clamp(9px,2.6cqmin,14px)]' : 'w-10 h-10 text-[10px]', ledClass(p.color), p.key.col === 0 && p.key.row < 5 ? 'uppercase text-amber-300' : '', p.sel ? '!border-red-500 border-2' : '']" :data-lp-sel="p.sel ? '' : undefined"
                       :title="`Note ${lpGridNote(r, c)} · ${p.label}${p.key.row === 6 && sMode === 'captures' ? ' · right-click: edit in the Piano Roll' : ''}`"
                       @pointerdown="$event.button !== 2 && lpPress({ kind: 'pad', row: r, col: c }, true)" @pointerup="$event.button !== 2 && lpPress({ kind: 'pad', row: r, col: c }, false)" @pointerleave="lpPress({ kind: 'pad', row: r, col: c }, false)"
                       @contextmenu.prevent="p.key.row === 6 && sMode === 'captures' && onEditCapture(p.key.col)">{{ showLabels || play ? p.short : '' }} <span class="absolute bottom-1 right-1 opacity-50 text-[9px]">{{ p.key.row < 5 ? SLOT_LABELS[p.key.col] : '' }}</span></button>

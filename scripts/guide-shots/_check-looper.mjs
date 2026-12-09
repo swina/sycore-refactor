@@ -123,6 +123,8 @@ export default { ...base, dir: 'scripts/guide-shots/_probe', prefix: 'probe-',
     await h.wait(100)
     console.log('LP_ARMED', await col('[data-lp-pad="2-4"]'), await h.page.evaluate(() => window.__syLooper.state.message))
     await h.page.evaluate(({ SRC }) => { window.__midiIn(SRC, [0x90, 40, 100]); setTimeout(() => window.__midiIn(SRC, [0x80, 40, 0]), 200) }, { SRC })
+    await h.wait(120)
+    console.log('LP_RECORDING pad', await col('[data-lp-pad="2-4"]'), '(redFlash expected)')
     const meters = []
     for (let k = 0; k < 5; k++) { await h.wait(res.q * 4); meters.push(await meterNow()) }
     console.log('LP_REC_METERS', JSON.stringify(meters), '| pad', await col('[data-lp-pad="2-4"]'))
@@ -172,4 +174,83 @@ export default { ...base, dir: 'scripts/guide-shots/_probe', prefix: 'probe-',
     await h.wait(res.q * 4 * 1.6)
     const log = await h.page.evaluate(({ DST }) => { const l = window.__midiLog.filter(m => m.name === DST); const t0 = l[0]?.at ?? 0; return l.map(m => [m.data.map(b => b.toString(16)).join(' '), Math.round(m.at - t0)]).slice(0, 8) }, { DST })
     console.log('SWITCH_PC', JSON.stringify(log), '| ch7 now', await h.page.evaluate(({ DST }) => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('midi').routingConfig.registrations[DST].pcChannels[6].program, { DST }))
+    // ── selecting a part: the Virtual Device on its device / channel, its preset sent (none playing there)
+    await h.page.evaluate(() => window.__syLooper.stopAll()); await h.wait(200)
+    await setPc(7, 99, 'Other')
+    await h.page.evaluate(() => { window.__midiLog = [] })
+    await h.page.evaluate(() => window.__syLooper.selectPart(5, 1)); await h.wait(150)
+    const vd = await h.page.evaluate(({ DST }) => { const p = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s; return { dev: p.get('virtualDevice').selectedDevice, ch: p.get('midi').routingConfig.registrations[DST].pcChannel, sent: window.__midiLog.filter(m => m.name === DST).map(m => m.data.map(b => b.toString(16)).join(' ')) } }, { DST })
+    console.log('SELECT_VD', JSON.stringify(vd), '(expected DST, ch 7, "c7 14")')
+    // ── Sync start: Beat → the part starts within a beat, on a beat; 4 bars → on a multiple of 64
+    for (const sync of ['beat', 'phrase']) {
+      await h.page.evaluate(() => window.__syLooper.stopAll()); await h.wait(200)
+      await h.page.evaluate(({ sync }) => window.__syLooper.setSettings({ sync }), { sync })
+      const t0 = await h.page.evaluate(() => { window.__syLooper.toggle(5, 0); return performance.now() })
+      let waited = null
+      for (let k = 0; k < 500; k++) { await h.wait(25); if (await h.page.evaluate(() => window.__syLooper.state.tracks[5].cur === 0)) { waited = Math.round(await h.page.evaluate(() => performance.now()) - t0); break } }
+      console.log('SYNC', sync, '| origin', await h.page.evaluate(() => window.__syLooper.state.tracks[5].origin), '| started after ms', waited, '| beat ms', Math.round(res.q))
+    }
+    await h.page.evaluate(() => { window.__syLooper.stopAll(); window.__syLooper.setSettings({ sync: 'bar' }) })
+    // ── the Song button on the Looper page: 4 green → 8 amber → 16 red → 4
+    const song = h.page.locator(`[data-lp-${TOP}="4"]`)
+    const songs = [await col(`[data-lp-${TOP}="4"]`)]
+    for (let k = 0; k < 3; k++) { await song.dispatchEvent('pointerdown', { button: 0 }); await song.dispatchEvent('pointerup', { button: 0 }); await h.wait(100); songs.push(`${await h.page.evaluate(() => window.__syLooper.state.settings.lpBars)}:${await col(`[data-lp-${TOP}="4"]`)}`) }
+    console.log('LP_SONG_BARS', JSON.stringify(songs))
+    // ── the selected track: its first pad ringed red on screen
+    await h.page.evaluate(() => window.__syLooper.selectPart(5, 0)); await h.wait(100)
+    console.log('LP_SEL', JSON.stringify(await h.page.evaluate(() => [...document.querySelectorAll('[data-lp-sel]')].map(e => e.getAttribute('data-lp-pad')))), '(expected ["0-5"])')
+    // ── Sound (EXT/INT on the Looper page): the channel's preset now saved into the armed part
+    await h.page.evaluate(() => window.__syLooper.arm(5, 2)); await setPc(5, 33, 'Organ'); await h.wait(100)
+    const snd = h.page.locator(`[data-lp-${TOP}="1"]`)
+    const sndBefore = await col(`[data-lp-${TOP}="1"]`)
+    await snd.dispatchEvent('pointerdown', { button: 0 }); await snd.dispatchEvent('pointerup', { button: 0 }); await h.wait(100)
+    console.log('LP_SOUND', sndBefore, '→', await col(`[data-lp-${TOP}="1"]`), JSON.stringify(await h.page.evaluate(() => window.__syLooper.state.tracks[5].parts[2].preset?.program)), '(expected amber → green, 33)')
+    await h.page.evaluate(() => window.__syLooper.arm(5, 2))   // disarm
+    // ── a part started alone: the transport plays, and stops with it
+    await h.page.evaluate(() => window.__syLooper.stopAll()); await h.wait(200)
+    const tm = () => h.page.evaluate(() => window.__syTransportRunning?.())
+    await h.page.evaluate(() => window.__syLooper.toggle(5, 0)); await h.wait(res.q * 4 * 1.3)
+    const on = await h.page.evaluate(() => window.__syLooper._debug().transport)
+    await h.page.evaluate(() => window.__syLooper.stopAll()); await h.wait(200)
+    console.log('TRANSPORT playing', on, '| after Stop all: looper holds it', await h.page.evaluate(() => window.__syLooper._debug().holds), '(expected true | false)')
+    // ── Track (Beat on the Looper page): the selection to the next track, linked ones skipped (8 → drum)
+    const trk = h.page.locator(`[data-lp-${TOP}="0"]`)
+    const seen = []
+    for (let k = 0; k < 3; k++) { await trk.dispatchEvent('pointerdown', { button: 0 }); await trk.dispatchEvent('pointerup', { button: 0 }); await h.wait(80); seen.push(await h.page.evaluate(() => window.__syLooper.state.focus)) }
+    console.log('LP_TRACK_THRU', await h.page.evaluate(() => window.__syLooper.state.thru), '(expected 1)')
+    console.log('LP_TRACK', JSON.stringify(seen), '(from 5: expected [6, 0, 1] — track 8 linked)', '| ring', JSON.stringify(await h.page.evaluate(() => [...document.querySelectorAll('[data-lp-sel]')].map(e => e.getAttribute('data-lp-pad')))))
+    // ── a MIDI Flow cable SRC → DST (CH as played: 1) and the Thru on a track → DST CH5: only CH5 sounds
+    const viaCable = async () => {
+      await h.page.evaluate(() => { window.__midiLog = [] })
+      await h.page.evaluate(({ SRC }) => { window.__midiIn(SRC, [0x90, 71, 90]); setTimeout(() => window.__midiIn(SRC, [0x80, 71, 0]), 50) }, { SRC })
+      await h.wait(200)
+      return h.page.evaluate(({ DST }) => window.__midiLog.filter(m => m.name === DST && (m.data[0] & 0xf0) === 0x90 && m.data[2] > 0).map(m => `ch${(m.data[0] & 15) + 1}`), { DST })
+    }
+    await h.page.evaluate(({ SRC, DST }) => {
+      const m = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('midi')
+      for (const [n, k, v] of [[SRC, 'inEnabled', true], [DST, 'outEnabled', true], [DST, 'midiThru', true], [DST, 'notes', true]]) { if (!m.routingConfig.registrations[n]) m.addRegistration(n); m.updateRegistration(n, k, v) }
+      m.setRouting(SRC, [DST])
+      const L = window.__syLooper
+      L.setConfig(2, { source: { device: SRC, channel: -1 }, target: { device: DST, channel: 4 } })
+      L.setThru(null)
+    }, { SRC, DST })
+    const cableOnly = await viaCable()
+    await h.page.evaluate(() => window.__syLooper.selectPart(2, 0))
+    const withThru = await viaCable()
+    console.log('CABLE_CLAIM no Thru', JSON.stringify(cableOnly), '| Thru on CH5', JSON.stringify(withThru), '(expected ["ch1"] | ["ch5"])')
+    await h.page.evaluate(({ SRC }) => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('midi').setRouting(SRC, []), { SRC })
+    // ── the user's setup: keyboard → Keyboard Split (a split on CH1) → DST; the Thru on CH5 takes the keys over
+    await h.page.evaluate(({ SRC, DST }) => {
+      const pinia = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
+      const m = pinia.get('midi')
+      m.setInputRouting(SRC, [{ app: 'KEYBOARD_SPLIT' }])
+      m.setRouting('KEYBOARD_SPLIT', [DST])
+      window.__syLooper.setThru(null)
+    }, { SRC, DST })
+    const ksSplits = await h.page.evaluate(() => JSON.stringify(document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('keyboardSplit')?.splits?.map(x => [x.low, x.high, x.channels ?? x.channel])))
+    const ksOnly = await viaCable()
+    await h.page.evaluate(() => window.__syLooper.selectPart(2, 0))
+    const ksThru = await viaCable()
+    console.log('SPLIT_CLAIM splits', ksSplits, '| no Thru', JSON.stringify(ksOnly), '| Thru on CH5', JSON.stringify(ksThru), '(expected the split\'s ch | ["ch5"])')
+    await h.page.evaluate(({ SRC }) => { const m = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('midi'); m.setInputRouting(SRC, []); m.setRouting('KEYBOARD_SPLIT', []) }, { SRC })
   } }] }

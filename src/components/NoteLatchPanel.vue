@@ -136,8 +136,11 @@ onMounted(() => {
     const sourceKey = inputDevice?.name
     if (!midiStore.hasExplicitInputRouting(sourceKey)) return
     if (!midiStore.isDeviceRoutedToApp(sourceKey, props.sourceKey, note)) return
-    if (type === 'on' && velocity > 0) handleNoteOn(note, velocity, chan)
-    else handleNoteOff(note, chan)
+    if (type === 'on' && velocity > 0) {
+      // the MIDI Looper's Thru plays this key on its track's channel (same device): not here too
+      if (midiService.isAppInputClaimed(sourceKey, props.sourceKey, [0x90 | chan, note, velocity])) return
+      handleNoteOn(note, velocity, chan)
+    } else handleNoteOff(note, chan)
   })
 
   // MIDI FLOW app-to-app routing (e.g. Chord Sequencer OUT → Note Latch IN).

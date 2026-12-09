@@ -25,6 +25,8 @@ export interface RoutingContext {
   getOutputRouteFilter: (sourceKey: string, destKey: string) => InputRouteFilter | undefined;
   /** Called when a message byte array is sent (for echo suppression) */
   onSent: (bytes: string, now: number) => void;
+  /** A Thru cable's note-on / pedal taken over by an app (the MIDI Looper's Thru plays it on its own channel). */
+  isThruClaimed?: (inputName: string, outputName: string, data: Uint8Array) => boolean;
 }
 
 /**
@@ -201,6 +203,7 @@ export class MidiRouter {
       if (!outConfig || !outConfig.outEnabled || outDevice.id === inputId) return;
       if (outConfig.midiThru === false) return;
       if (!inConfig || !inConfig.inEnabled) return;
+      if (this.ctx.isThruClaimed?.(inputName, outDevice.name, data)) return;
 
       // Block notes if sequencer is playing and target is the sequencer's target
       if (this.ctx.getSequencerPlaying() && isNote) {

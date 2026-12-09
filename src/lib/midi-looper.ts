@@ -23,6 +23,37 @@ export const BEATS_BARS = [1, 2, 4, 8, 16] as const
 
 export type LoopMode = 'beats' | 'free'
 
+/**
+ * Settings › Sync start: when a part started (or stopped) takes effect — the next beat, the next bar, or the
+ * next 4-bar phrase on the timeline. The recording itself always starts on its first note's bar line.
+ */
+export type LooperSync = 'beat' | 'bar' | 'phrase'
+export const LOOPER_SYNCS = [
+  { id: 'beat', label: 'Beat', steps: 4, next: 'the next beat' },
+  { id: 'bar', label: 'Bar', steps: BAR, next: 'the next bar' },
+  { id: 'phrase', label: '4 bars', steps: 4 * BAR, next: 'the next 4 bars' },
+] as const
+const syncOf = (s: string) => LOOPER_SYNCS.find(x => x.id === s) ?? LOOPER_SYNCS[1]
+/** The sync's grid (sixteenths): a part starts / stops on a step that is a multiple of it. */
+export const syncSteps = (s: string) => syncOf(s).steps
+/** "the next bar" … for the messages. */
+export const syncNext = (s: string) => syncOf(s).next
+
+/** The Launchpad's Song button on the Looper page: the bars of the part recorded next — 4 green, 8 amber, 16 red. */
+export const LP_BARS = [4, 8, 16] as const
+export const LP_BARS_COLOR = { 4: 'green', 8: 'amber', 16: 'red' } as const
+export const nextLpBars = (b: number) => LP_BARS[(Math.max(0, LP_BARS.indexOf(b as any)) + 1) % LP_BARS.length]
+
+export interface LooperSettings { sync: LooperSync; lpBars: typeof LP_BARS[number] }
+export const defaultSettings = (): LooperSettings => ({ sync: 'bar', lpBars: 4 })
+export function normalizeSettings(v: any): LooperSettings {
+  const d = defaultSettings()
+  return {
+    sync: LOOPER_SYNCS.some(x => x.id === v?.sync) ? v.sync : d.sync,
+    lpBars: (LP_BARS as readonly number[]).includes(v?.lpBars) ? v.lpBars : d.lpBars,
+  }
+}
+
 export interface LoopNote { s: number; len: number; pitch: number; velocity: number }
 export interface LoopSustain { s: number; value: number }
 

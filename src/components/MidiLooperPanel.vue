@@ -7,7 +7,7 @@ import { useDraggable } from '@/composables/useDraggable'
 import { useMidiLooper } from '@/core/engines/midi-looper'
 import { useMidiStore } from '@/stores/useMidiStore'
 import { useArpStore } from '@/stores/useArpStore'
-import { BEATS_BARS, BAR, TRACK_NAME_MAX, PART_LABELS, LOOPER_LINKS, linkLabel, presetLabel, partChannel, loopSummary, loopPos, barBeatSix, trackLabel } from '@/lib/midi-looper'
+import { LOOPER_SYNCS, LP_BARS, BEATS_BARS, BAR, TRACK_NAME_MAX, PART_LABELS, LOOPER_LINKS, linkLabel, presetLabel, partChannel, loopSummary, loopPos, barBeatSix, trackLabel } from '@/lib/midi-looper'
 
 const props = defineProps({ isOpen: { type: Boolean, default: false } })
 const emit = defineEmits(['close'])
@@ -63,7 +63,8 @@ function partTitle(t, i, p) {
   const part = t.parts[p]
   const what = part.loop ? loopSummary(part.loop) : 'empty'
   const how = `${part.mode === 'beats' ? `Beats ${part.bars}` : 'Free'} · CH${partChannel(part, t.config) + 1}${part.preset ? ` · ${presetLabel(part.preset)}${part.pc ? '' : ' (PC off)'}` : ''}`
-  const st = t.cur === p ? (t.stop ? ' — stops on the next bar' : ' — playing') : t.next === p ? ' — starts on the next bar' : ''
+  const nx = looper.syncNext()
+  const st = t.cur === p ? (t.stop ? ` — stops on ${nx}` : ' — playing') : t.next === p ? ` — starts on ${nx}` : ''
   return `Part ${PART_LABELS[p]}: ${what} (${how})${st} · click: select · double-click: play / stop`
 }
 
@@ -131,6 +132,23 @@ const COLS = 'grid-cols-[22px_36px_minmax(80px,120px)_104px_164px_214px_1fr_1fr_
           </div>
         </div>
         <div class="flex items-center gap-2">
+          <!-- Settings -->
+          <div data-looper-settings class="flex items-center gap-3 mr-2 text-[8px] font-black uppercase tracking-widest text-neutral-500">
+            <div class="flex items-center gap-1.5" title="Sync start: a part started or stopped takes effect on the next beat, bar or 4-bar phrase (the recording always starts on its first note's bar)">
+              <span>Sync start</span>
+              <div class="flex rounded-lg border border-neutral-700 overflow-hidden">
+                <button v-for="o in LOOPER_SYNCS" :key="o.id" :data-looper-sync="o.id" @click="looper.setSettings({ sync: o.id })"
+                  :class="['px-2 py-1 text-[9px] font-black font-mono', st.settings.sync === o.id ? 'bg-synth-neon text-black' : 'text-neutral-400 hover:text-white']">{{ o.label }}</button>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5" title="Launchpad › Looper page: an empty pad records this many bars (the Song button: 4 green · 8 amber · 16 red)">
+              <span>LP bars</span>
+              <div class="flex rounded-lg border border-neutral-700 overflow-hidden">
+                <button v-for="b in LP_BARS" :key="b" :data-looper-lp-bars="b" @click="looper.setSettings({ lpBars: b })"
+                  :class="['px-2 py-1 text-[9px] font-black font-mono', st.settings.lpBars === b ? { 4: 'bg-green-500 text-black', 8: 'bg-amber-500 text-black', 16: 'bg-red-600 text-white' }[b] : 'text-neutral-400 hover:text-white']">{{ b }}</button>
+              </div>
+            </div>
+          </div>
           <button data-looper-stop-all @click="looper.stopAll()" title="Stop every track now (the loops stay)"
             class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-700 text-neutral-300 hover:text-white hover:border-red-500/50 text-[10px] font-black uppercase tracking-wider">
             <Square class="w-3 h-3" /> Stop all
@@ -251,7 +269,7 @@ const COLS = 'grid-cols-[22px_36px_minmax(80px,120px)_104px_164px_214px_1fr_1fr_
           </div>
 
           <button data-looper-play @click="looper.toggle(i)" :disabled="!selPart(t).loop || recording(i)"
-            :title="t.cur === t.sel && !t.stop ? `Stop part ${PART_LABELS[t.sel]} on the next bar` : t.next === t.sel ? 'Starts on the next bar (click: cancel)' : t.cur === t.sel ? 'Stops on the next bar (click: keep playing)' : `Play part ${PART_LABELS[t.sel]} on the next bar`"
+            :title="t.cur === t.sel && !t.stop ? `Stop part ${PART_LABELS[t.sel]} on ${looper.syncNext()}` : t.next === t.sel ? `Starts on ${looper.syncNext()} (click: cancel)` : t.cur === t.sel ? `Stops on ${looper.syncNext()} (click: keep playing)` : `Play part ${PART_LABELS[t.sel]} on ${looper.syncNext()}`"
             :class="['w-9 h-8 flex items-center justify-center rounded-lg border transition-colors disabled:opacity-30', playClass(t)]">
             <Square v-if="t.cur === t.sel" class="w-3.5 h-3.5" />
             <Play v-else class="w-3.5 h-3.5" />

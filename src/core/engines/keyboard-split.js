@@ -57,10 +57,20 @@ export function useKeyboardSplitEngine() {
 
   const offs = [
     midiService.addNoteListener((type, note, velocity, chan, inputId) => {
-      if (!routed(inputName(inputId), note)) return
-      if (type === 'on' && velocity > 0) noteOn(note, velocity, chan); else noteOff(note, chan)
+      const from = inputName(inputId)
+      if (!routed(from, note)) return
+      if (type === 'on' && velocity > 0) {
+        // the MIDI Looper's Thru plays this key on its track's channel (same device): not here too
+        if (midiService.isAppInputClaimed(from, SRC, [0x90 | chan, note, velocity])) return
+        noteOn(note, velocity, chan)
+      } else noteOff(note, chan)
     }),
-    midiService.addCCListener((num, value, chan, inputId) => { if (routed(inputName(inputId))) cc(num, value) }),
+    midiService.addCCListener((num, value, chan, inputId) => {
+      const from = inputName(inputId)
+      if (!routed(from)) return
+      if (num === 64 && midiService.isAppInputClaimed(from, SRC, [0xb0 | chan, 64, value])) return
+      cc(num, value)
+    }),
     midiService.addPitchBendListener((value, chan, inputId) => { if (routed(inputName(inputId))) pitch(value) }),
     // app → Keyboard Split (e.g. the Virtual Keyboard cabled into it)
     midiStore.addAppNoteListener((type, note, velocity, chan, sourceApp) => {
