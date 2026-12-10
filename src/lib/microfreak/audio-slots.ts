@@ -42,7 +42,8 @@ export const smpIndex = (value: number) => Math.max(0, Math.min(SMP_SLOTS - 1, M
 
 /** One preset's oscillator and slot: from its first CHUNKS_VCO rows (or more). */
 /** hash: a sample preset's Gen.SmpHash (the sample header's checksum, what the unit finds the sample by) — null if not read. */
-export interface AudioUse { preset: number; name: string; osc: number | null; kind: AudioKind | null; smp: number | null; raw: number | null; hash?: number | null }
+/** knobs: Wave / Timbre / Shape as CC 0..127 (a sampled preset's: what sounds with its engine). */
+export interface AudioUse { preset: number; name: string; osc: number | null; kind: AudioKind | null; smp: number | null; raw: number | null; hash?: number | null; knobs?: [number, number, number] | null }
 
 export function audioUseFromRows(preset: number, name: string, rows: Rows): AudioUse {
   const p = decodeRows(rows)
@@ -50,7 +51,34 @@ export function audioUseFromRows(preset: number, name: string, rows: Rows): Audi
   const kind = audioKindOf(osc)
   const raw = findParam(p, 'VCO', 'SmpIdx')?.value ?? null
   const h = kind === 'sample' ? findParam(p, 'Gen', 'SmpHash') : undefined
-  return { preset, name, osc, kind, raw: kind ? raw : null, smp: kind && raw !== null ? smpIndex(raw) : null, hash: h ? h.value & 0xffff : null }
+  const cc = (k: string) => { const v = findParam(p, 'VCO', k)?.value; return v == null ? null : Math.max(0, Math.min(127, Math.round((v * 127) / 32767))) }
+  const kn = [cc('Param1'), cc('Param2'), cc('Param3')]
+  return { preset, name, osc, kind, raw: kind ? raw : null, smp: kind && raw !== null ? smpIndex(raw) : null, hash: h ? h.value & 0xffff : null,
+    knobs: kind && kn.every(x => x !== null) ? kn as [number, number, number] : null }
+}
+
+/** Wave / Timbre / Shape triples by sample engine, from the presets read (what sounds with each engine). */
+export function engineKnobs(uses: AudioUse[]): Record<number, [number, number, number][]> {
+  const out: Record<number, [number, number, number][]> = {}
+  // not the test preset (SY Audition): one of its versions, tried on the unit, was silent
+  for (const u of uses) if (u.kind === 'sample' && u.osc != null && u.knobs && u.name.trim() !== AUDITION_NAME) (out[u.osc] ??= []).push(u.knobs)
+  return out
+}
+
+/** A preset's sample: VCO.SmpIdx and Gen.SmpHash set (the oscillator type is the knob's). */
+export function rowsWithSample(rows: Rows, slot: number, hash: number): Rows {
+  const b = unpack7(rows)
+  if (!setParamValue(b, 'VCO', 'SmpIdx', smpValue(slot))) throw new Error('VCO.SmpIdx not in the preset')
+  if (!setParamValue(b, 'Gen', 'SmpHash', toInt16(hash))) throw new Error('Gen.SmpHash not in the preset')
+  return pack7(b).slice(0, rows.length)
+}
+
+/** The sample a preset names: { smp, hash } (null without a sample engine or the checksum not read). */
+export function presetSample(p: ReturnType<typeof decodeRows>): { smp: number; hash: number } | null {
+  const osc = findParam(p, 'VCO', 'Type')?.index ?? null
+  if (audioKindOf(osc) !== 'sample') return null
+  const raw = findParam(p, 'VCO', 'SmpIdx')?.value, h = findParam(p, 'Gen', 'SmpHash')?.value
+  return raw == null || h == null ? null : { smp: smpIndex(raw), hash: h & 0xffff }
 }
 
 /**

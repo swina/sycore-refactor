@@ -24,7 +24,8 @@ import { createBgScan } from '@/lib/microfreak/bg-scan'
 import ModalShell from '@/components/ui/ModalShell.vue'
 import MicroFreakBackupDialog from '@/components/MicroFreakBackupDialog.vue'
 import MicroFreakAudioDialog from '@/components/MicroFreakAudioDialog.vue'
-import { auditionMessages, AUDITION_MS, auditionRows, AUDITION_NAME, AUDITION_CATEGORY, SAMPLE_OSC_TYPE, CHUNKS_HASH, audioUseFromRows, smpValue, smpHash } from '@/lib/microfreak/audio-slots'
+import { auditionMessages, AUDITION_MS, auditionRows, AUDITION_NAME, AUDITION_CATEGORY, SAMPLE_OSC_TYPE, CHUNKS_HASH, audioUseFromRows, smpValue, smpHash, rowsWithSample, presetSample, engineKnobs, parseAudioScan, audioKindOf } from '@/lib/microfreak/audio-slots'
+import { SAMPLE_KINDS, KIND_FOR_CHARACTER, pickSample, pickEngine } from '@/lib/microfreak/sample-gen'
 import MicroFreakWelcome from '@/components/MicroFreakWelcome.vue'
 import { presetName } from '@/lib/microfreak/names'
 import { rememberMySlot, mySlots, layoutWithInit } from '@/lib/microfreak/backup'
@@ -39,7 +40,7 @@ import { SEQ_LANES, SEQ_LANE_CFG } from '@/lib/seq-lanes'
 import {
   ED_PARAMS, CHARACTERS, defaultValues, valuesFromPreset, synthOnlyInfo, categoryOf,
   randomSound, mutate, randomMatrix, mutateMatrix, randomSelectors, ccMessages, presetFromPcState, rowsWithValues, WRITABLE_PARAMS,
-  bankCategories, firstOfCategory, categoryFromValue, categoryForCharacter,
+  bankCategories, firstOfCategory, categoryFromValue, categoryForCharacter, typeToCc, ccToType,
 } from '@/lib/microfreak/editor'
 
 const uiStore = useUiStore()
@@ -240,7 +241,7 @@ async function loadFromSynthNow(no) {
     history.value = [...history.value.slice(-49), values.value]
     values.value = r.values
     fromDump.value = new Set(r.fromDump)
-    loaded.value = { preset: p.preset, name: p.name, category: p.category, info: synthOnlyInfo(dump), matrix: modMatrix(dump), selectors: selectorIndices(dump), assigns: assignCodes(dump), assignDests: assignDestinations(dump) }
+    loaded.value = { preset: p.preset, name: p.name, category: p.category, info: synthOnlyInfo(dump), matrix: modMatrix(dump), selectors: selectorIndices(dump), assigns: assignCodes(dump), assignDests: assignDestinations(dump), sample: presetSample(dump) }
     trace(shown !== p.rows
       ? `Loaded ${p.preset} "${p.name}" — an empty slot: the controls show the Init template (nothing sent).`
       : `Loaded ${p.preset} "${p.name}" (${p.rows.length} chunks) — the controls show the stored preset (nothing sent).`)
@@ -653,6 +654,8 @@ const writeName = ref('')
 const writeMatrix = ref(null)       // [{ row, cells: [{ col, amount }] }], editable copy of loaded.matrix
 const writeSel = ref(null)          // SELECTORS' indices (LEDs, Amp Mod, Arp / Seq settings): editable copy of loaded.selectors
 const writeAssign = ref(null)       // Matrix Assign 1–3 destinations (codes): editable copy of loaded.assigns
+const writeSample = ref(null)       // { slot, hash, name }: the sample Generate picked (written with the preset: SmpIdx + SmpHash); null: as loaded
+const sampleToWrite = computed(() => (writeSample.value && audioKindOf(ccToType(values.value.type)) === 'sample' ? writeSample.value : null))
 // a name typed by the user is kept; else Generate names the sound (lib/microfreak/names.ts)
 const nameTyped = ref(false)
 const writeCategory = ref(null)     // category byte written with the name: the loaded preset's, Generate's character, or picked
@@ -666,6 +669,7 @@ watch(loaded, l => {
   writeMatrix.value = l?.matrix ? l.matrix.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) })) : null
   writeSel.value = l?.selectors ? { ...l.selectors } : null
   writeAssign.value = l?.assigns ? { ...l.assigns } : null
+  writeSample.value = null
   writeName.value = cleanName(l?.name ?? '')
   writeCategory.value = l?.category ?? null
   nameTyped.value = false
@@ -704,6 +708,7 @@ const panelEdits = computed(() => {
   for (const [k, v] of Object.entries(writeSel.value ?? {})) if (l.selectors?.[k] !== v) n++
   for (const [k, v] of Object.entries(writeAssign.value ?? {})) if (l.assigns?.[k] !== v) n++
   if (writeCategory.value != null && writeCategory.value !== l.category) n++
+  if (sampleToWrite.value && sampleToWrite.value.hash !== l.sample?.hash) n++
   return n
 })
 /** Everything Write would change: Matrix, LEDs, knobs. */
@@ -898,6 +903,8 @@ async function writeToSlotNow({ auto = false, source = null, target = null, seq 
     let rows = rowsWithValues(base, knobValues, knobs)
     if (!source) rows = rowsWithSelectors(rowsWithMatrix(rows, writeMatrix.value.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) }))), { ...(writeSel.value ?? {}) })
     if (!source && writeAssign.value) rows = rowsWithAssigns(rows, { ...writeAssign.value })
+    // the sample Generate picked — only while the oscillator is still a sample engine (an Undo may have changed it)
+    if (!source && sampleToWrite.value) rows = rowsWithSample(rows, sampleToWrite.value.slot, sampleToWrite.value.hash)
     if (seq) {
       // the Seq on, its length: in the panel's LEDs too (a later Write / Auto keeps them)
       if (writeSel.value) {
@@ -965,7 +972,7 @@ async function writeToSlotNow({ auto = false, source = null, target = null, seq 
     addToBankLists(done.slot, done.name, done.category, findParam(dump, 'VCO', 'Type')?.index ?? null)
     keepEdits = !source
     designSlot.value = mode.value === 'design' ? done.slot : designSlot.value
-    loaded.value = { preset: done.slot, name: done.name, category: done.category, info: synthOnlyInfo(dump), matrix: modMatrix(dump), selectors: selectorIndices(dump), assigns: assignCodes(dump), assignDests: assignDestinations(dump) }
+    loaded.value = { preset: done.slot, name: done.name, category: done.category, info: synthOnlyInfo(dump), matrix: modMatrix(dump), selectors: selectorIndices(dump), assigns: assignCodes(dump), assignDests: assignDestinations(dump), sample: presetSample(dump) }
     loaded.value.seqs = sequencesSummary(done.rows)
     loaded.value.presetSeqs = presetSeqsForDraft(done.rows)
     presetNo.value = done.slot
@@ -996,9 +1003,31 @@ let matrixUndo = []
 const cloneMatrix = m => m.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) }))
 function rememberMatrix(before) { matrixUndo = [...matrixUndo.slice(-49), { at: history.value.length, ...before }] }
 
+// Generate with the unit's samples: 'osc' — the oscillators (as before); 'auto' — a sample of the character's kind;
+// a kind (Vocal, Pad…) — a sample of that kind (lib/microfreak/sample-gen.ts). The list: Samples › Read the list.
+const LS_GEN_SOURCE = 'SYCORE_MF_EDITOR_GEN_SOURCE'
+const genSource = ref((() => { try { return localStorage.getItem(userKey(LS_GEN_SOURCE)) || 'osc' } catch { return 'osc' } })())
+watch(genSource, v => { try { localStorage.setItem(userKey(LS_GEN_SOURCE), v) } catch {} })
+function unitSampleList() { try { return JSON.parse(localStorage.getItem(userKey('SYCORE_MF_AUDIO_LIST')) || 'null')?.samples ?? null } catch { return null } }
+function unitEngineKnobs() { try { return engineKnobs(parseAudioScan(localStorage.getItem(userKey('SYCORE_MF_AUDIO_SCAN')))?.uses ?? []) } catch { return {} } }
+/** The sample part of a Generate: engine, its knobs, a sample — on values `v`; null (and said) when none fits. */
+function sampledSound(v) {
+  const list = unitSampleList()
+  if (!list?.some(h => h.hash != null)) { trace('Generate with samples: read the list first (Samples › Read the list).'); return null }
+  const kind = genSource.value === 'auto' ? KIND_FOR_CHARACTER[character.value] : genSource.value
+  const smp = pickSample(list, kind) ?? (genSource.value === 'auto' ? pickSample(list, null) : null)
+  if (!smp) { trace(`Generate: no ${kind} sample on the MicroFreak.`); return null }
+  const e = pickEngine(character.value, unitEngineKnobs())
+  return { values: { ...v, type: typeToCc(e.osc), wave: e.knobs[0], timbre: e.knobs[1], shape: e.knobs[2] }, smp, osc: e.osc }
+}
 function generate() {
   const before = writeMatrix.value ? { matrix: cloneMatrix(writeMatrix.value), assigns: writeAssign.value ? { ...writeAssign.value } : null, sel: writeSel.value ? { ...writeSel.value } : null } : null
-  apply(randomSound(character.value, values.value), `New ${character.value}`)
+  let next = randomSound(character.value, values.value)
+  const sampled = genSource.value !== 'osc' ? sampledSound(next) : null
+  if (sampled) next = sampled.values
+  apply(next, `New ${character.value}`)
+  writeSample.value = sampled ? { slot: sampled.smp.slot, hash: sampled.smp.hash, name: sampled.smp.name } : null
+  if (sampled) status.value += ` ${oscTypeName(sampled.osc)}: sample ${sampled.smp.slot} "${sampled.smp.name}" — heard once written (${autoWrite.value ? 'Auto writes it' : 'Write'}).`
   // the category it is written with: the character's (Free: left as it is)
   const cat = categoryForCharacter(character.value)
   if (cat != null) writeCategory.value = cat
@@ -1041,7 +1070,9 @@ function cleanMatrix(quiet = false) {
 }
 function doMutate() {
   const before = writeMatrix.value ? { matrix: cloneMatrix(writeMatrix.value), assigns: writeAssign.value ? { ...writeAssign.value } : null } : null
-  apply(mutate(values.value, amount.value, Math.random, locked.value), `Mutate ${Math.round(amount.value * 100)}%`)
+  // a sample engine: Wave / Timbre / Shape (Start / Length / Loop…) kept — some values are silent
+  const lock = audioKindOf(ccToType(values.value.type)) === 'sample' ? new Set([...locked.value, 'type', 'wave', 'timbre', 'shape']) : locked.value
+  apply(mutate(values.value, amount.value, Math.random, lock), `Mutate ${Math.round(amount.value * 100)}%`)
   // Matrix: generate — it moves with the knobs
   if (genMatrix.value === 'generate' && writeMatrix.value) {
     writeMatrix.value = mutateMatrix(writeMatrix.value, amount.value)
@@ -1293,6 +1324,12 @@ onMounted(() => {
       <div class="flex items-center gap-1 bg-neutral-900 border border-neutral-800 rounded-lg px-2 py-1">
         <select v-model="character" class="bg-transparent text-[10px] text-neutral-200 focus:outline-none">
           <option v-for="c in CHARACTERS" :key="c" :value="c" class="bg-black">{{ c }}</option>
+        </select>
+        <select v-model="genSource" data-mf-gen-source class="bg-transparent text-[10px] focus:outline-none" :class="genSource === 'osc' ? 'text-neutral-400' : 'text-sky-300'"
+          title="What the sound plays — oscillators; or one of the MicroFreak's samples (Sample / Grains engines): of the character's kind, or of the kind picked. Needs Samples › Read the list. The sample is heard once written">
+          <option value="osc" class="bg-black">oscillators</option>
+          <option value="auto" class="bg-black">samples</option>
+          <option v-for="k in SAMPLE_KINDS" :key="k" :value="k" class="bg-black">samples: {{ k }}</option>
         </select>
         <button @click="generate" class="flex items-center gap-1 text-[10px] font-bold text-amber-300 hover:text-amber-200" title="A new sound of this character">
           <Dices class="w-3 h-3" /> Generate

@@ -39,10 +39,10 @@ It reads the bank **by itself** the first time it finds the MicroFreak: the tool
 | Where | What |
 |---|---|
 | Header | the MicroFreak's port, **CH** |
-| Toolbar | **Slot** (the current preset) and its name · **Load from synth** · **New preset** · **Send all** · Generator: character, **Generate**, **Matrix** keep / clean / generate · **Mutate** % · **Undo** · **Bank N** · **Probe** · **Auto** · **My presets** |
+| Toolbar | **Slot** (the current preset) and its name · **Load from synth** · **New preset** · **Send all** · Generator: character, **oscillators / samples**, **Generate**, **Matrix** keep / clean / generate · **Mutate** % · **Undo** · **Bank N** · **Probe** · **Auto** · **My presets** · **Samples** |
 | Auto (i) | when Auto is on: what Auto does on the current slot, in a window (it blinks on a preset of the bank) |
 | Menu buttons | after My presets: **Write** (Write to slot, with the count of changes not written), **Synth** (On the synth), **Snapshots** — dropdowns over the panel (click again, outside, or Esc to close) |
-| Panel — top | Glide, the **Mod Matrix** (with **CLEAN**), **Category** above **Save** and **Snapshot** (📷), **Preset − / +** and the **display** (amber with a * while not saved) |
+| Panel — top | Glide, **Paraphonic**, the **Mod Matrix** (with **CLEAN**), **Category** above **Save** and **Snapshot** (📷), **Preset − / +** and the **display** (amber with a * while not saved) |
 | Panel — rows | Digital Oscillator, Analog Filter, Cycling Envelope · Arp / Seq (with **Oct − / +**), LFO, Envelope · Arp / Seq settings · Spice (a thin strip, ▴ opens it; remembered) |
 | Status line | what just happened (hover it to read a long message whole) |
 
@@ -88,6 +88,11 @@ The ring tells where a value comes from: **teal** = as stored, **amber** = chang
   - It **names** the sound to fit it (*Velvet Pad*, *Sub Rumble*, *Glass Keys*…) and sets its **category**, unless you typed a name yourself. The display marks both with an amber dot until written.
   - With a preset loaded (or on a new preset) it also sets the LEDs that suit the character (Cycling Env mode, LFO shape, filter type), Paraphonic, and **Preset volume** at its highest (factory presets often sit low).
   - The bipolar **Filter amt** is never set left of its centre (Mutate doesn't cross it either).
+- **oscillators / samples** (next to the character) — what the sound plays:
+  - **oscillators** (default): the synthesis engines, as above;
+  - **samples**: one of the samples on your MicroFreak, of a kind that suits the character (Pad → pads and choirs, Keys → pianos…), on the **Sample**, **Scan Grains**, **Cloud Grains** or **Hit Grains** engine;
+  - **samples: Pad / Choir / Vocal / Keys / Pluck / Strings / Lead / Bass / Perc / Loop / Texture**: a sample of that kind, whatever the character (e.g. *Pad* + *samples: Choir*: Voice Aah, SQ Choir).
+  It needs the list of the samples: **Samples › Read the list** once. The status says which sample was picked. Wave / Timbre / Shape (Start / Length / Loop on a sample) come from a preset of yours on the same engine, or from the Init sound; Mutate leaves them. The sample is **heard once written** (Save, Write or Auto): the MicroFreak picks a sample only from the preset.
 - **Matrix** (next to Generate) — what Generate does to the Mod Matrix: **generate** (default) a Matrix that suits the character, 1–6 cells, with Assign destinations to match; **clean** every amount to 0; **keep** the previous one.
 - **Mutate**: moves the current sound by up to the % on the slider; **locked** knobs stay. With Matrix *generate*, the Matrix moves too.
 - **Undo**: the previous sound, up to 50 steps, Matrix and Assign included.
@@ -124,6 +129,7 @@ The Matrix, its Assign destinations, the LEDs, Amp Mod and the Arp / Seq setting
 - **Filter type** (LPF / BPF / HPF), **Cycling Envelope mode** (Env / Run / Loop), **LFO shape** (Sine / Tri / Saw / Square / S&H / Slew S&H): click to pick; a changed one lights amber.
 - **Sync** (LFO and Arp / Seq): the unit follows **either** the big **Rate** knob (free) **or** the small **Sync** knob (note divisions). The ignored knob is dimmed; click the Sync LED to switch.
 - **Amp Mod** (Envelope): on, the Envelope shapes the volume; off, it is only a modulation source.
+- **Paraphonic** (next to Glide): on, up to 4 notes at once; off, one note at a time. Generate sets it by character (Strings: on).
 - **Arp / Seq settings** (the row under the knobs): **Arp**, **Seq**, **Hold**; the **Arp direction** (Up / Order / Rand / Pattern); **Oct** (1–4 octaves), **Swing** (50–75 %), the sequence's **Length** and **Gate**; **Smooth 1–4** (the four modulation lanes).
 
 ### Octave
@@ -231,6 +237,20 @@ A preset stores **no BPM**: with Arp / Seq **Sync off** it plays at its own Rate
 
 **Probe** (toolbar) reads a slot whole and shows Seq A / B as stored — notes, velocity, ties, lane 1 — to check a Write sequence.
 
+## Samples & Wavetables
+
+**Samples** (toolbar) shows what your MicroFreak holds and which presets play it (beta):
+
+- **Read the list**: every sample slot (name, length, free) and every user wavetable, read over SysEx in a few seconds. Remembered in this browser.
+- **Read the presets**: which sample or wavetable each preset plays (about 0.5 s a preset, only the presets with a sample or wavetable engine when the bank list knows them). Under each sample, its presets: a click plays that preset on the MicroFreak, **Back to N** returns to yours.
+- **▶ on a sample**: plays it on the MicroFreak — SY.CORE writes a **test preset** (*SY Audition*, on an Init slot, asked first) set to that sample and plays middle C. A window lists each step (written, read back, played) with **▶ Again** and **Back to N**. The test preset stays on its slot and is used again for the next sample.
+- **▶ on a wavetable**: plays it here, in the browser — its frames in turn.
+- **Sample not on this MicroFreak**: presets that name a sample your unit doesn't have (e.g. a factory preset after the samples were changed with MCC). The MicroFreak plays its **first** sample instead.
+
+<img src="../../public/help/guides/sound-design/microfreak-samples.webp"/>
+
+The MicroFreak knows a preset's sample by its slot **and** its checksum (read with the list): that is why ▶ and Generate › samples need **Read the list** first. Loading your own samples onto the unit is not here yet: use MIDI Control Center.
+
 ## My presets — export and restore
 
 **My presets** (toolbar) keeps your own presets in a file and puts them back, without MIDI Control Center:
@@ -250,14 +270,15 @@ A preset stores **no BPM**: with Arp / Seq **Sync off** it plays at its own Rate
 
 ## Limits
 
-**Not edited here** (the **On the synth** menu lists them): **Paraphonic**, **Preset volume** (Generate sets it), the preset's own **Octave** — set them on the unit and **Save** there. The sequences' steps are kept as they are when a preset is written, except with **Write sequence**.
+**Not edited here** (the **On the synth** menu lists them): **Preset volume** (Generate sets it), the preset's own **Octave** — set them on the unit and **Save** there. The sequences' steps are kept as they are when a preset is written, except with **Write sequence**.
 
 **Still to check on the unit** — if something lands on another control after a write, report it:
 - the Wave / Timbre / Shape and Cycling Env Rise / Fall mapping;
 - the Assign destinations marked **?**;
 - the Cycling Env mode order (Env / Run / Loop), Amp Mod, Arp + Seq on together, the Arp direction order, the Length / Gate scales;
 - **Hold** is written but does not work yet;
-- sequence modulation lanes other than Cutoff.
+- sequence modulation lanes other than Cutoff;
+- **Paraphonic** from the panel, the Grains engines' knobs from Generate › samples.
 
 ## Feedback
 

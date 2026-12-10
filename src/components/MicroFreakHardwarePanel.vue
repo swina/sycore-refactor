@@ -220,6 +220,10 @@ const rows = {
               <HwKnob :class="knobMark('glide')" @contextmenu.prevent="learnKnob($event, 'glide')" :model-value="values.glide" :size="46" cap="dark" :ring="ring('glide')" :title="`Glide — CC ${P.glide.cc}`" @update:model-value="v => set('glide', v)" />
               <button class="mf-label" :class="{ 'text-rose-300': locked.has('glide') }" @click="emit('lock', 'glide')" title="Lock for Mutate"><Lock v-if="locked.has('glide')" class="w-2.5 h-2.5" />Glide</button>
             </div>
+            <!-- Paraphonic (Utility › Preset on the unit): no CC, written with the preset -->
+            <button class="mf-sync" data-mf-paraphonic :class="{ 'mf-pick': selEdit, 'mf-off': !has('paraphonic') }" :title="ledTitle(`Paraphonic ${sel.paraphonic ? 'on — up to 4 notes' : 'off — one note at a time'}`)" @click="toggle('paraphonic')">
+              <span class="mf-led" :class="{ on: sel.paraphonic === 1, changed: stepChanged('paraphonic') && sel.paraphonic === 1 }" :style="stepChanged('paraphonic') && sel.paraphonic !== 1 ? { boxShadow: '0 0 0 1.5px #f59e0b' } : {}" />Paraphonic
+            </button>
             <div class="mf-matrix" :title="matrixEdit ? 'Mod Matrix (%) — drag a cell up / down (Shift: fine) or click to type; written with Write to slot' : 'Mod Matrix of the loaded preset (%) — load a preset to edit it'">
               <div class="grid items-center" :style="{ gridTemplateColumns: `58px repeat(${M_DST.length}, 40px)` }">
                 <button v-if="matrixEdit" class="mf-mclean" :disabled="!matrixUsed" @click="emit('clean-matrix')"
