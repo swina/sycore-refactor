@@ -2,8 +2,8 @@
 // MicroFreak Editor — the hardware front panel: only the controls the editor sends (its CCs)
 // are on it, where they are on the unit. The LEDs (filter type, Cycling Env mode, LFO shape,
 // Sync, Amp Mod, Arp / Seq settings) have no CC: edited here, written with Write to slot.
-import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { Lock, Save } from 'lucide-vue-next'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { Lock, Save, Camera, ChevronUp, ChevronDown } from 'lucide-vue-next'
 import HwKnob from '@/components/ui/HwKnob.vue'
 import { ED_PARAMS, typeToCc, ccToType, OSC_COUNT, categoryOf } from '@/lib/microfreak/editor'
 import { OSC_TYPES, MATRIX_ROWS, MATRIX_COLS } from '@/lib/microfreak/sysex'
@@ -31,8 +31,12 @@ const props = defineProps({
   category: { type: Object, default: null },
   /** The name / category the next write gives the preset (Generate, typed, picked), when not the stored ones: null. */
   pending: { type: Object, default: null },
+  /** Changes not written to the synth yet (knobs, Matrix, LEDs…): the display goes amber and the name takes a *, as on the unit. */
+  unsaved: { type: Number, default: 0 },
+  /** The current slot can be written (an Init slot or one of yours): Save enabled. */
+  canSave: { type: Boolean, default: false },
 })
-const emit = defineEmits(['set', 'lock', 'cell', 'sel', 'cell-drag', 'clean-matrix', 'octave', 'step', 'snapshot', 'category'])
+const emit = defineEmits(['set', 'lock', 'cell', 'sel', 'cell-drag', 'clean-matrix', 'octave', 'step', 'snapshot', 'category', 'save'])
 
 // Category button: right-click → MIDI Learn (a button steps, a knob picks by value)
 const { openMenu } = useMidiContextMenu()
@@ -180,6 +184,9 @@ function spiceDown(e) {
 // editor's status line stays in view; below 0.5 the body scrolls instead. The Sequence section
 // (slot) never changes its size: it takes the room between Arp / Seq settings and Spice, scrolling in it
 const W = 1020, H = 664
+const LS_SPICE = 'SYCORE_MF_SPICE_OPEN'
+const spiceOpen = ref((() => { try { return localStorage.getItem(LS_SPICE) === '1' } catch { return false } })())
+watch(spiceOpen, v => { try { localStorage.setItem(LS_SPICE, v ? '1' : '0') } catch {} })
 const host = ref(null)
 const scale = ref(1)
 let ro = null
@@ -206,7 +213,7 @@ const rows = {
     <div :style="{ width: `${W * scale}px`, height: `${H * scale}px` }" class="mx-auto">
       <div class="mf-panel origin-top-left flex flex-col" :style="{ width: `${W}px`, height: `${H}px`, transform: `scale(${scale})` }">
         <!-- Top: logo + display -->
-        <div class="flex items-center justify-between px-6 pt-3 h-[112px]">
+        <div class="flex items-center justify-between px-5 pt-2 h-[104px]">
           <div class="flex items-center gap-8">
             <div class="flex flex-col leading-tight tracking-[0.35em] text-neutral-500"><span class="text-[13px] font-black text-neutral-400">MICROFREAK</span><span class="text-[11px] font-normal">EDITOR</span></div>
             <div class="mf-knob">
@@ -246,8 +253,15 @@ const rows = {
                 <span class="text-[11px] font-bold text-sky-200 truncate w-full">{{ category?.name || '—' }} ›</span>
                 <span v-if="categoryMark" class="absolute top-1 right-1 w-1.5 h-1.5 rounded-full" :class="categoryMark" />
               </button>
-              <!-- Snapshot: the knobs kept in SY.CORE (Snapshots menu) -->
-              <button class="flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-teal-600/80 hover:bg-teal-500 text-black text-[10px] font-bold" title="Snapshot: keep the knobs in SY.CORE (Snapshots menu)" @click="emit('snapshot')"><Save class="w-3 h-3" /> Snapshot</button>
+              <!-- Save: the slot written now, as Write to slot does (name, category, Matrix, LEDs…) · Snapshot: the knobs kept in SY.CORE -->
+              <div class="flex gap-1">
+                <button data-mf-save class="flex-1 flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold disabled:opacity-40 disabled:cursor-default"
+                  :class="(unsaved || pending) && canSave ? 'bg-amber-500 hover:bg-amber-400 text-black' : 'bg-neutral-800 text-neutral-400'"
+                  :disabled="!loaded || !canSave || !(unsaved || pending)"
+                  :title="!loaded ? 'No preset loaded' : !canSave ? 'A preset of the bank is never overwritten: New preset › Copy of the current one (to the first free Init slot), or Save on the MicroFreak' : (unsaved || pending) ? `Save: write the ${unsaved || 1} change${(unsaved || 1) === 1 ? '' : 's'} to slot ${loaded.preset} now (as Write to slot)` : 'Saved: nothing to write'"
+                  @click="emit('save')"><Save class="w-3 h-3" /> Save</button>
+                <button class="w-7 flex items-center justify-center rounded-lg bg-teal-600/80 hover:bg-teal-500 text-black" title="Snapshot: keep the knobs in SY.CORE (Snapshots menu)" @click="emit('snapshot')"><Camera class="w-3.5 h-3.5" /></button>
+              </div>
             </div>
             <!-- Preset − / + : the synth to the previous / next slot (Program Change), read into the editor -->
             <div class="flex flex-col gap-1.5 items-center">
@@ -255,7 +269,7 @@ const rows = {
               <span class="text-[8px] tracking-widest text-neutral-500">PRESET</span>
               <button class="mf-btn" :disabled="!canPlay" title="Previous preset (−) in the current category (every slot without a bank list): the MicroFreak goes there and the editor reads it — right-click: MIDI Learn" :class="learnMark(MF_PRESET_PREV)" @click="emit('step', -1)" @contextmenu.prevent="learnPreset($event, -1)">−</button>
             </div>
-            <div class="mf-display">
+            <div class="mf-display" :class="{ 'mf-unsaved': unsaved && loaded }" :title="unsaved && loaded ? `Not saved: ${unsaved} change${unsaved === 1 ? '' : 's'} not written to the synth yet — Write to slot, (the knobs aren't stored by Auto)` : ''">
               <template v-if="touched">
                 <div class="text-[9px] leading-tight text-sky-300/70 uppercase tracking-widest truncate">{{ touched.sec }}</div>
                 <div class="text-[13px] leading-tight font-bold truncate my-0.5" :title="touched.label">{{ touched.label }}</div>
@@ -264,7 +278,7 @@ const rows = {
               <template v-else-if="loaded">
                 <div class="text-[9px] text-sky-300/70 uppercase tracking-widest">{{ categoryOf(pending ? pending.category ?? loaded.category : loaded.category) }} · {{ loaded.preset }}</div>
                 <div class="text-[14px] font-bold truncate flex items-center gap-1" :title="pending ? `Not written yet: stored as &quot;${loaded.name}&quot; (${categoryOf(loaded.category)}) — Write or Auto gives it this name and category` : ''">
-                  <span class="truncate">{{ pending ? pending.name || loaded.name : loaded.name }}</span>
+                  <span class="truncate">{{ pending ? pending.name || loaded.name : loaded.name }}</span><span v-if="unsaved" class="shrink-0">*</span>
                   <span v-if="pending" class="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
                 </div>
                 <div class="text-[11px] font-mono text-sky-200/80 flex items-center gap-2">
@@ -421,11 +435,18 @@ const rows = {
         </div>
 
         <!-- Row 4: Sequence (the editor's MicroFreakSequenceView) -->
-        <div v-if="$slots.sequence" class="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-6 mt-2 pb-1" data-mf-panel-seq><slot name="sequence" /></div>
+        <div v-if="$slots.sequence" class="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-5 mt-1 pb-1" data-mf-panel-seq><slot name="sequence" /></div>
         <div v-else class="flex-1" />
 
         <!-- Bottom strip: Spice -->
-        <div class="shrink-0 h-[30px] mf-strip flex items-center px-6 gap-4">
+        <!-- folded: a thin strip (SPICE ▴ and its value), the panel's height to the rows above — remembered -->
+        <button v-if="!spiceOpen" type="button" data-mf-spice-open class="shrink-0 h-[14px] mf-strip flex items-center px-5 gap-2 text-left" title="Spice (and the note on what has no CC): open" @click="spiceOpen = true">
+          <span class="text-[9px] font-bold tracking-widest text-amber-200/80">SPICE</span>
+          <span class="text-[9px] font-mono text-amber-100/60">{{ values.spice }}</span>
+          <ChevronUp class="w-3 h-3 text-amber-200/70" />
+        </button>
+        <div v-else class="shrink-0 h-[30px] mf-strip flex items-center px-5 gap-4">
+          <button type="button" class="text-amber-200/70 hover:text-amber-100" title="Fold the Spice strip" @click="spiceOpen = false"><ChevronDown class="w-3.5 h-3.5" /></button>
           <span class="text-[11px] font-bold tracking-widest text-amber-200/80">SPICE</span>
           <div class="relative w-[260px] h-[18px] rounded bg-black/60 border border-amber-700/60 cursor-ew-resize" :class="knobMark('spice')" :title="`Spice — CC ${P.spice.cc} (right-click: MIDI Learn)`" @mousedown.prevent="spiceDown" @contextmenu.prevent="learnKnob($event, 'spice')">
             <div class="absolute inset-y-0 left-0 rounded" :style="{ width: `${(values.spice / 127) * 100}%`, background: ring('spice'), opacity: 0.75 }" />
@@ -496,6 +517,9 @@ button.mf-label:hover { color: #fff; }
   color: #e0f2fe; box-shadow: inset 0 0 12px #0008, 0 0 0 1px #3f3f46;
   display: flex; flex-direction: column; justify-content: center; overflow: hidden;
 }
+.mf-display.mf-unsaved { background: #4a2c07; box-shadow: inset 0 0 12px #0008, 0 0 0 1px #b45309; color: #fff7ed; }
+.mf-display.mf-unsaved [class*='text-sky'] { color: #ffedd5; }
+.mf-display.mf-unsaved [class*='text-amber'] { color: #fde68a; }
 .mf-strip {
   background: repeating-linear-gradient(135deg, #1c1917 0 6px, #262220 6px 12px);
   border-top: 2px solid #b45309;

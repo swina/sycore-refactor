@@ -42,6 +42,11 @@ import {
 
 const uiStore = useUiStore()
 const midiStore = useMidiStore()
+// the unit's port as registered: SYNC (clock) / TRSP (Start / Stop) — what its own sequences follow (the Synth menu)
+const syncState = computed(() => {
+  const reg = midiStore.routingConfig?.registrations?.[device.value]
+  return reg ? { known: true, clock: !!(reg.outEnabled && reg.clock), transport: !!(reg.outEnabled && reg.transport) } : { known: false, clock: false, transport: false }
+})
 const userBanksStore = useUserBanksStore()
 
 const { panelStyle, onDragStart, onResizeStart, isMinimized, toggleMinimize, bringToFront, maximize } = useDraggableResizable({
@@ -743,13 +748,12 @@ let writeAgain = false              // a change came while writing: write once m
 // acknowledged messages by a frame (2.7 s instead of 0.27). Written on release.
 let cellDragging = false
 function scheduleAuto(ms) {
-  if (!autoWrite.value || !editsCount.value || cellDragging || !canWriteHere.value || backupBusy.value) return
+  if (!autoWrite.value || !panelEdits.value || cellDragging || !canWriteHere.value || backupBusy.value) return
   clearTimeout(autoTimer)
   autoTimer = setTimeout(() => writeToSlot({ auto: true }), ms)
 }
 watch([writeMatrix, writeSel, writeAssign, writeCategory], () => scheduleAuto(300), { deep: true })
-// knobs: already heard as CC — stored after a longer pause (a write reloads the slot: the sound restarts)
-watch(values, () => scheduleAuto(1500))
+// knobs: heard as CC, never written by Auto — they stay amber (changed) until Save / Write stores them, as on the unit
 function onCellDrag(on) {
   cellDragging = on
   if (on) clearTimeout(autoTimer)
@@ -852,7 +856,7 @@ async function writeToSlotNow({ auto = false, source = null, target = null, seq 
     if (!auto) trace(`Write: nothing written — ${!device.value ? 'no MicroFreak' : !src?.preset ? 'no preset loaded' : 'the preset is not read yet (Read it first)'}.`)
     return
   }
-  if (auto && !editsCount.value) return             // already written (e.g. by Sound Design)
+  if (auto && !panelEdits.value) return            // nothing Auto writes (the knobs are Save's)
   if (writing.value) { if (auto) writeAgain = true; return }
   if (reading.value || finding.value) { if (auto) { clearTimeout(autoTimer); autoTimer = setTimeout(() => writeToSlot({ auto: true }), 300) } else trace('Busy with the synth: try again.'); return }
   const slot = target ?? writeSlot.value
@@ -886,7 +890,8 @@ async function writeToSlotNow({ auto = false, source = null, target = null, seq 
     }
     diagBase = { preset: src.preset, cached: !!(written && written.slot === src.preset), rows: base }
     const tRead = performance.now() - t0
-    const knobs = source ? WRITABLE_PARAMS.map(p => p.id) : changedKnobs()
+    // Auto: the Matrix / LEDs only (to hear them), the knobs as stored — they stay amber, sent again as CC after the reload
+    const knobs = source ? WRITABLE_PARAMS.map(p => p.id) : auto ? [] : changedKnobs()
     const knobValues = { ...values.value }
     let rows = rowsWithValues(base, knobValues, knobs)
     if (!source) rows = rowsWithSelectors(rowsWithMatrix(rows, writeMatrix.value.map(r => ({ row: r.row, cells: r.cells.map(c => ({ ...c })) }))), { ...(writeSel.value ?? {}) })
@@ -963,7 +968,7 @@ async function writeToSlotNow({ auto = false, source = null, target = null, seq 
     loaded.value.presetSeqs = presetSeqsForDraft(done.rows)
     presetNo.value = done.slot
   }
-  if (writeAgain) { writeAgain = false; if (autoWrite.value && editsCount.value) writeToSlot({ auto: true }) }
+  if (writeAgain) { writeAgain = false; if (autoWrite.value && panelEdits.value) writeToSlot({ auto: true }) }
 }
 
 // ── Generator ──────────────────────────────────────────────────────────────
@@ -1199,7 +1204,7 @@ onMounted(() => {
       </button>
       <button @click="autoWrite = !autoWrite" data-mf-auto :disabled="!device" class="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] disabled:opacity-40"
         :class="autoWrite ? 'bg-amber-500/90 text-black font-bold' : 'bg-neutral-800 hover:bg-neutral-700 text-amber-300'"
-        title="Auto: hear every change on the MicroFreak as you make it. A preset of the bank is never overwritten.">
+        title="Auto: hear the Mod Matrix, Assign and LEDs on the MicroFreak as you change them (written into your slot). The knobs are heard as CC and stored only by Save. A preset of the bank is never overwritten.">
         <Zap class="w-3 h-3" /> Auto
       </button>
       <button v-if="autoWrite" data-mf-auto-info @click="autoInfo = true" class="-ml-1 p-1 rounded-full text-amber-300 hover:text-amber-100 hover:bg-amber-500/15"
@@ -1211,18 +1216,18 @@ onMounted(() => {
         title="My presets: export yours to a file (sound and sequences), or add presets from a file on free Init slots — never over the bank. No MIDI Control Center.">
         <Archive class="w-3 h-3" /> My presets
       </button>
-    </div>
-    <!-- Menu: Write to slot, On the synth, Snapshots (dropdowns over the panel) -->
-    <div ref="menuRoot" class="relative flex items-center justify-center gap-16 px-3 py-1 border-b border-neutral-800 shrink-0">
-      <div v-for="m in [['write', 'Write to slot'], ['synth', 'On the synth'], ['snaps', 'Snapshots']]" :key="m[0]" class="relative">
-        <button @click="toggleMenu(m[0])" :data-mf-menu="m[0]" class="flex items-center gap-1 text-[10px] font-black uppercase tracking-[0.2em]"
-          :class="menu === m[0] ? 'text-sky-300' : 'text-sky-500 hover:text-sky-300'">
+    <!-- Menu: Write to slot, On the synth, Snapshots — buttons in the toolbar, after My presets (dropdowns over the
+         panel): no row of their own, so the panel and the Sequence Generator get its height -->
+    <div ref="menuRoot" class="relative flex items-center gap-1.5">
+      <div v-for="(m, mi) in [['write', 'Write', 'Write to slot: name, category, Assign, Clean Matrix — and Write'], ['synth', 'Synth', 'On the synth: what the MicroFreak holds'], ['snaps', 'Snapshots', 'Snapshots: sounds kept in SY.CORE']]" :key="m[0]" class="relative">
+        <button @click="toggleMenu(m[0])" :data-mf-menu="m[0]" :title="m[2]" class="flex items-center gap-1 px-1.5 py-1 rounded-lg text-[10px] font-bold"
+          :class="menu === m[0] ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-500/50' : 'bg-neutral-800 hover:bg-neutral-700 text-sky-300'">
           {{ m[1] }}
           <span v-if="m[0] === 'write' && editsCount" class="px-1 rounded bg-amber-500/90 text-black text-[9px] tracking-normal" title="Changes not written yet">{{ editsCount }}</span>
           <span v-if="m[0] === 'snaps' && snapshots.length" class="text-[9px] text-neutral-500 tracking-normal">{{ snapshots.length }}</span>
           <ChevronDown class="w-3 h-3 transition-transform" :class="{ 'rotate-180': menu === m[0] }" />
         </button>
-        <div v-if="menu === m[0]" :data-mf-menu-panel="m[0]" class="absolute left-1/2 -translate-x-1/2 top-full mt-1.5 z-30 w-72 bg-neutral-900 border border-neutral-700 rounded-xl shadow-2xl p-3">
+        <div v-if="menu === m[0]" :data-mf-menu-panel="m[0]" :class="mi === 2 ? 'right-0' : 'left-0'" class="absolute top-full mt-1.5 z-30 w-72 bg-neutral-900 border border-neutral-700 rounded-xl shadow-2xl p-3">
           <template v-if="m[0] === 'write'">
         <div class="flex items-center mb-1">
           <button v-if="writeMatrix" @click="cleanMatrix()" class="ml-auto flex items-center gap-1 text-[9px] font-bold text-amber-300 hover:text-amber-200" title="Clean Matrix: every amount to 0">
@@ -1312,6 +1317,14 @@ onMounted(() => {
           <p class="text-[9px] text-neutral-600 mt-1">No CC for these: set them on the unit.</p>
         </template>
         <p v-else class="text-[10px] text-neutral-500">Load a preset to see what has no CC (Preset volume, Paraphonic, Arp…).</p>
+        <!-- its sequences and SY.CORE's clock: SYNC / TRSP on its MIDI Flow card (was above the Sequence Generator's steps) -->
+      <!-- how the unit's own sequences follow SY.CORE: TRSP (Start / Stop) starts them with every Play; SYNC alone keeps them on tempo, played from the keys -->
+          <p class="mt-2 pt-2 border-t border-neutral-800 text-[10px] leading-snug" :class="syncState.transport ? 'text-amber-300/90' : 'text-neutral-500'" data-mf-seq-sync-note>
+          <template v-if="!syncState.known">The MicroFreak's sequences follow SY.CORE's clock with <b>SYNC</b> on in MIDI Flow; with <b>TRSP</b> on they also start at every Play.</template>
+          <template v-else-if="syncState.transport">TRSP is on: the MicroFreak's sequence starts by itself at every Play. To play it from the keys, turn <b>TRSP off</b> and keep <b>SYNC on</b> (its card in MIDI Flow) — on tempo, started by you.</template>
+          <template v-else-if="syncState.clock">SYNC on, TRSP off: its sequences follow SY.CORE's tempo and start from the keys.</template>
+          <template v-else>SYNC is off: its sequences run on the MicroFreak's own tempo. Turn <b>SYNC on</b> (its card in MIDI Flow) to have them on SY.CORE's tempo.</template>
+        </p>
           </template>
           <template v-else>
             <button @click="saveSnapshot" class="mb-2 flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-600/80 hover:bg-teal-500 text-black text-[10px] font-bold">
@@ -1330,6 +1343,7 @@ onMounted(() => {
         </div>
       </div>
     </div>
+    </div>
 
     <!-- Probe: in the panel's place (the panel stays as it is) -->
     <div v-if="probeOpen" class="flex-1 min-h-0 flex flex-col border-t border-emerald-500/30">
@@ -1342,7 +1356,7 @@ onMounted(() => {
     </div>
 
     <!-- Body: the panel -->
-    <div v-show="!probeOpen" class="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3">
+    <div v-show="!probeOpen" class="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-1.5">
         <!-- No MicroFreak: what to do; it goes away by itself when the synth is plugged in -->
         <div v-if="!devices.length" class="mb-3 rounded-xl border border-violet-500/40 bg-violet-500/5 p-4 space-y-2">
           <div class="flex items-center gap-2 text-[12px] font-bold text-violet-300"><Loader2 class="w-3.5 h-3.5 animate-spin" /> Waiting for the MicroFreak…</div>
@@ -1356,7 +1370,7 @@ onMounted(() => {
         <MicroFreakHardwarePanel :values="values" :from-dump="fromDump" :locked="locked" :loaded="loaded" :matrix-edit="writeMatrix" :sel-edit="writeSel" :assign-info="assignInfo"
           @set="(p, v) => setParam(p, v)" @lock="toggleLock" @cell="setMatrixCell" @sel="setSelector" @cell-drag="onCellDrag" @clean-matrix="cleanMatrix()"
           :octave="octave" :oct-max="OCT_MAX" :can-play="!!device" @octave="setOctave" @step="stepPreset" @snapshot="saveSnapshot"
-          :category="categoryInfo" @category="stepCategory"
+          :category="categoryInfo" @category="stepCategory" :unsaved="editsCount" :can-save="canWriteHere && !!device" @save="writeToSlot()"
           :pending="loaded && !loaded.empty && (cleanName(writeName) !== (loaded.name ?? '') || (writeCategory ?? null) !== (loaded.category ?? null)) ? { name: cleanName(writeName), category: writeCategory } : null">
           <!-- Sequence: under Arp / Seq settings — a pattern drafted, previewed, written as Seq A / B, copied to the Sequencer -->
           <template #sequence>
@@ -1375,7 +1389,7 @@ onMounted(() => {
             <p class="text-[12px] text-neutral-100 font-bold">Write the editor to slot {{ overwriteAsk.slot }} of the MicroFreak?</p>
             <p class="text-[10px] text-amber-300/80 mt-0.5">Editor → MicroFreak: the synth's slot is replaced; the editor is not changed.</p>
             <p class="text-[11px] text-neutral-400 mt-1">The slot holds <span class="font-mono text-teal-300">{{ overwriteAsk.previous || '(no name)' }}</span>, not Init. It will be replaced by the editor's <span class="font-mono text-amber-300">{{ overwriteAsk.name }}</span>.</p>
-            <p v-if="overwriteAsk.auto" class="text-[10px] text-neutral-500 mt-1">Auto writes every change there — you won't be asked again for this slot in this session.</p>
+            <p v-if="overwriteAsk.auto" class="text-[10px] text-neutral-500 mt-1">Auto writes the Matrix and LEDs there — you won't be asked again for this slot in this session.</p>
           </div>
           <button @click="answerOverwrite(false)" class="text-neutral-500 hover:text-white"><X class="w-3.5 h-3.5" /></button>
         </div>
@@ -1431,16 +1445,16 @@ onMounted(() => {
   <!-- Auto's (i): what Auto means, readable -->
   <ModalShell v-if="autoInfo" title="Auto" size="md" z-class="z-[650]" @close="autoInfo = false">
     <div class="p-5 space-y-3 text-[13px] leading-relaxed text-neutral-300" data-mf-auto-modal>
-      <p><b class="text-amber-300">Auto</b> lets you hear every change on the MicroFreak as you make it — no Write to press.</p>
+      <p><b class="text-amber-300">Auto</b> lets you hear the changes that have no CC — Mod Matrix, Assign, LEDs — as you make them.</p>
       <ul class="list-disc pl-5 space-y-2">
-        <li><b>The knobs</b> are heard at once (over CC), on any preset. On your own slot Auto also writes them, 1.5 s after you stop turning.</li>
+        <li><b>The knobs</b> are heard at once (over CC), on any preset, and <b>never written by Auto</b>: they stay amber, with the display, until you press <b>Save</b> — as on the MicroFreak.</li>
         <li><b>The Mod Matrix, Assign, the LEDs and the category</b> have no CC: Auto writes them into the current slot about 0.3 s after a change (a dragged cell when you let go) and the synth reloads it — you hear them at once.</li>
         <li>Auto writes <b>only on your own slots</b> (the free <b>Init</b> ones and those you made). A slot not named Init asks you once, at the first write; <b>Cancel</b> turns Auto off.</li>
         <li><b>A preset of the bank is never overwritten.</b></li>
         <li>Changing preset drops a write not yet done. If a write fails, Auto turns itself off.</li>
       </ul>
       <div v-if="canWriteHere" class="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
-        Now: every change is written to <b class="text-amber-300">slot {{ writeSlot }}</b> — a free slot, yours.
+        Now: the Matrix, Assign and LEDs are written to <b class="text-amber-300">slot {{ writeSlot }}</b> — a free slot, yours. The knobs: <b>Save</b>.
       </div>
       <div v-else class="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
         <p>Now: <b class="text-amber-300">preset {{ writeSlot ?? '—' }}</b> is a preset of the bank. You hear the knobs; the Matrix and the LEDs are heard only on a new preset. Nothing is written here.</p>

@@ -12,7 +12,7 @@ Open it from the launcher, *Sound Design › MicroFreak Editor*, or straight fro
 2. **Plug the MicroFreak in** over USB and switch it on. SY.CORE finds it and sets it up (MIDI Devices, MIDI Flow, Multi Sound), also if you plug it in later.
 3. **Allow** MIDI and **SysEx** when the browser asks.
 4. The bank is read **once**, in the background (about a minute): the names of your presets and the free **Init** slots.
-5. Click **Generate a Pad** on the welcome card: a new sound, written on the first free Init slot, played at once. Turn the knobs; **Auto** keeps your changes on that slot.
+5. Click **Generate a Pad** on the welcome card: a new sound, written on the first free Init slot, played at once. Turn the knobs (the display goes amber: not saved) and press **Save** to keep them on that slot.
 
 <img src="../../public/help/guides/sound-design/microfreak-welcome.webp"/>
 
@@ -41,9 +41,9 @@ It reads the bank **by itself** the first time it finds the MicroFreak: the tool
 | Header | the MicroFreak's port, **CH** |
 | Toolbar | **Slot** (the current preset) and its name · **Load from synth** · **New preset** · **Send all** · Generator: character, **Generate**, **Matrix** keep / clean / generate · **Mutate** % · **Undo** · **Bank N** · **Probe** · **Auto** · **My presets** |
 | Auto (i) | when Auto is on: what Auto does on the current slot, in a window (it blinks on a preset of the bank) |
-| Menu | **Write to slot** (with the count of changes not written), **On the synth**, **Snapshots**: dropdowns over the panel (click again, outside, or Esc to close) |
-| Panel — top | Glide, the **Mod Matrix** (with **CLEAN**), **Category** above **Snapshot**, **Preset − / +** and the **display** |
-| Panel — rows | Digital Oscillator, Analog Filter, Cycling Envelope · Arp / Seq (with **Oct − / +**), LFO, Envelope · Arp / Seq settings · Spice |
+| Menu buttons | after My presets: **Write** (Write to slot, with the count of changes not written), **Synth** (On the synth), **Snapshots** — dropdowns over the panel (click again, outside, or Esc to close) |
+| Panel — top | Glide, the **Mod Matrix** (with **CLEAN**), **Category** above **Save** and **Snapshot** (📷), **Preset − / +** and the **display** (amber with a * while not saved) |
+| Panel — rows | Digital Oscillator, Analog Filter, Cycling Envelope · Arp / Seq (with **Oct − / +**), LFO, Envelope · Arp / Seq settings · Spice (a thin strip, ▴ opens it; remembered) |
 | Status line | what just happened (hover it to read a long message whole) |
 
 The panel shows only the controls the editor can move, where they are on the unit. The **display** shows the loaded preset (category, number, name, oscillator); while a knob moves, its name and value; on a Matrix cell, **Source › Target › Value**.
@@ -53,7 +53,7 @@ The panel shows only the controls the editor can move, where they are on the uni
 The editor has **one current slot**: the **Slot** field in the toolbar. It is the preset you see, and the **only** slot Write and Auto go to.
 
 - **Preset − / +** (left of the display), or a number typed in **Slot** + Enter: the MicroFreak goes to that slot at once (Program Change) and the editor reads it when you stop clicking (about one second).
-- **Category** (above Snapshot) shows the current category and the preset's place in it (e.g. *Pad · 3/24*). A click goes to the next category (alphabetical, wraps) and its first preset; **Preset − / +** then step through that category only. It needs the bank list.
+- **Category** (above Save) shows the current category and the preset's place in it (e.g. *Pad · 3/24*). A click goes to the next category (alphabetical, wraps) and its first preset; **Preset − / +** then step through that category only. It needs the bank list.
 - **Load from synth** reads the current slot again (e.g. after a **Save** on the unit). It reads what is **stored**: edits made on the unit and not saved there are not seen. Reading sends nothing.
 - **From elsewhere**: a Program Change to the MicroFreak from anywhere in SY.CORE (Multi Sound, Virtual Device, Live Timeline, Sequencer…) loads that preset into the editor too.
 - **Changes not written yet**: if the preset is about to change, the editor asks first — **Create a snapshot**, then **Load from Synth**, or **Keep editing** (the editor stays on its slot).
@@ -63,7 +63,7 @@ The editor has **one current slot**: the **Slot** field in the toolbar. It is th
 Right-click **Preset − / +**, **Category**, any **knob** (Type, Wave, Timbre, Shape, Cutoff, Resonance, the envelopes, Cycling Env, LFO, Arp / Seq rates, Glide) or the **Spice** strip → MIDI Learn, then move a control of your controller.
 
 - A button or note steps the preset (or the category).
-- A controller knob turns the editor's knob (the CC goes to the MicroFreak, Auto keeps it), or picks a category by its value.
+- A controller knob turns the editor's knob (the CC goes to the MicroFreak; Save keeps it), or picks a category by its value.
 - A learning control pulses orange; a mapped one has a teal ring.
 
 ## Shape the sound
@@ -142,11 +142,19 @@ Click **New preset** in the toolbar and choose where to start from the menu. The
 
 <img src="../../public/help/guides/sound-design/microfreak-new-preset.webp"/>
 
-Then shape the sound, **name it** in Write to slot, and **Write** (or let Auto do it). Once named, the slot is no longer Init: the next New preset takes the next free one. While you work on it the button reads **New preset · 471** (the slot); choosing another preset (Preset − / +, the Slot field, Multi Sound) goes back to plain browsing.
+Then shape the sound, **name it** in Write to slot, and **Save** (or Write in the menu). Once named, the slot is no longer Init: the next New preset takes the next free one. While you work on it the button reads **New preset · 471** (the slot); choosing another preset (Preset − / +, the Slot field, Multi Sound) goes back to plain browsing.
 
 **The Init template.** The MicroFreak's Init slots are empty (it makes the Init sound itself), so SY.CORE **ships the Init sound**: New preset works on any empty slot from the first time. Only if a write from it is refused (another firmware), capture your unit's own, once: select an empty Init slot on the unit, press **Save** into the **same slot** keeping the name **Init**, then load that slot in the editor.
 
-## Store it — Write to slot and Auto
+## Store it — Save, Write to slot and Auto
+
+### Not saved: the display goes amber
+
+As on the MicroFreak, a sound changed and not yet written to the synth is marked: the **display turns amber** and the name takes a **\*** (hover it: how many changes). It goes back to blue once written — by **Save** or **Write to slot**. Auto never stores the knobs: what you changed stays amber, a good map of your edits, until you save.
+
+### Save
+
+**Save** (on the panel, under Category) writes the current slot **now**, without opening the menu: knobs, Matrix, Assign, LEDs, settings, with the name and category shown in Write to slot. Amber when there is something to save; greyed on a preset of the bank, which is never overwritten (*New preset › Copy of the current one*, or Save on the MicroFreak). Open **Write to slot** only to change the name, the category, the Assign destinations or to clean the Matrix.
 
 ### Write to slot
 
@@ -170,9 +178,9 @@ After a write the synth plays that slot, Filter Amt is sent again, and the prese
 
 ### Auto
 
-**Auto** (toolbar, remembered) writes for you. When it is on, the **(i)** next to it opens a window with what it does on the current slot (it blinks when the slot is a preset of the bank):
+**Auto** (toolbar, remembered) lets you hear what has no CC — the Mod Matrix, Assign, the LEDs and the Arp / Seq settings — by writing it into your slot as you change it. When it is on, the **(i)** next to it opens a window with what it does on the current slot (it blinks when the slot is a preset of the bank):
 
-- **A free slot (yours)**: every change is written live. Matrix, Assign and LEDs about 0.3 s after a change (a dragged cell when you release it), knobs 1.5 s after you stop turning — the synth reloads the slot so you **hear it at once**.
+- **A free slot (yours)**: Matrix, Assign and LEDs are written about 0.3 s after a change (a dragged cell when you release it) and the synth reloads the slot, so you **hear them at once** (a note held is cut by the reload). **The knobs are never written by Auto**: heard as CC, they stay amber until **Save**.
 - **A preset of the bank**: you hear the knobs live (CC), and the preset is **never overwritten**. To keep your changes press **Save** on the MicroFreak, or **New preset** in the (i) window: the current sound is copied to the first free Init slot and Auto goes on there.
 
 <img src="../../public/help/guides/sound-design/microfreak-auto.webp"/>
@@ -181,7 +189,7 @@ After a write the synth plays that slot, Filter Amt is sent again, and the prese
 
 ## Sequences
 
-> **Clock and Start: how the MicroFreak's own sequences follow SY.CORE.** With **TRSP** (Start / Stop) on, the MicroFreak's sequence **starts by itself at every Play** of SY.CORE (any app playing). To **play the sequences from the keys**, turn **TRSP off** and keep **SYNC on** (the MicroFreak's card in MIDI Flow): they stay on SY.CORE's tempo and start when you play. SYNC off: they run on the MicroFreak's own tempo. The Sequence Generator, opened, says which of the three is set now; **Clock & sync** (⟳ in the footer) lists every device's Clock and Start / Stop.
+> **Clock and Start: how the MicroFreak's own sequences follow SY.CORE.** With **TRSP** (Start / Stop) on, the MicroFreak's sequence **starts by itself at every Play** of SY.CORE (any app playing). To **play the sequences from the keys**, turn **TRSP off** and keep **SYNC on** (the MicroFreak's card in MIDI Flow): they stay on SY.CORE's tempo and start when you play. SYNC off: they run on the MicroFreak's own tempo. The **Synth** menu says which of the three is set now; **Clock & sync** (⟳ in the footer) lists every device's Clock and Start / Stop.
 
 ### The Sequence Generator
 
@@ -238,7 +246,7 @@ A preset stores **no BPM**: with Arp / Seq **Sync off** it plays at its own Rate
 
 ## Snapshots
 
-**Snapshot** (on the panel, or **New snapshot** in the Snapshots menu) keeps the knobs' values in SY.CORE, not on the synth. In the menu: the arrow sends one back, click the name to rename, the bin deletes. Snapshots hold the knobs only, not the Matrix or the LEDs.
+**Snapshot** (📷 on the panel, next to Save, or **New snapshot** in the Snapshots menu) keeps the knobs' values in SY.CORE, not on the synth. In the menu: the arrow sends one back, click the name to rename, the bin deletes. Snapshots hold the knobs only, not the Matrix or the LEDs.
 
 ## Limits
 
