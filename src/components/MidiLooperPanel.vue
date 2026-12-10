@@ -168,7 +168,7 @@ const COLS = 'grid-cols-[22px_36px_minmax(80px,120px)_104px_164px_214px_1fr_1fr_
           <span class="text-xs font-black font-mono text-neutral-400 text-center">{{ i + 1 }}</span>
 
           <button data-looper-rec @click="looper.arm(i)" :disabled="!!t.config.link"
-            :title="waiting(i) ? 'Armed — play to record; click to disarm' : recording(i) ? (selPart(t).mode === 'beats' ? 'Recording — it stops by itself; click to stop now' : 'Recording — click to stop (rounded to whole bars)') : `Arm part ${PART_LABELS[t.sel]}: the next notes from the Source are recorded (the Thru moves here)`"
+            :title="waiting(i) ? 'Armed — play to record; click to disarm' : recording(i) ? (selPart(t).mode === 'beats' ? 'Recording — it stops by itself; click to stop now' : 'Recording — click to stop (rounded to whole bars)') : `Arm part ${PART_LABELS[t.sel]}: the next notes from the Source are recorded (the Thru stays where it is: 👂 or the Launchpad\'s Track moves it)`"
             :class="['w-9 h-8 flex items-center justify-center rounded-lg border transition-colors disabled:opacity-20', recClass(i)]">
             <Circle class="w-3.5 h-3.5 fill-current" />
           </button>
@@ -217,6 +217,10 @@ const COLS = 'grid-cols-[22px_36px_minmax(80px,120px)_104px_164px_214px_1fr_1fr_
             <button data-looper-pc @click="looper.setPart(i, t.sel, { pc: !selPart(t).pc })" :disabled="!selPart(t).preset"
               :title="selPart(t).preset ? `Part ${PART_LABELS[t.sel]}: ${presetLabel(selPart(t).preset)} — ${selPart(t).pc ? 'sent on the bar it starts on (click: off)' : 'not sent (click: on)'}` : `Part ${PART_LABELS[t.sel]}: no preset recorded (a device target with a Program Change set: its preset is kept with the recording)`"
               :class="['w-8 rounded border text-[9px] font-black transition-colors disabled:opacity-25', selPart(t).preset && selPart(t).pc ? 'border-violet-400 bg-violet-500/25 text-violet-200' : 'border-neutral-700 text-neutral-500']">PC</button>
+            <!-- quantize on playback (the recording stays as played): the Launchpad's Q -->
+            <button data-looper-quant @click="looper.setPart(i, t.sel, { quant: selPart(t).quant ? 0 : 1 })"
+              :title="`Part ${PART_LABELS[t.sel]}: ${selPart(t).quant ? 'quantized on playback to 1/16 (click: as played)' : 'played as recorded (click: quantize on playback, 1/16)'} — the recording is kept as played`"
+              :class="['w-6 rounded border text-[9px] font-black transition-colors', selPart(t).quant ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200' : 'border-neutral-700 text-neutral-500']">Q</button>
           </div>
 
           <div class="flex gap-1 min-w-0">

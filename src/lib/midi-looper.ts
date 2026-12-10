@@ -130,12 +130,18 @@ export interface Part {
   channel: number | null
   preset: PartPreset | null
   pc: boolean
+  /** Quantize on playback: the grid in sixteenths (1 = 1/16), 0 = as played. The recording is kept as played. */
+  quant: number
 }
 
 export const defaultTrackConfig = (i = 0): TrackConfig => ({
   name: '', link: '', source: { device: '', channel: -1 }, target: { device: '', channel: i % 16 },
 })
-export const defaultPart = (): Part => ({ mode: 'beats', bars: 4, loop: null, channel: null, preset: null, pc: true })
+export const defaultPart = (): Part => ({ mode: 'beats', bars: 4, loop: null, channel: null, preset: null, pc: true, quant: 0 })
+/** The grids a part can be quantized to on playback (sixteenths): 1/16 is the Q button's. */
+export const QUANT_GRIDS = [1, 2, 4] as const
+export const QUANT_DEFAULT = 1
+export const quantLabel = (q: number) => (q ? `1/${16 / q}` : 'off')
 
 /** The channel a part plays on (0-based): its own, else its track's. */
 export const partChannel = (part: Pick<Part, 'channel'> | null | undefined, cfg: Pick<TrackConfig, 'target'>) =>
@@ -195,6 +201,19 @@ export function buildLoop(notes: RecNote[], sustain: RecSustain[], start: number
   return { steps, notes: out, sustain: ped }
 }
 
+/**
+ * A loop quantized on playback to `grid` sixteenths: each note (and pedal move) on its nearest grid line — a note
+ * rounded past the end wraps to the start. Lengths stay as played, at most up to the loop's end. The loop itself
+ * (the recording) is not changed. grid 0: the loop as it is.
+ */
+export function quantizeLoop(loop: Loop, grid: number): Loop {
+  if (!grid) return loop
+  const q = (s: number) => { const r = Math.round(s / grid) * grid; return r >= loop.steps ? r - loop.steps : r }
+  const notes = loop.notes.map(n => ({ ...n, s: q(n.s), len: Math.min(n.len, loop.steps) })).sort((a, b) => a.s - b.s)
+  const sustain = loop.sustain.map(e => ({ ...e, s: e.s >= loop.steps - 0.05 ? e.s : q(e.s) })).sort((a, b) => a.s - b.s)
+  return { steps: loop.steps, notes, sustain }
+}
+
 /** The events of a loop starting within step `pos` (0 ≤ pos < steps): `off` is their offset into the step. */
 export function eventsInStep(loop: Loop, pos: number): { notes: (LoopNote & { off: number })[]; sustain: (LoopSustain & { off: number })[] } {
   const inStep = (s: number) => s >= pos && s < pos + 1
@@ -251,6 +270,7 @@ export function normalizePart(p: any): Part {
     channel: Number.isInteger(p.channel) && p.channel >= 0 && p.channel <= 15 ? p.channel : null,
     preset: okPreset ? p.preset : null,
     pc: p.pc !== false,
+    quant: (QUANT_GRIDS as readonly number[]).includes(p.quant) ? p.quant : 0,
   }
 }
 

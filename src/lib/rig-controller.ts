@@ -513,7 +513,9 @@ export function stopClock(s: RigState): void {
 // automatic flashing on (B0 00 28, sent by Rig mode, rig-launchpad.ts).
 
 // greenFlash: green 3 (48) + flags 8 (Clear only: flashing) — the Looper page (a part starting, the bar now)
-export const LP_COLOR = { off: 12, amber: 63, amberFlash: 59, green: 60, greenFlash: 56, red: 15, redDim: 13, redFlash: 11 } as const
+// amberLight / amberLightFlash: red 1 + green 1 (17), steady (+12) / flashing (+8) — the Looper page: a part recorded,
+// a part starting on the next bar; lime: a Looper part playing (green on the Launchpad) (user, 2026-12-10)
+export const LP_COLOR = { off: 12, amber: 63, amberFlash: 59, amberLight: 29, amberLightFlash: 25, lime: 60, limeFlash: 56, green: 60, greenFlash: 56, red: 15, redDim: 13, redFlash: 11 } as const
 export type LpColor = keyof typeof LP_COLOR
 
 export const lpGridNote = (row: number, col: number) => 16 * row + col

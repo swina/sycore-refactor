@@ -10,7 +10,8 @@
  * Else a track names its own device (and channel) both ways, outside the cables (sendNoteTo).
  *
  * Thru (one track at a time, armed or not): what its Source plays sounds on its Target at once, unless a MIDI
- * Flow cable already takes it there. Arming a track moves the Thru onto it.
+ * Flow cable already takes it there. Only the Track button (nextTrack) and the panel's 👂 move it: arming or
+ * selecting a part (a pad) leaves it where it is (user, 2026-12-10).
  * The recording starts with the first note, on that note's bar line:
  *  - Beats: it stops by itself after `bars` bars, and the loop plays on at once;
  *  - Free: arm again (or another track) stops it; the length is rounded to whole bars.
@@ -20,7 +21,7 @@
  * Live's grid when following it, else on the internal bar grid shared with the sequences (int-grid.ts: the
  * looper joins it, so they line up both ways), else on the transport's bars, else from the first note.
  * Play / Stop of a track: on Settings › Sync start (the next beat · bar · 4 bars). SY.CORE's Stop stops every track (the loops stay).
- * Selecting a part (panel, Launchpad, Track) moves the Thru onto its track and puts the Virtual Device on its target
+ * Selecting a part (panel, Launchpad, Track) puts the Virtual Device on its target
  * device / channel, with its preset.
  * Saved (configs + loops + settings): localStorage, in the Backup with the rest.
  */
@@ -41,7 +42,7 @@ import { presetMessages } from '@/lib/virtual-device'
 import {
   LOOPER_TRACKS, PARTS, PART_LABELS, BAR, normalizeConfig, normalizeParts, normalizePart, loopStartOf, freeSteps,
   buildLoop, eventsInStep, loopPos, loopSummary, trackLabel, barMeter, partChannel, presetLabel,
-  normalizeSettings, syncSteps, syncNext, nextLpBars,
+  normalizeSettings, syncSteps, syncNext, nextLpBars, quantizeLoop, QUANT_DEFAULT, quantLabel,
 } from '@/lib/midi-looper'
 import { useVirtualDeviceStore } from '@/stores/useVirtualDeviceStore'
 
@@ -68,6 +69,9 @@ function load() {
     cur: null,
     next: null,
     stop: false,
+    /** play once (a double press): the part queued plays its length once · the step it ends on, while it plays */
+    once: false,
+    onceEnd: null,
     origin: 0,
     /** idle | queued (a part starts on the next bar) | playing | stopping (stops on the next bar) — from cur / next / stop */
     play: 'idle',
@@ -115,7 +119,18 @@ export function useMidiLooper() {
   }
 
   /** The loop playing on a track (its part `cur`), or null. */
-  const loopOf = (tr) => (tr.cur != null ? tr.parts[tr.cur].loop : null)
+  // the loop as it plays: quantized when its part asks (Q), memoized per recording and grid
+  const quantized = new WeakMap()
+  function playedLoop(part) {
+    const loop = part?.loop
+    if (!loop || !part.quant) return loop ?? null
+    const m = quantized.get(loop)
+    if (m && m.grid === part.quant) return m.loop
+    const out = quantizeLoop(loop, part.quant)
+    quantized.set(loop, { grid: part.quant, loop: out })
+    return out
+  }
+  const loopOf = (tr) => (tr.cur != null ? playedLoop(tr.parts[tr.cur]) : null)
   function syncPlay(tr) {
     tr.play = tr.next != null ? 'queued' : tr.stop ? 'stopping' : tr.cur != null ? 'playing' : 'idle'
   }
@@ -273,11 +288,18 @@ export function useMidiLooper() {
     const launch = song % syncSteps(state.settings.sync) === 0
     for (let i = 0; i < LOOPER_TRACKS; i++) {
       const tr = state.tracks[i]
-      if (launch && tr.stop) { tr.stop = false; tr.cur = null; release(i, t) }
+      // played once: it ends after its length (unless another part starts here)
+      if (tr.onceEnd != null && song >= tr.onceEnd) {
+        tr.onceEnd = null
+        if (tr.next == null && tr.cur != null) { tr.cur = null; tr.stop = false; release(i, t); syncPlay(tr) }
+      }
+      if (launch && tr.stop) { tr.stop = false; tr.cur = null; tr.onceEnd = null; release(i, t) }
       if (launch && tr.next != null) {
         if (tr.cur != null) release(i, t)
         tr.cur = tr.parts[tr.next].loop ? tr.next : null
         tr.next = null; tr.origin = song
+        tr.onceEnd = tr.once && tr.cur != null ? song + tr.parts[tr.cur].loop.steps : null
+        tr.once = false
         if (tr.cur != null) sendPartPreset(i, tr.cur, t)
       }
       if (launch) syncPlay(tr)
@@ -310,6 +332,8 @@ export function useMidiLooper() {
   let pedalValue = 0              // the armed source's pedal now
   const thruHeld = new Map()      // pitches sent through to the Thru track's target → their channel
   let thruPedal = null            // the channel the pedal is down on through it, or null
+  let thruBend = null             // { ch, value } the pitch bend sent through, off centre — or null
+  let thruMod = null              // { ch, value } the mod wheel (CC 1) sent through, above 0 — or null
 
   const inputName = (inputId) => midiService.getInputs().find(i => i.id === inputId)?.name ?? ''
   const anyCabledIn = () => Object.values(midiStore.inputRouting || {}).some(es => (es || []).some(e => e.app === SRC))
@@ -338,7 +362,7 @@ export function useMidiLooper() {
     const cfg = state.tracks[i].config
     if (cfg.link || !cfg.target.device || !midiService.samePort(to, cfg.target.device)) return false
     const type = data[0] & 0xf0
-    return fromSource(cfg, from, type === 0xb0 ? 64 : data[1], data[0] & 0x0f)
+    return fromSource(cfg, from, type === 0x90 ? data[1] : 64, data[0] & 0x0f)
   }
   function thruNote(on, note, velocity, chan, name) {
     const i = state.thru
@@ -357,13 +381,45 @@ export function useMidiLooper() {
     thruPedal = value >= 64 ? ch : null
     sendPedal(i, value, undefined, ch)
   }
-  /** What the Thru holds: off (it moves, its track's source / target changes, Stop). */
+  /** The source's pitch bend through to the Thru track's target, on its part's channel. */
+  function thruBendOf(value, chan, name) {
+    const i = state.thru
+    if (i == null) return
+    const cfg = state.tracks[i].config
+    if (cfg.link || !fromSource(cfg, name, 64, chan) || !thruFor(cfg, name)) return
+    const ch = thruBend?.ch ?? thruChan(i)
+    sendBend(i, value, ch)
+    thruBend = value === 8192 ? null : { ch, value }
+  }
+  /** The source's mod wheel (CC 1) through to the Thru track's target, on its part's channel. */
+  function thruModOf(value, chan, name) {
+    const i = state.thru
+    if (i == null) return
+    const cfg = state.tracks[i].config
+    if (cfg.link || !fromSource(cfg, name, 64, chan) || !thruFor(cfg, name)) return
+    const ch = thruMod?.ch ?? thruChan(i)
+    sendCtl(i, 1, value, ch)
+    thruMod = value === 0 ? null : { ch, value }
+  }
+  function sendBend(i, value, channel) {
+    const { device } = state.tracks[i].config.target
+    if (device) midiService.sendPitchBendTo(device, value, channel)
+    else midiService.sendPitchBend(value, channel, SRC)
+  }
+  function sendCtl(i, cc, value, channel) {
+    const { device } = state.tracks[i].config.target
+    if (device) midiService.sendCCTo(device, cc, value, channel)
+    else midiService.sendCC(cc, value, channel, SRC)
+  }
+  /** What the Thru holds: off (it moves, its track's source / target changes, Stop) — bend to centre, mod to 0. */
   function endThru() {
     const i = state.thru
     if (i == null) return
     for (const [p, ch] of thruHeld) sendNote(i, false, p, 0, undefined, ch)
     thruHeld.clear()
     if (thruPedal != null) { sendPedal(i, 0, undefined, thruPedal); thruPedal = null }
+    if (thruBend) { sendBend(i, 8192, thruBend.ch); thruBend = null }
+    if (thruMod) { sendCtl(i, 1, 0, thruMod.ch); thruMod = null }
   }
   /** The Thru onto track `i` (null: off). */
   function setThru(i) {
@@ -503,8 +559,6 @@ export function useMidiLooper() {
     if (!okPart(p)) return
     if (state.tracks[i].sel !== p) { state.tracks[i].sel = p; save() }
     state.focus = i
-    // the track selected gets the Thru: what you play sounds on its target (its part's channel)
-    if (!state.tracks[i].config.link) setThru(i)
     focusDevice(i, p)
   }
 
@@ -533,6 +587,27 @@ export function useMidiLooper() {
    * one, else the selected part of the track last touched. Saved while armed, the recording's end keeps it.
    * Returns the part's name and the preset's text, or null (no part, no named target, no preset known).
    */
+  /**
+   * Q (the Launchpad's Looper page): quantize on playback, on / off, for one part — the armed one, else the
+   * selected part of the track last touched. 1/16; the recording stays as played (off: heard as played again).
+   * Returns the part's name and its grid now, or null (no part).
+   */
+  function toggleQuant() {
+    const i = state.armed ?? state.focus
+    if (i == null || state.tracks[i].config.link) return null
+    const tr = state.tracks[i]
+    const p = state.armed != null ? state.armedPart : tr.sel
+    tr.parts[p].quant = tr.parts[p].quant ? 0 : QUANT_DEFAULT
+    save()
+    return { name: `${trackLabel(tr.config, i)} ${PART_LABELS[p]}`, quant: quantLabel(tr.parts[p].quant) }
+  }
+  /** The part Q acts on (the armed one, else the selected part of the track last touched), or null. */
+  function quantPart() {
+    const i = state.armed ?? state.focus
+    if (i == null || state.tracks[i].config.link) return null
+    return state.tracks[i].parts[state.armed != null ? state.armedPart : state.tracks[i].sel]
+  }
+
   let soundPinned = false
   function saveSound() {
     const i = state.armed ?? state.focus
@@ -568,6 +643,7 @@ export function useMidiLooper() {
       const i = ((from + dir * k) % LOOPER_TRACKS + LOOPER_TRACKS) % LOOPER_TRACKS
       if (state.tracks[i].config.link) continue
       selectPart(i, state.tracks[i].sel)
+      setThru(i)    // the Track button is the one that moves the Thru: what you play sounds on this track
       return i
     }
     return null
@@ -610,7 +686,6 @@ export function useMidiLooper() {
       else disarm()
     }
     selectPart(i, p)
-    setThru(i)      // what you play is heard on the track you record
     state.armed = i
     state.armedPart = p
     state.focus = i
@@ -626,10 +701,23 @@ export function useMidiLooper() {
   function toggle(i, p = state.tracks[i].sel) {
     const tr = state.tracks[i]
     if (!okPart(p) || !tr.parts[p].loop || tr.config.link) return
-    if (tr.next === p) tr.next = null                       // queued: cancelled
+    if (tr.next === p) { tr.next = null; tr.once = false }  // queued: cancelled
     else if (tr.cur === p && !tr.stop && tr.next == null) tr.stop = true   // playing: stops on the bar
-    else if (tr.cur === p && tr.stop) tr.stop = false       // stopping: keeps playing
-    else { tr.next = p; tr.stop = false; startGrid() }      // starts on the sync (the part playing ends there)
+    else if (tr.cur === p && tr.stop) { tr.stop = false; tr.onceEnd = null }   // stopping: keeps playing (looping)
+    else { tr.next = p; tr.stop = false; tr.once = false; startGrid() }   // starts on the sync (the part playing ends there)
+    syncPlay(tr)
+    state.focus = i
+  }
+
+  /**
+   * Play part `p` once (a double press on its pad): it starts on the sync (from its start, also when it is the
+   * part playing) and stops after its length — another part queued before its end takes over as usual.
+   */
+  function playOnce(i, p) {
+    const tr = state.tracks[i]
+    if (!okPart(p) || !tr.parts[p].loop || tr.config.link) return
+    tr.next = p; tr.stop = false; tr.once = true
+    startGrid()
     syncPlay(tr)
     state.focus = i
   }
@@ -656,7 +744,7 @@ export function useMidiLooper() {
       if (tr.cur === p) release(i)                      // the part playing moves: what it holds ends there
       if (state.thru === i) endThru()
     }
-    part.mode = next.mode; part.bars = next.bars; part.channel = next.channel; part.pc = next.pc
+    part.mode = next.mode; part.bars = next.bars; part.channel = next.channel; part.pc = next.pc; part.quant = next.quant
     save()
     if ('channel' in patch) publishParts()
   }
@@ -761,10 +849,14 @@ export function useMidiLooper() {
       if (state.armed != null) onNote(type, note, velocity, chan, name, ts ?? performance.now())
     }),
     midiService.addCCListener((cc, value, chan, inputId, ts) => {
+      if (cc === 1) { if (state.thru != null) thruModOf(value, chan, inputName(inputId)); return }
       if (cc !== 64 || (state.armed == null && state.thru == null)) return
       const name = inputName(inputId)
       thruPedalOf(value, chan, name)
       if (state.armed != null) onPedal(value, chan, name, ts ?? performance.now())
+    }),
+    midiService.addPitchBendListener((value, chan, inputId) => {
+      if (state.thru != null) thruBendOf(value, chan, inputName(inputId))
     }),
     // an app cabled into the Looper (Chord Prog, Virtual Keyboard…): a track whose Source is "MIDI Flow"
     midiStore.addAppNoteListener((type, note, velocity, chan, sourceApp) => {
@@ -779,7 +871,7 @@ export function useMidiLooper() {
   ]
 
   engine = {
-    state, arm, toggle, clear, selectPart, setPart, setConfig, setThru, setSettings, cycleLpBars, saveSound, soundTarget, nextTrack, stopAll, stopRecording, meter, loopOf, followClock,
+    state, arm, toggle, playOnce, clear, selectPart, setPart, setConfig, setThru, setSettings, cycleLpBars, saveSound, toggleQuant, quantPart, soundTarget, nextTrack, stopAll, stopRecording, meter, loopOf, followClock,
     /** "the next bar" … (Settings › Sync start), for the messages */
     syncNext: () => syncNext(state.settings.sync),
     /** The timeline now (sixteenths) while the grid runs, else null — the panel's bar.beat.sixteenth. */

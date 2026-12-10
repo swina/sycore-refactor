@@ -560,7 +560,7 @@ const arcPath = v => {
           </section>
           <section class="p-3 rounded-lg bg-white/[0.03] border border-white/10 space-y-1.5">
             <h3 class="text-[10px] font-bold uppercase tracking-widest text-neutral-500">LED colors (MK1: red / green / amber)</h3>
-            <div v-for="c in [['off', 'Empty'], ['amber', 'Filled'], ['amberFlash', 'Queued for the next bar'], ['green', 'Playing / on'], ['greenFlash', 'Looper: starts on the next bar · the bar now'], ['red', 'Mute · Panic · INT']]" :key="c[0]" class="flex items-center gap-2 text-neutral-300">
+            <div v-for="c in [['off', 'Empty'], ['amber', 'Filled'], ['amberFlash', 'Queued for the next bar'], ['green', 'Playing / on'], ['greenFlash', 'Looper: the bar now'], ['amberLight', 'Looper: a part recorded'], ['amberLightFlash', 'Looper: starts on the next bar'], ['lime', 'Looper: a part playing'], ['limeFlash', 'Looper: a part playing once (double press)'], ['red', 'Mute · Panic · INT']]" :key="c[0]" class="flex items-center gap-2 text-neutral-300">
               <span class="w-4 h-4 rounded border" :class="LED_CLASS[c[0]]" />{{ c[1] }}
             </div>
             <div class="text-[10px] text-neutral-500 pt-1">Hover a pad for its MIDI note (XY layout: 16·row + col; top row CC 104–111).</div>

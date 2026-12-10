@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { presetLabel, partChannel, normalizeParts, barMeter, PARTS, trackLabel, barBeatSix, loopStartOf, freeSteps, buildLoop, eventsInStep, loopPos, loopSummary, normalizeConfig, isLoop,
+import { quantizeLoop, normalizePart, quantLabel, presetLabel, partChannel, normalizeParts, barMeter, PARTS, trackLabel, barBeatSix, loopStartOf, freeSteps, buildLoop, eventsInStep, loopPos, loopSummary, normalizeConfig, isLoop,
   syncSteps, syncNext, nextLpBars, normalizeSettings, LP_BARS_COLOR } from '@/lib/midi-looper'
 
 describe('MIDI Looper — loops', () => {
@@ -70,10 +70,10 @@ describe('MIDI Looper — loops', () => {
     const loop = { steps: 16, notes: [{ s: 0, len: 1, pitch: 60, velocity: 90 }], sustain: [] }
     const parts = normalizeParts({ config: { mode: 'free', bars: 2 }, loop })
     expect(parts).toHaveLength(PARTS)
-    expect(parts[0]).toEqual({ mode: 'free', bars: 2, loop, channel: null, preset: null, pc: true })
-    expect(parts[1]).toEqual({ mode: 'free', bars: 2, loop: null, channel: null, preset: null, pc: true })
+    expect(parts[0]).toEqual({ mode: 'free', bars: 2, loop, channel: null, preset: null, pc: true, quant: 0 })
+    expect(parts[1]).toEqual({ mode: 'free', bars: 2, loop: null, channel: null, preset: null, pc: true, quant: 0 })
     expect(normalizeParts({ parts: [{ mode: 'beats', bars: 8, loop: null }] })[0].bars).toBe(8)
-    expect(normalizeParts(null)[3]).toEqual({ mode: 'beats', bars: 4, loop: null, channel: null, preset: null, pc: true })
+    expect(normalizeParts(null)[3]).toEqual({ mode: 'beats', bars: 4, loop: null, channel: null, preset: null, pc: true, quant: 0 })
     const kept = normalizeParts({ parts: [{ channel: 5, pc: false, preset: { program: 29, msb: 2, lsb: 0, soundName: 'Strings', bank: null, category: null } }] })[0]
     expect([kept.channel, kept.pc, presetLabel(kept.preset)]).toEqual([5, false, 'Strings · 002:029'])
     expect(partChannel({ channel: null }, { target: { device: '', channel: 3 } })).toBe(3)
@@ -114,5 +114,26 @@ describe('looper settings', () => {
     expect(normalizeSettings(null)).toEqual({ sync: 'bar', lpBars: 4 })
     expect(normalizeSettings({ sync: 'beat', lpBars: 16 })).toEqual({ sync: 'beat', lpBars: 16 })
     expect(normalizeSettings({ sync: 'nope', lpBars: 5 })).toEqual({ sync: 'bar', lpBars: 4 })
+  })
+})
+
+describe('looper quantize on playback', () => {
+  const loop = { steps: 16, notes: [{ s: 0.3, len: 0.9, pitch: 60, velocity: 100 }, { s: 3.6, len: 2, pitch: 62, velocity: 90 }, { s: 15.7, len: 1, pitch: 64, velocity: 80 }], sustain: [{ s: 4.4, value: 127 }, { s: 15.95, value: 0 }] }
+  it('moves notes to the nearest 1/16, wraps the end to the start, keeps lengths', () => {
+    const q = quantizeLoop(loop, 1)
+    expect(q.notes.map(n => [n.s, n.pitch, n.len])).toEqual([[0, 60, 0.9], [0, 64, 1], [4, 62, 2]])
+    expect(q.sustain).toEqual([{ s: 4, value: 127 }, { s: 15.95, value: 0 }])
+    expect(loop.notes[0].s).toBe(0.3)   // the recording is not changed
+  })
+  it('1/8 and off', () => {
+    expect(quantizeLoop(loop, 2).notes.map(n => n.s)).toEqual([0, 0, 4])
+    expect(quantizeLoop(loop, 0)).toBe(loop)
+  })
+  it('a part: off by default, 1/16 kept, other values dropped', () => {
+    expect(normalizePart({}).quant).toBe(0)
+    expect(normalizePart({ quant: 1 }).quant).toBe(1)
+    expect(normalizePart({ quant: 3 }).quant).toBe(0)
+    expect(quantLabel(1)).toBe('1/16')
+    expect(quantLabel(0)).toBe('off')
   })
 })

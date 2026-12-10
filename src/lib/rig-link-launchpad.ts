@@ -11,7 +11,7 @@ export interface RigLpView { top: RigLpCell[]; pads: RigLpCell[]; side: RigLpCel
 
 const LABEL_MAX = 10
 /** Colours the device does not draw: the nearest one it does (greenFlash: the Looper page's). */
-const LINK_COLOR: Record<string, RigLpColor> = { greenFlash: 'green' }
+const LINK_COLOR: Record<string, RigLpColor> = { greenFlash: 'green', amberLight: 'amber', amberLightFlash: 'amberFlash', lime: 'green', limeFlash: 'green' }
 const cell = (c: { label?: unknown; color?: unknown } | undefined): RigLpCell => {
   const col = LINK_COLOR[c?.color as string] ?? c?.color
   return {

@@ -766,8 +766,9 @@ export class MidiService {
     if (!this.thruClaim) return false;
     const type = data[0] & 0xf0;
     const noteOn = type === 0x90 && data[2] > 0;
-    const pedal = type === 0xb0 && data[1] === 64;
-    if (!noteOn && !pedal) return false;
+    // the pedal, the mod wheel and the pitch bend: the MIDI Looper's Thru plays them on its track's channel
+    const ctl = (type === 0xb0 && (data[1] === 64 || data[1] === 1)) || type === 0xe0;
+    if (!noteOn && !ctl) return false;
     try { return this.thruClaim(from, to, data); } catch { return false; }
   }
   /**
@@ -1429,7 +1430,15 @@ export class MidiService {
    */
   sendCCTo(deviceName: string, cc: number, value: number, channel: number, at?: number): boolean {
     if (!deviceName) return false;
-    const msg = [0xB0 | (channel & 0x0f), cc & 0x7f, value & 0x7f];
+    return this.sendMsgTo(deviceName, [0xB0 | (channel & 0x0f), cc & 0x7f, value & 0x7f], at);
+  }
+  /** A pitch bend (0–16383, 8192 = centre) straight to one device by name, on `channel` — as sendCCTo. */
+  sendPitchBendTo(deviceName: string, value: number, channel: number, at?: number): boolean {
+    if (!deviceName) return false;
+    const v = Math.max(0, Math.min(16383, value | 0));
+    return this.sendMsgTo(deviceName, [0xE0 | (channel & 0x0f), v & 0x7f, (v >> 7) & 0x7f], at);
+  }
+  private sendMsgTo(deviceName: string, msg: number[], at?: number): boolean {
     const want = deviceName.toLowerCase().trim();
     const outs = this.midiAccess
       ? Array.from(this.midiAccess.outputs.values()).filter(o => (o.name ?? '').toLowerCase().trim() === want)

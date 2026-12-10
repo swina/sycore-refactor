@@ -2339,6 +2339,10 @@ function createRigEngine() {
     off: 'bg-neutral-800 border-neutral-700 text-neutral-500',
     amber: 'bg-amber-500/80 border-amber-300/60 text-black shadow-[0_0_8px_rgba(245,158,11,0.45)]',
     amberFlash: 'bg-amber-400 border-amber-200 text-black animate-pulse shadow-[0_0_10px_rgba(245,158,11,0.7)]',
+    amberLight: 'bg-amber-800/40 border-amber-700/60 text-amber-100',
+    amberLightFlash: 'bg-amber-500 border-amber-300 text-black animate-pulse shadow-[0_0_8px_rgba(245,158,11,0.5)]',
+    lime: 'bg-lime-700 border-lime-500 text-white shadow-[0_0_8px_rgba(77,124,15,0.6)]',
+    limeFlash: 'bg-lime-700 border-lime-500 text-white animate-pulse shadow-[0_0_8px_rgba(77,124,15,0.6)]',
     green: 'bg-green-500 border-green-300 text-black shadow-[0_0_10px_rgba(34,197,94,0.7)]',
     greenFlash: 'bg-green-500 border-green-300 text-black animate-pulse shadow-[0_0_10px_rgba(34,197,94,0.7)]',
     red: 'bg-red-600 border-red-400 text-white shadow-[0_0_10px_rgba(220,38,38,0.7)]',
@@ -2504,14 +2508,17 @@ function createRigEngine() {
     if (armed) return { label: `${name}: armed — play to record (press: disarm)`, short, color: 'red' }
     // the Thru's column (the channel you hear when you play): its empty pads dim red
     if (!part.loop) return { label: `${name}: empty (press: record ${L.settings.lpBars} bars — the Song button)`, short, color: thru ? 'redDim' : 'off' }
-    const sum = looperSummary(part.loop)
+    const sum = looperSummary(part.loop) + (part.quant ? ` · Q 1/${16 / part.quant}` : '')
     if (s.shift) return { label: `${name}: ${sum} (Shift + press: clear)`, short, color: 'redDim' }
     const nx = looper.syncNext()
-    if (t.next === row) return { label: `${name}: ${sum} · starts on ${nx} (press: cancel)`, short, color: 'greenFlash' }
+    // recorded: amber-800 · starting on the next bar: amber-500 blinking · playing: lime-700 (user, 2026-12-10)
+    if (t.next === row) return { label: `${name}: ${sum} · starts on ${nx}${t.once ? ', plays once' : ''} (press: cancel)`, short, color: 'amberLightFlash' }
     if (t.cur === row) return t.stop
       ? { label: `${name}: ${sum} · stops on ${nx} (press: keep playing)`, short, color: 'amberFlash' }
-      : { label: `${name}: ${sum} · playing (press: stop on ${nx})`, short, color: 'green' }
-    return { label: `${name}: ${sum} (press: play on ${nx})`, short, color: 'amber' }
+      : t.onceEnd != null
+        ? { label: `${name}: ${sum} · playing once (press: stop on ${nx})`, short, color: 'limeFlash' }
+        : { label: `${name}: ${sum} · playing (press: stop on ${nx})`, short, color: 'lime' }
+    return { label: `${name}: ${sum} (press: play on ${nx})`, short, color: 'amberLight' }
   }
   /** A looper track's target as text: "MIDI WIN 2 (B) CH3" / "MIDI Flow CH3". */
   function looperTarget(t) {
@@ -2524,7 +2531,7 @@ function createRigEngine() {
     const t = L.tracks[L.thru]
     return `Thru: ${looperTrackLabel(t.config, L.thru)} (track ${L.thru + 1}) → ${looperTarget(t)}`
   }
-  // on the Looper page, the display follows the Thru (it moves when a track is armed)
+  // on the Looper page, the display follows the Thru (it moves with the Track button)
   watch(() => (lpPage.value === 'looper' ? looperOf().state.thru : false), (v) => { if (v !== false) s.display = looperThruText() })
   // the bar meter follows the clock too (a pattern started, the transport) while the Looper page is shown
   watch(() => lpPage.value === 'looper', (on) => { if (on || looperEngine) looperOf().followClock(on) }, { immediate: true })
@@ -2547,6 +2554,7 @@ function createRigEngine() {
     uiStore.openPanel('midi-looper')
     s.display = 'MIDI Looper: open — the tracks\' configuration'
   }
+  let lastLooperPress = null
   function onLooperPad(row, col) {
     const looper = looperOf()
     const L = looper.state, t = L.tracks[col], part = t.parts[row]
@@ -2559,13 +2567,22 @@ function createRigEngine() {
       looper.arm(col, row); s.display = L.message || `Looper ${name}: disarmed`; return
     }
     looper.selectPart(col, row)     // the Virtual Device on its device / channel (+ its preset)
+    // a double press (the same pad within 400 ms): the part plays once (green blinking), then stops
+    const now = performance.now(), dbl = lastLooperPress && lastLooperPress.row === row && lastLooperPress.col === col && now - lastLooperPress.at < 400
+    lastLooperPress = dbl ? null : { row, col, at: now }
+    if (dbl) {
+      looper.playOnce(col, row)
+      s.display = `Looper ${name}: plays once, from ${looper.syncNext()}`
+      return
+    }
     looper.toggle(col, row)
     const nx = looper.syncNext()
     s.display = `Looper ${name}: ${t.next === row ? `starts on ${nx}` : t.stop ? `stops on ${nx}` : t.cur === row ? 'keeps playing' : 'cancelled'}`
   }
   /**
    * The side buttons on the Looper page: 1–4 the bar meter, from the top (the bar now blinking, the last amber;
-   * 8 bars: an LED per 2) · 5–8 Fill, Auto Fill, Repeat (hold), DJ Filter (hold) — as on the Rig page.
+   * 8 bars: an LED per 2) · 5–7 Fill, Auto Fill, Repeat (hold), as on the Rig page · 8 Q: quantize the part on
+   * playback (1/16), on / off — where the Rig page has the DJ Filter (user, 2026-12-11).
    */
   const LOOPER_METER_LEDS = 4
   function looperSide(row) {
@@ -2579,17 +2596,22 @@ function createRigEngine() {
     }
     if (row === 5) return { label: `Auto Fill ${drumStore.autofillEnabled ? 'on' : 'off'}`, short: 'AUTO', color: drumStore.autofillEnabled ? 'green' : 'amber' }
     if (row === 6) return { label: 'Repeat (hold)', short: 'REPEAT', color: s.repeater || (live.value && drumStore.repeaterActive) ? 'green' : 'amber' }
-    return { label: djHeld.value ? 'DJ Filter: closing (release: open)' : 'DJ Filter (hold: cutoff down)', short: 'DJ', color: djHeld.value ? 'green' : live.value ? 'amber' : 'off' }
+    const qp = looperOf().quantPart()
+    return qp
+      ? { label: qp.quant ? 'Q: this part quantized on playback, 1/16 (press: as played)' : 'Q: this part as played (press: quantize on playback, 1/16)', short: 'Q', color: qp.quant ? 'green' : 'amber' }
+      : { label: 'Q: quantize a part on playback — select or arm a part first', short: 'Q', color: 'off' }
   }
   function looperSideDown(row) {
     if (row === 4) return onFill()
     if (row === 5) return toggleAutoFill()
     if (row === 6) return repeaterOn()
-    if (row === 7) return djStart()
+    if (row === 7) {
+      const r = looperOf().toggleQuant()
+      s.display = r ? `Looper ${r.name}: quantize ${r.quant === 'off' ? 'off — as played' : `${r.quant} on playback`}` : 'Q: select or arm a part first'
+    }
   }
   function looperSideUp(row) {
     if (row === 6) return repeaterOff()
-    if (row === 7) return djEnd()
   }
   // ── The Step page (lib/rig-lp-step.ts): Step REC on the target lane (core/engines/seq-step-rec.js) ──
   // A lane's channels left at CC 7 = 0 by the Stop's Fade Out (they wait for the next Play's Fade In):
