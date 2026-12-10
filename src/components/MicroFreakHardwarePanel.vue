@@ -10,6 +10,9 @@ import { OSC_TYPES, MATRIX_ROWS, MATRIX_COLS } from '@/lib/microfreak/sysex'
 import { useMidiContextMenu } from '@/composables/useMidiContextMenu'
 import { useMappingStore } from '@/stores/useMappingStore'
 import { MF_CATEGORY_PARAM, MF_PRESET_PREV, MF_PRESET_NEXT, mfKnobParam } from '@/lib/microfreak/editor'
+import { cyclingPath, lfoPath, shapeOf, CYC_MODES } from '@/lib/microfreak/env-shapes'
+import AdsrEnvelope from '@/components/AdsrEnvelope.vue'
+import FilterEnvelope from '@/components/FilterEnvelope.vue'
 
 const props = defineProps({
   values:   { type: Object, required: true },
@@ -62,9 +65,32 @@ const touched = ref(null)
 let touchTimer = 0
 function set(id, v) {
   emit('set', P[id], v)
-  touched.value = { label: P[id].label, sec: P[id].section, value: id === 'type' ? OSC_TYPES[ccToType(v)] : v }
+  touched.value = { label: P[id].label, sec: P[id].section, value: id === 'type' ? OSC_TYPES[ccToType(v)] : v, shape: shapeOf(id) }
   clearTimeout(touchTimer)
-  touchTimer = setTimeout(() => { touched.value = null }, 1500)
+  touchTimer = setTimeout(() => { touched.value = null }, touched.value.shape ? 2500 : 1500)
+}
+// the Envelope, the Cycling Envelope, the filter: drawn on the display while their knobs (or LEDs) move
+const SHAPE_W = 176, SHAPE_H = 44
+const SHAPE_COLOR = '#7dd3fc'
+const shapeSvg = computed(() => {
+  const t = touched.value?.shape
+  if (t === 'cyc') { const d = cyclingPath(props.values, sel.value.cycMode ?? 0, SHAPE_W, SHAPE_H); return { kind: t, d, fill: `${d} L${SHAPE_W} ${SHAPE_H} L0 ${SHAPE_H} Z` } }
+  // the LFO: the rate the unit follows (Sync on: the synced knob), its shape; filled to the middle line
+  if (t === 'lfo') {
+    const rate = sel.value.lfoSync ? props.values.lfo_sync : props.values.lfo_rate
+    const d = lfoPath(sel.value.lfoShape ?? 0, rate, SHAPE_W, SHAPE_H)
+    return { kind: t, d, fill: `${d} L${SHAPE_W} ${SHAPE_H / 2} L0 ${SHAPE_H / 2} Z`, mid: true }
+  }
+  return t ? { kind: t } : null
+})
+const LED_SHAPE = { lfoShape: ['LFO', i => LFO_SHAPES[i]], lfoSync: ['LFO', i => (i ? 'Sync on — the synced rate' : 'Sync off — Rate (free)')], filterType: ['Filter', i => FILTER_TYPES[i]], cycMode: ['Cycling Env', i => CYC_MODES[i]], ampMod: ['Envelope', i => (i ? 'Amp Mod on' : 'Amp Mod off')] }
+/** An LED that changes a drawing (filter type, Cycling Env mode, Amp Mod): the display shows it. */
+function touchLed(k, i) {
+  const d = LED_SHAPE[k]
+  if (!d || !props.selEdit) return
+  touched.value = { sec: d[0], label: d[1](i), value: '', shape: shapeOf(k) }
+  clearTimeout(touchTimer)
+  touchTimer = setTimeout(() => { touched.value = null }, 2500)
 }
 const oscIdx = computed(() => ccToType(props.values.type))
 // the preset's sequences (read after the controls): SEQ A·B, the selected one first-marked
@@ -89,7 +115,7 @@ const info = computed(() => Object.fromEntries((props.loaded?.info ?? []).map(i 
 const FILTER_TYPES = ['LPF', 'BPF', 'HPF']
 const sel = computed(() => props.selEdit ?? props.loaded?.selectors ?? {})
 const selChanged = (k, i) => !!props.selEdit && props.selEdit[k] === i && props.loaded?.selectors?.[k] !== i
-const pick = (k, i) => { if (props.selEdit) emit('sel', k, i) }
+const pick = (k, i) => { if (props.selEdit) { emit('sel', k, i); touchLed(k, i) } }
 /** Which rate knob the unit follows: 'free' (Sync off), 'sync' (on), null (not known: no preset). */
 const rateMode = k => (sel.value[k] == null ? null : sel.value[k] ? 'sync' : 'free')
 const syncTitle = k => `Sync ${sel.value[k] ? 'on' : 'off'} — the unit follows ${sel.value[k] ? 'the synced rate (the small knob)' : 'Rate (free)'}; the other knob does nothing. No CC: ${props.selEdit ? 'click to switch, written with Write to slot' : 'load a preset to edit it'}`
@@ -214,8 +240,8 @@ const rows = {
       <div class="mf-panel origin-top-left flex flex-col" :style="{ width: `${W}px`, height: `${H}px`, transform: `scale(${scale})` }">
         <!-- Top: logo + display -->
         <div class="flex items-center justify-between px-5 pt-2 h-[104px]">
-          <div class="flex items-center gap-8">
-            <div class="flex flex-col leading-tight tracking-[0.35em] text-neutral-500"><span class="text-[13px] font-black text-neutral-400">MICROFREAK</span><span class="text-[11px] font-normal">EDITOR</span></div>
+          <div class="flex items-center gap-4">
+            <div class="flex flex-col leading-tight tracking-[0.25em] text-neutral-500"><span class="text-[13px] font-black text-neutral-400">MICROFREAK</span><span class="text-[11px] font-normal">EDITOR</span></div>
             <div class="mf-knob">
               <HwKnob :class="knobMark('glide')" @contextmenu.prevent="learnKnob($event, 'glide')" :model-value="values.glide" :size="46" cap="dark" :ring="ring('glide')" :title="`Glide — CC ${P.glide.cc}`" @update:model-value="v => set('glide', v)" />
               <button class="mf-label" :class="{ 'text-rose-300': locked.has('glide') }" @click="emit('lock', 'glide')" title="Lock for Mutate"><Lock v-if="locked.has('glide')" class="w-2.5 h-2.5" />Glide</button>
@@ -225,13 +251,13 @@ const rows = {
               <span class="mf-led" :class="{ on: sel.paraphonic === 1, changed: stepChanged('paraphonic') && sel.paraphonic === 1 }" :style="stepChanged('paraphonic') && sel.paraphonic !== 1 ? { boxShadow: '0 0 0 1.5px #f59e0b' } : {}" />Paraphonic
             </button>
             <div class="mf-matrix" :title="matrixEdit ? 'Mod Matrix (%) — drag a cell up / down (Shift: fine) or click to type; written with Write to slot' : 'Mod Matrix of the loaded preset (%) — load a preset to edit it'">
-              <div class="grid items-center" :style="{ gridTemplateColumns: `58px repeat(${M_DST.length}, 40px)` }">
+              <div class="grid items-center" :style="{ gridTemplateColumns: `58px repeat(${M_DST.length}, 38px)` }">
                 <button v-if="matrixEdit" class="mf-mclean" :disabled="!matrixUsed" @click="emit('clean-matrix')"
                   title="Clean Matrix: every amount to 0 (written with Write to slot, or Auto)">CLEAN</button>
                 <span v-else />
-                <span v-for="(d, di) in M_DST" :key="d" class="text-[9px] text-neutral-300 text-center leading-none pb-1 whitespace-nowrap"
+                <span v-for="(d, di) in M_DST" :key="d" class="text-neutral-300 text-center leading-none pb-1 whitespace-nowrap" :class="d.length > 6 ? 'text-[8px] tracking-tighter' : 'text-[9px]'"
                   :title="assignOf(di) ? `${d} → ${assignOf(di).name} (destination: set it in Write to slot)` : d">
-                  {{ d }}<span v-if="assignOf(di)" class="block text-[8px] truncate max-w-[40px] mx-auto pt-px" :class="assignOf(di).changed ? 'text-amber-300' : 'text-sky-300/80'">{{ assignOf(di).name }}</span>
+                  {{ d }}<span v-if="assignOf(di)" class="block text-[8px] truncate max-w-[38px] mx-auto pt-px" :class="assignOf(di).changed ? 'text-amber-300' : 'text-sky-300/80'">{{ assignOf(di).name }}</span>
                 </span>
                 <template v-for="r in (matrix ?? M_SRC.map(src => ({ src, cells: M_DST.map(() => 0) })))" :key="r.src">
                   <span class="text-[10px] text-neutral-300 leading-[14px] whitespace-nowrap">{{ r.src }}</span>
@@ -274,7 +300,26 @@ const rows = {
               <button class="mf-btn" :disabled="!canPlay" title="Previous preset (−) in the current category (every slot without a bank list): the MicroFreak goes there and the editor reads it — right-click: MIDI Learn" :class="learnMark(MF_PRESET_PREV)" @click="emit('step', -1)" @contextmenu.prevent="learnPreset($event, -1)">−</button>
             </div>
             <div class="mf-display" :class="{ 'mf-unsaved': unsaved && loaded }" :title="unsaved && loaded ? `Not saved: ${unsaved} change${unsaved === 1 ? '' : 's'} not written to the synth yet — Write to slot, (the knobs aren't stored by Auto)` : ''">
-              <template v-if="touched">
+              <template v-if="touched && shapeSvg">
+                <div class="flex items-baseline gap-1.5 text-[9px] leading-tight truncate">
+                  <span class="text-sky-300/70 uppercase tracking-widest">{{ touched.sec }}</span>
+                  <span class="font-bold text-[11px]">{{ touched.label }}</span>
+                  <span class="font-mono text-sky-200 ml-auto">{{ touched.value }}</span>
+                </div>
+                <!-- the S-1 Sound Engine's drawings (the Envelope: Decay is also the Release); the Cycling Envelope in their style -->
+                <div class="mt-1" :style="{ width: `${SHAPE_W}px`, height: `${SHAPE_H}px` }" data-mf-shape>
+                  <AdsrEnvelope v-if="shapeSvg.kind === 'env'" :attack="values.env_attack ?? 0" :decay="values.env_decay ?? 64" :sustain="values.env_sustain ?? 127" :release="values.env_decay ?? 64"
+                    :width="SHAPE_W" :height="SHAPE_H" :color="SHAPE_COLOR" />
+                  <FilterEnvelope v-else-if="shapeSvg.kind === 'filter'" :cutoff="values.cutoff ?? 127" :resonance="values.reso ?? 0" :type="FILTER_TYPES[sel.filterType ?? 0]"
+                    :width="SHAPE_W" :height="SHAPE_H" :color="SHAPE_COLOR" />
+                  <svg v-else :viewBox="`0 0 ${SHAPE_W} ${SHAPE_H}`" width="100%" height="100%">
+                    <line v-if="shapeSvg.mid" x1="0" :y1="SHAPE_H / 2" :x2="SHAPE_W" :y2="SHAPE_H / 2" :stroke="SHAPE_COLOR" stroke-opacity="0.3" />
+                    <path :d="shapeSvg.fill" :fill="SHAPE_COLOR" fill-opacity="0.4" />
+                    <path :d="shapeSvg.d" fill="none" :stroke="SHAPE_COLOR" stroke-width="1.5" stroke-linejoin="round" />
+                  </svg>
+                </div>
+              </template>
+              <template v-else-if="touched">
                 <div class="text-[9px] leading-tight text-sky-300/70 uppercase tracking-widest truncate">{{ touched.sec }}</div>
                 <div class="text-[13px] leading-tight font-bold truncate my-0.5" :title="touched.label">{{ touched.label }}</div>
                 <div class="text-[12px] leading-tight font-mono text-sky-200">{{ touched.value }}</div>

@@ -80,6 +80,14 @@ Right-click **Preset − / +**, **Category**, any **knob** (Type, Wave, Timbre, 
 
 The ring tells where a value comes from: **teal** = as stored, **amber** = changed here, not written yet.
 
+**The display draws what you turn**, as the unit's screen does (about 2 s, then the preset again):
+- **Envelope** (Attack, Decay / Rel, Sustain, Amp Mod): its shape — the Decay is also the Release;
+- **Cycling Envelope** (Rise, Fall, Hold / Sustain, Amount, the mode LEDs): **Env** rises, falls to the sustain level and holds it; **Run** rises, holds, falls once; **Loop** repeats it. Amount sets the height;
+- **Filter** (Cutoff, Resonance, LPF / BPF / HPF): the response, the resonance peak at the cutoff.
+- **LFO** (Rate, Sync, the shape and Sync LEDs): its shape — Sine, Tri, Saw, Square, S&H, Slew S&H — more cycles as the rate goes up (with Sync on, the synced rate).
+
+The times are drawn in proportion to the knobs, not in seconds.
+
 **Filter Amt** is a CC only, with no place in a preset: it is never stored (the editor sends it again after every write).
 
 ### Generate, Mutate, Undo

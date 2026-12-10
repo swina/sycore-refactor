@@ -34,7 +34,8 @@ const props = defineProps({
   resonance: { type: Number, default: 0 },   // 0-127 Peak
   width: { type: Number, default: 300 },     // Total pixel width
   height: { type: Number, default: 120 },    // Total pixel height
-  color: { type: String, default: '#4dcfef' } // Default cyan color
+  color: { type: String, default: '#4dcfef' }, // Default cyan color
+  type: { type: String, default: 'LPF' }      // LPF (default) · BPF · HPF — the MicroFreak Editor's filter
 })
 
 // Map cutoff and resonance to X/Y coordinates
@@ -53,6 +54,15 @@ const paths = computed(() => {
   const bottomY = props.height + 20 // Extend past the canvas bottom to hide the line's end
   const preWidth = 50  // Width of the resonance rising curve
   const postWidth = 50 // Width of the cutoff drop-off slope
+
+  // HPF: the mirror — floor, up to the peak at the cutoff, flat above it; BPF: the peak alone, floor both sides
+  if (props.type === 'HPF' || props.type === 'BPF') {
+    const leftY = bottomY, rightY = props.type === 'HPF' ? baseY : bottomY
+    let d = `M -100,${leftY} L ${cutX - preWidth},${leftY} `
+    d += `C ${cutX - preWidth/2},${leftY} ${cutX - preWidth/4},${peakY} ${cutX},${peakY} `
+    d += `C ${cutX + postWidth/4},${peakY} ${cutX + postWidth/2},${rightY} ${cutX + postWidth},${rightY} `
+    return d + `L ${props.width + 100},${rightY}`
+  }
 
   // Start way off-screen to the left to prevent looping paths when cutoff is 0
   let d = `M -100,${baseY} `
