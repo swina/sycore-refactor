@@ -107,6 +107,23 @@ export function createMicroFreakReader(out: MIDIOutput, opts: ReaderOptions = {}
     }
   }
 
+  /**
+   * A block the unit serves after a select message (samples / wavetables, audio-slots.ts): the select answered
+   * `00 15`, then data requests until a row of type 0x17 (the block's last) or `maxRows`. Null: no answer.
+   */
+  async function readBlock(select: number[], maxRows = 148): Promise<{ rows: Rows; ended: boolean } | null> {
+    const ok = await request(select, x => x.kind === 'other' && x.type === 0x15)
+    if (!ok) return null
+    const rows: Rows = []
+    for (let i = 0; i < maxRows && !stopped; i++) {
+      const r = await request(dataRequest(i), x => x.kind === 'data' || x.kind === 'other')
+      if (!r || r.kind !== 'data') break
+      rows.push(r.row)
+      if (r.raw[8] === 0x17) return { rows, ended: true }
+    }
+    return { rows, ended: false }
+  }
+
   /** More data chunks of the preset just read by readPreset (same reader, right after it): chunks
    *  `from`..`to - 1`. Stops on stop() or no reply: the rows read until then. */
   async function readChunks(from: number, to: number, gapMs = 15): Promise<Rows> {
@@ -201,6 +218,7 @@ export function createMicroFreakReader(out: MIDIOutput, opts: ReaderOptions = {}
   return {
     readPreset,
     readChunks,
+    readBlock,
     writePreset,
     readName,
     findInit,

@@ -5,7 +5,7 @@ import PanelHeader from '@/components/ui/PanelHeader.vue'
 // snapshots kept in SY.CORE. Write to slot: a read preset with its Mod Matrix
 // edited, written over SysEx to a free slot (the bank's Init slots from its Sync; 449..512 without one).
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { SlidersHorizontal, Download, Loader2, Shuffle, Dices, Undo2, Save, Trash2, Send, Lock, ChevronDown, AlertTriangle, X, Upload, Library, Eraser, ScanSearch, Zap, Archive, Info, Plus } from 'lucide-vue-next'
+import { SlidersHorizontal, Download, Loader2, Shuffle, Dices, Undo2, Save, Trash2, Send, Lock, ChevronDown, AlertTriangle, X, Upload, Library, Eraser, ScanSearch, Zap, Archive, Info, Plus, AudioWaveform } from 'lucide-vue-next'
 import { useDraggableResizable } from '@/composables/useDraggableResizable'
 import MacOsButtons from '@/components/ui/MacOsButtons.vue'
 import MicroFreakHardwarePanel from '@/components/MicroFreakHardwarePanel.vue'
@@ -16,13 +16,15 @@ import { useMidiStore } from '@/stores/useMidiStore'
 import { midiService } from '@/core/midi/midi-service'
 import { userKey } from '@/lib/userKey'
 import { soundDesignPort } from '@/lib/sound-design'
-import { isEmptyDump, unpack7, parsePresetStream, decodeRows, CHUNKS_PARAMS, CHUNKS_FULL, PRESET_SLOTS, NAME_MAX, modMatrix, rowsWithMatrix, rowsWithSelectors, selectorIndices, assignCodes, assignDestinations, rowsWithAssigns, ASSIGN_KEYS, cleanName, isWritableSlot as writableIn, firstWritableSlot, writableLabel, findParam, bankEntry, bankWithPreset, CATEGORIES, slotLayoutFromScan, bankFromScan } from '@/lib/microfreak/sysex'
+import { isEmptyDump, unpack7, parsePresetStream, decodeRows, CHUNKS_PARAMS, CHUNKS_FULL, PRESET_SLOTS, NAME_MAX, modMatrix, rowsWithMatrix, rowsWithSelectors, selectorIndices, assignCodes, assignDestinations, rowsWithAssigns, ASSIGN_KEYS, cleanName, isWritableSlot as writableIn, firstWritableSlot, writableLabel, findParam, bankEntry, bankWithPreset, CATEGORIES, slotLayoutFromScan, bankFromScan, oscTypeName } from '@/lib/microfreak/sysex'
 import { useUserBanksStore } from '@/stores/useUserBanksStore'
 import { mfSlotLayout } from '@/lib/microfreak/layout'
 import { BUNDLED_INIT_TEMPLATE } from '@/lib/microfreak/init-template'
 import { createBgScan } from '@/lib/microfreak/bg-scan'
 import ModalShell from '@/components/ui/ModalShell.vue'
 import MicroFreakBackupDialog from '@/components/MicroFreakBackupDialog.vue'
+import MicroFreakAudioDialog from '@/components/MicroFreakAudioDialog.vue'
+import { auditionMessages, AUDITION_MS, auditionRows, AUDITION_NAME, AUDITION_CATEGORY, SAMPLE_OSC_TYPE, CHUNKS_HASH, audioUseFromRows, smpValue, smpHash } from '@/lib/microfreak/audio-slots'
 import MicroFreakWelcome from '@/components/MicroFreakWelcome.vue'
 import { presetName } from '@/lib/microfreak/names'
 import { rememberMySlot, mySlots, layoutWithInit } from '@/lib/microfreak/backup'
@@ -527,7 +529,7 @@ const bgScan = createBgScan({
     const inputName = inputs.find(x => x === device.value) ?? inputs.find(x => /microfreak/i.test(x))
     return createMicroFreakReader(out, { inputName })
   },
-  isBusy: () => reading.value || writing.value || finding.value || probeOpen.value || backupOpen.value,
+  isBusy: () => reading.value || writing.value || finding.value || probeOpen.value || backupOpen.value || audioOpen.value || auditioning.value,
   onProgress: (done, total) => { bgProgress.value = { done, total } },
   onDone(rows) {
     bgProgress.value = null
@@ -748,7 +750,7 @@ let writeAgain = false              // a change came while writing: write once m
 // acknowledged messages by a frame (2.7 s instead of 0.27). Written on release.
 let cellDragging = false
 function scheduleAuto(ms) {
-  if (!autoWrite.value || !panelEdits.value || cellDragging || !canWriteHere.value || backupBusy.value) return
+  if (!autoWrite.value || !panelEdits.value || cellDragging || !canWriteHere.value || backupBusy.value || audioBusy.value || auditioning.value) return
   clearTimeout(autoTimer)
   autoTimer = setTimeout(() => writeToSlot({ auto: true }), ms)
 }
@@ -1068,6 +1070,128 @@ const menu = ref(null)               // 'write' | 'synth' | 'snaps' | null
 const backupOpen = ref(false)
 const backupBusy = ref(false)
 watch(backupOpen, open => { if (open) bgScan.pause(); else if (!mfSlotLayout.value) bgScan.start() })
+// Samples & Wavetables (MicroFreakAudioDialog): reads presets itself — the background read waits; ▶ = a preset that plays
+// the slot, middle C; Back = the preset before, with the panel's knobs sent again (an edit not lost on the synth)
+const audioOpen = ref(false)
+const audioBusy = ref(false)
+const audioFrom = ref(null)
+watch(audioOpen, open => { if (open) bgScan.pause(); else if (!mfSlotLayout.value) bgScan.start() })
+function openAudio() { audioFrom.value = currentSlot.value; auditionHolds = auditionShown = null; audioOpen.value = true }
+let auditionOff = null
+function audition({ preset, name }) {
+  const ch = channel.value, m = auditionMessages(ch)
+  if (auditionOff) { clearTimeout(auditionOff.timer); send([auditionOff.msg]) }
+  goToPreset(preset, name)
+  setTimeout(() => send([m.on]), 120)
+  auditionOff = { msg: m.off, timer: setTimeout(() => { send([m.off]); auditionOff = null }, 120 + AUDITION_MS) }
+  trace(`Playing preset ${preset} "${name}" (Samples & Wavetables).`)
+}
+function auditionBack(preset) {
+  if (!preset) return
+  goToPreset(preset, loaded.value?.preset === preset ? loaded.value.name ?? '' : '')
+  // the editor shows the test preset (after a sample ▶): it reads N again; else the panel's knobs go back to the synth
+  if (loaded.value?.preset !== preset) { loadFromSynth(preset); trace(`Back to preset ${preset}.`); return }
+  setTimeout(sendAll, 120)
+  trace(`Back to preset ${preset}, the panel's knobs sent again.`)
+}
+// Any sample heard on the synth: a test preset (Init sound, oscillator Sample, that sample) written to one Init slot
+// kept for it — asked once (auditionAsk), remembered; only that slot is ever written (lib/microfreak/audio-slots.ts)
+const LS_AUDITION_SLOT = 'SYCORE_MF_AUDITION_SLOT'
+const auditionSlot = ref((() => { try { return Number(localStorage.getItem(userKey(LS_AUDITION_SLOT))) || null } catch { return null } })())
+watch(auditionSlot, n => { try { n ? localStorage.setItem(userKey(LS_AUDITION_SLOT), String(n)) : localStorage.removeItem(userKey(LS_AUDITION_SLOT)) } catch {} })
+const auditionAsk = ref(null)        // { slot, sample, name }: the slot proposed, the sample to play then
+const auditioning = ref(false)
+let auditionHolds = null             // the sample the audition slot holds now (no write to hear it again)
+let auditionShown = null             // the sample the editor shows from the audition slot
+const auditionKey = (sample, hash) => `${sample}|${hash}`
+const hex4 = (h) => `0x${(h & 0xffff).toString(16).padStart(4, '0')}`
+async function auditionSample({ slot: sample, name, hash }) {
+  if (hash == null) { trace('Read the list first (Samples › Read the list): a sample is named by its checksum, read with the list.'); return }
+  if (auditioning.value || reading.value || writing.value || finding.value) { trace('Busy with the synth: try again.'); return }
+  if (!auditionSlot.value) {
+    finding.value = true
+    let slot = null
+    try { slot = await findInitSlot() } finally { finding.value = false }
+    if (slot) auditionAsk.value = { slot, sample, name, hash }
+    return
+  }
+  await auditionWrite(auditionSlot.value, sample, name, hash)
+}
+function auditionConfirm() {
+  const a = auditionAsk.value
+  auditionAsk.value = null
+  if (!a) return
+  auditionSlot.value = a.slot
+  auditionWrite(a.slot, a.sample, a.name, a.hash)
+}
+// what the last sample ▶ did, step by step, and what the unit holds in the slot after it (read back): the modal
+const auditionInfo = ref(null)       // { sample, name, slot, from, steps: [{ ok, text }], back: { osc, smp, raw } | null, done }
+const infoStep = (ok, text) => { if (auditionInfo.value) auditionInfo.value = { ...auditionInfo.value, steps: [...auditionInfo.value.steps, { ok, text }] } }
+async function auditionWrite(target, sample, name, hash) {
+  const template = initTemplate()
+  if (!template) { trace('No Init template: read an Init slot once (New preset › Init), then try again.'); return }
+  auditioning.value = true
+  auditionInfo.value = { sample, name, hash, slot: target, from: audioFrom.value, steps: [], back: null, done: false }
+  try {
+    const ok = await withScanPaused(async () => {
+      const out = await microFreakOutput(device.value)
+      if (!out) { trace(`Output "${device.value}" not found.`); infoStep(false, `Output "${device.value}" not found.`); return false }
+      const inputs = midiService.getInputs().map(p => p.name)
+      const inputName = inputs.find(x => x === device.value) ?? inputs.find(x => /microfreak/i.test(x))
+      const reader = createMicroFreakReader(out, { inputName })
+      try {
+        if (auditionHolds !== auditionKey(sample, hash)) {
+          const prev = await reader.readName(target - 1)
+          if (prev === undefined) { trace('No reply from the MicroFreak.'); infoStep(false, 'No reply from the MicroFreak.'); return false }
+          // the slot must still be ours (the test preset) or Init: anything else, it is never overwritten
+          if (!/^init$/i.test((prev ?? '').trim()) && (prev ?? '').trim() !== AUDITION_NAME) {
+            auditionSlot.value = null
+            trace(`Slot ${target} now holds "${prev}": not used for auditions any more. ▶ again picks another Init slot (asked first).`)
+            infoStep(false, `Slot ${target} holds "${prev}": left alone. ▶ again picks another Init slot.`)
+            return false
+          }
+          infoStep(true, `Slot ${target} checked: "${prev}".`)
+          trace(`Sample ${sample} "${name}" → test preset on slot ${target}…`)
+          const r = await reader.writePreset(target - 1, { name: AUDITION_NAME, category: AUDITION_CATEGORY, rows: auditionRows(template, sample, hash) },
+            { overwrite: true, verify: false, mark: false, layout: mfSlotLayout.value, mine: [...mySlotList.value, target] })
+          if (!r.ok) { trace(`Audition slot ${target}: ${r.error}`); infoStep(false, `Write: ${r.error}`); return false }
+          infoStep(true, `Written: oscillator Sample, sample ${sample} (SmpIdx ${smpValue(sample)}, checksum ${hex4(hash)}).`)
+          auditionHolds = auditionKey(sample, hash)
+        } else infoStep(true, `Slot ${target} already holds sample ${sample}: not written again.`)
+        // what the unit stored: read back
+        const back = await reader.readPreset(target - 1, CHUNKS_HASH)
+        if (!back?.rows?.length) { infoStep(false, 'Read-back: no reply.'); return true }
+        const u = audioUseFromRows(target, back.name ?? '', back.rows)
+        const h = findParam(decodeRows(back.rows), 'Gen', 'SmpHash')
+        const bh = h ? smpHash(h.value) : null
+        auditionInfo.value = { ...auditionInfo.value, back: { osc: u.osc, smp: u.smp, raw: u.raw ?? null, hash: bh, name: back.name } }
+        const match = u.osc === SAMPLE_OSC_TYPE && u.smp === sample && bh === (hash & 0xffff)
+        infoStep(match, `Read back: "${back.name}", oscillator ${oscTypeName(u.osc)}, ${u.smp === null ? 'no sample' : `sample ${u.smp} (SmpIdx ${u.raw})`}, checksum ${bh === null ? '—' : hex4(bh)}${match ? '' : ' — not what was written'}.`)
+        return true
+      } finally { reader.dispose() }
+    })
+    if (!ok) { auditionHolds = null; return }
+    addToBankLists(target, AUDITION_NAME, AUDITION_CATEGORY, SAMPLE_OSC_TYPE)
+    // the unit keeps playing the old copy of a slot written while selected: another slot first (no PC state, no
+    // panel follow), then the test preset — loaded fresh
+    const ch = channel.value, hop = (audioFrom.value && audioFrom.value !== target ? audioFrom.value : target > 1 ? target - 1 : target + 1)
+    send([[0xb0 | ch, 0, Math.floor((hop - 1) / 128)], [0xc0 | ch, (hop - 1) % 128]])
+    await new Promise(r => setTimeout(r, 150))
+    infoStep(true, `Program Change ${hop}, then ${target}; middle C for ${AUDITION_MS / 1000} s.`)
+    audition({ preset: target, name: `${AUDITION_NAME} · ${name}` })
+    // the editor shows the test preset (oscillator Sample, the sample number): what the unit plays — not over unsaved edits
+    if (loaded.value?.preset !== target || auditionShown !== auditionKey(sample, hash)) {
+      if (editsCount.value > 0) infoStep(true, 'The editor keeps your unsaved changes (the test preset not loaded there).')
+      else { auditionShown = auditionKey(sample, hash); setTimeout(() => loadFromSynth(target), 200) }
+    }
+  } finally { auditioning.value = false; if (auditionInfo.value) auditionInfo.value = { ...auditionInfo.value, done: true } }
+}
+/** The modal's ▶ again: the note only, on the slot as it is. */
+function auditionAgain() {
+  const a = auditionInfo.value
+  if (a) audition({ preset: a.slot, name: `${AUDITION_NAME} · ${a.name}` })
+}
+onUnmounted(() => { if (auditionOff) { clearTimeout(auditionOff.timer); send([auditionOff.msg]) } })
 function onBackupAdded(list) {
   for (const a of list) addToBankLists(a.slot, a.name, a.category, null)
   trace(`Added from the file: ${list.map(a => `${a.slot} "${a.name}"`).join(', ')}.`)
@@ -1215,6 +1339,10 @@ onMounted(() => {
       <button @click="backupOpen = true" data-mf-my-presets :disabled="!device || writing || reading" class="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] bg-neutral-800 hover:bg-neutral-700 text-violet-300 disabled:opacity-40"
         title="My presets: export yours to a file (sound and sequences), or add presets from a file on free Init slots — never over the bank. No MIDI Control Center.">
         <Archive class="w-3 h-3" /> My presets
+      </button>
+      <button @click="openAudio" data-mf-audio-open :disabled="!device || writing || reading" class="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] bg-neutral-800 hover:bg-neutral-700 text-sky-300 disabled:opacity-40"
+        title="Samples & Wavetables: the sample and user-wavetable slots your presets play — ▶ hears one on the MicroFreak (beta)">
+        <AudioWaveform class="w-3 h-3" /> Samples
       </button>
     <!-- Menu: Write to slot, On the synth, Snapshots — buttons in the toolbar, after My presets (dropdowns over the
          panel): no row of their own, so the panel and the Sequence Generator get its height -->
@@ -1442,6 +1570,34 @@ onMounted(() => {
   <MicroFreakWelcome v-if="welcome && uiStore.isMicroFreakEditorOpen" :found="!!devices.length" :sysex="sysexOk" :bank="mfSlotLayout" :reading="bgProgress"
     :busy="reading || writing || finding" @allow-sysex="welcomeAllowSysex" @generate="welcomeGenerate" @close="closeWelcome" />
   <MicroFreakBackupDialog v-if="backupOpen" :device="device" :layout="mfSlotLayout" :init-rows="initTemplate()" @close="backupOpen = false" @busy="b => backupBusy = b" @added="onBackupAdded" @deleted="onBackupDeleted" />
+  <MicroFreakAudioDialog v-if="audioOpen" :device="device" :bank="bankPresets" :current="audioFrom" @close="audioOpen = false" @busy="b => audioBusy = b" @play="audition" @back="auditionBack"
+    :auditioning="auditioning || finding" :audition-slot="auditionSlot" @audition-sample="auditionSample" />
+  <ModalShell v-if="auditionAsk" title="A slot to hear the samples" size="sm" z-class="z-[700]" @close="auditionAsk = null">
+    <div class="p-4 space-y-3 text-[11px] text-neutral-300" data-mf-audition-ask>
+      <p>The MicroFreak can't send its samples' audio, so it plays them itself: a test preset — the Init sound with oscillator <b>Sample</b>, set to the sample you pick — written to slot <b class="font-mono text-teal-300">{{ auditionAsk.slot }}</b> (now <b>Init</b>).</p>
+      <p class="text-neutral-400">Named <b>{{ AUDITION_NAME }}</b>, written again at each ▶ (about 0.3 s). No other slot is ever written; if the slot is no longer Init or the test preset, it is left alone.</p>
+      <div class="flex justify-end gap-2">
+        <button @click="auditionAsk = null" class="px-3 py-1 rounded bg-neutral-800 hover:bg-neutral-700">Cancel</button>
+        <button @click="auditionConfirm" data-mf-audition-yes class="px-3 py-1 rounded bg-teal-600 hover:bg-teal-500 text-black font-bold">Use slot {{ auditionAsk.slot }}</button>
+      </div>
+    </div>
+  </ModalShell>
+  <ModalShell v-if="auditionInfo" :title="`Sample ${auditionInfo.sample} · ${auditionInfo.name}`" size="sm" z-class="z-[690]" @close="auditionInfo = null">
+    <div class="p-4 space-y-3 text-[11px] text-neutral-300" data-mf-audition-info>
+      <ul class="space-y-1">
+        <li v-for="(st, i) in auditionInfo.steps" :key="i" class="flex gap-2"><span :class="st.ok ? 'text-teal-400' : 'text-red-400'">{{ st.ok ? '✓' : '✗' }}</span><span>{{ st.text }}</span></li>
+        <li v-if="!auditionInfo.done" class="flex gap-2 text-neutral-500"><Loader2 class="w-3 h-3 animate-spin mt-0.5" /> working…</li>
+      </ul>
+      <p v-if="auditionInfo.done && auditionInfo.back && auditionInfo.back.smp === auditionInfo.sample" class="text-neutral-400">
+        The unit holds sample {{ auditionInfo.sample }} in slot {{ auditionInfo.slot }}. On the unit: <b>{{ AUDITION_NAME }}</b>, oscillator <b>Sample</b>; Shift+Type shows the sample.</p>
+      <p class="text-neutral-500">▶ Again plays the note again (nothing written). Back to {{ auditionInfo.from ?? 'N' }}: the preset you were on.</p>
+      <p class="text-neutral-500">No waveform: the MicroFreak doesn't send its samples' audio over USB (MIDI Control Center can't either) — this checks what the unit stored instead.</p>
+      <div class="flex justify-end gap-2">
+        <button v-if="auditionInfo.from" @click="auditionBack(auditionInfo.from); auditionInfo = null" class="px-3 py-1 rounded bg-neutral-800 hover:bg-neutral-700">Back to {{ auditionInfo.from }}</button>
+        <button @click="auditionAgain" :disabled="!auditionInfo.done" data-mf-audition-again class="px-3 py-1 rounded bg-teal-600 hover:bg-teal-500 text-black font-bold disabled:opacity-40">▶ Again</button>
+      </div>
+    </div>
+  </ModalShell>
   <!-- Auto's (i): what Auto means, readable -->
   <ModalShell v-if="autoInfo" title="Auto" size="md" z-class="z-[650]" @close="autoInfo = false">
     <div class="p-5 space-y-3 text-[13px] leading-relaxed text-neutral-300" data-mf-auto-modal>
