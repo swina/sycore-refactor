@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted, h, render } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, h, render } from 'vue'
 import { marked } from 'marked'
 import { X, BookOpen, ChevronRight } from 'lucide-vue-next'
 import { lucideIcons } from '@/lib/lucide-icons'
@@ -72,6 +72,12 @@ function select(id) {
   activeId.value = id
   if (contentEl.value) contentEl.value.scrollTop = 0
 }
+
+// The address bar follows the open guide (/guides/<id>), so any guide can be linked; closing restores the page's URL.
+const pageUrl = window.location.pathname + window.location.search + window.location.hash
+const pageIsGuide = /^\/guides(\/|$)/.test(window.location.pathname)
+watch(activeId, id => history.replaceState(history.state, '', `/guides/${id}`), { immediate: true })
+onUnmounted(() => history.replaceState(history.state, '', pageIsGuide ? '/' : pageUrl))
 
 function onContentClick(e) {
   const link = e.target.closest('a[data-guide]')

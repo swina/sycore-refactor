@@ -14,11 +14,11 @@ SY.CORE uses the **Web MIDI API** — a browser-native interface that talks dire
 
 **What the Web MIDI API supports:**
 - USB-MIDI devices (class-compliant, plug-and-play)
-- Hardware connected via USB-MIDI interface / converter
+- Synths with only MIDI DIN (5-pin, or TRS with its adapter), through a USB-MIDI interface — see [Synths with MIDI DIN](./SYCORE_MIDI_DEVICES.md#synths-with-midi-din-5-pin-or-trs): which interface, several synths on one port, naming each port after its synth
 - Bluetooth MIDI (if paired at the OS level before opening the browser)
 
 **What it does not support:**
-- DIN-5 MIDI (unless you use a USB-MIDI interface)
+- A MIDI DIN socket on its own: the computer has none, the browser sees only the ports it has — a USB-MIDI interface gives the synth one
 - Virtual MIDI ports created by a DAW (the DAW must expose them as system MIDI ports)
 
 > **Roland S-1 users:** The Roland S-1 is directly supported. SY.CORE auto-detects it on startup and pre-configures CC mappings automatically — skip straight to [Step 3](#step-3--register-your-devices).

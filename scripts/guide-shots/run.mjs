@@ -80,6 +80,7 @@ async function shoot(h, dir, scene) {
 
 /** The guide's pictures in `dir` vs the scenes: missing, not shown. */
 function check(cfg) {
+  if (!cfg.guide) return
   const md = readFileSync(join(root, cfg.guide), 'utf8')
   const shown = new Set([...md.matchAll(/([\w.-]+)\.webp/g)].map(m => m[1]))
   const made = new Set(cfg.scenes.map(s => s.file))

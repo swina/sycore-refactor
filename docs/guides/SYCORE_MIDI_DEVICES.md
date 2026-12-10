@@ -64,6 +64,35 @@ A sound that is not a MIDI port of its own — a software synth, one part of a m
 
 **One app, several parts:** only the name has to be unique. Add one virtual instrument per part (`Synth — Lead`, `Synth — Bass`, `Synth — Pad`), all on the same Output port, each with its own channel, presets and CC table: each is its own row in MIDI Flow. To send the same notes to several channels at once, use **MULTI-CH OUT** on its card in [MIDI Flow](./SYCORE_MIDI_FLOW.md#virtual-instruments).
 
+## Synths with MIDI DIN (5-pin or TRS)
+
+The browser sees only the MIDI ports your computer has. A synth with only a MIDI DIN socket (5-pin, or a 3.5 mm TRS jack with its adapter) has none until something gives it one.
+
+### Give it a port
+
+- **One synth**: a USB-MIDI interface cable from a known maker (e.g. Roland UM-ONE mk2). Unbranded cheap cables often lose SysEx and clock without telling you.
+- **Three synths or more**: a multi-port interface (e.g. iConnectivity mioXM / mioXL, ESI M4U eX, MOTU micro lite). Each DIN port is a port of its own on the computer: each synth gets its own card in MIDI Flow, its own cable, its own clock setting. Some (iConnectivity, Conductive Labs MRCC) are also USB hosts: USB and DIN synths on one box, routed even with the computer off.
+- **Many synths on one DIN port**: an output carries 16 channels. Set each synth to its own channel and chain them with **MIDI THRU** (OUT → IN, THRU → IN of the next). It works, with limits: the bandwidth is shared (31.25 kbit/s: clock, dense chords and CCs together can be heard), and every THRU adds a little delay.
+- **Wireless**: a Bluetooth MIDI adapter on the synth's DIN socket (e.g. CME WIDI). Well supported on macOS; on Windows it depends on Windows MIDI Services: try it before a gig. Network MIDI (rtpMIDI) is fine across rooms, but its latency is less steady for the clock.
+- **A controller with a DIN / TRS out** (some Launchkey, Launchpad Pro, KeyStep): it can pass on to the DIN what SY.CORE sends to its port — handy if you have one, but each model behaves its own way.
+
+### Name it: a virtual instrument on the port
+
+The computer names the port after the interface (`UM-ONE`, `mioXM Port 3`), not after the synth, and a real port cannot be renamed. Give it the synth's name with a **[virtual instrument](#virtual-instruments)**:
+
+1. **Add Virtual Instrument**, named after the synth (`Juno-106`).
+2. **OUTPUT PORT**: the interface's port the synth is plugged into.
+3. Its **channel**, **PC TEMPLATE** (its presets by name in Multi Sounds) and **CC Table** (its knobs by name in the Controller Designer and the Virtual Device).
+
+From then on the synth is `Juno-106` in MIDI Flow, Multi Sounds, the Mixer and everywhere else. **Several synths chained on one DIN port**: one virtual instrument each, all on that port, each on its own channel.
+
+### Clock, SysEx, reliability
+
+- **Clock**: SYNC on the virtual instruments, or on the port — not both: the port and a virtual instrument on it both with SYNC send the clock twice, and the synth runs at double tempo ([Clock & sync](./SYCORE_GLOBAL_TRANSPORT.md) shows *Clock twice* in its table). Several virtual instruments on one port are fine: the clock goes to that port once.
+- **A dedicated port for the clock**: on a multi-port interface, keep the synths that follow the clock off the port that carries heavy note and CC streams.
+- **SysEx** (preset dumps, editors): the interface must pass it whole. Multi-port interfaces from known makers do; cheap cables often don't.
+- **What you play on it**: the synth's keys come in on the interface's **input** port, under the interface's name — that one has no alias. It is the port to pick as a source in MIDI Flow.
+
 ## If a device is not listed
 
 - **Refresh**.

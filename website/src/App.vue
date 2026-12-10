@@ -1,19 +1,29 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import {
   Zap, Cpu, Cable, Layers, Clock, ListMusic, Radio, Database, Wifi, ArrowRight, Check, Sparkles, Network,
   Disc3, Play, SlidersHorizontal, Repeat, Workflow, Infinity as InfinityIcon, Search, MonitorSmartphone,
   Menu, X, Gift, CodeXml, Heart, Grid3x3, AudioWaveform, Drum, Piano, GithubIcon, Youtube, BookOpen,
-  Keyboard, History, LayoutGrid, Dices, Route, Hand, ScrollText, Mic, Monitor,
+  Keyboard, History, LayoutGrid, Dices, Route, Hand, ScrollText, Mic, Monitor, FlaskConical, MessagesSquare,
 } from 'lucide-vue-next'
 import GuidesPanel from './components/GuidesPanel.vue'
 import AbletonLivePage from './components/AbletonLivePage.vue'
+import AboutPage from './components/AboutPage.vue'
 
 const isMobileNavOpen = ref(false)
 const showGuides = ref(false)
 const guideId = ref(null)
 // /ableton-live: the dedicated SY.CORE × Ableton Live page (Vercel serves index.html for every path).
-const isAbletonPage = window.location.pathname.replace(/\/+$/, '') === '/ableton-live'
+const currentPath = window.location.pathname.replace(/\/+$/, '')
+const isAbletonPage = currentPath === '/ableton-live'
+// /about: the Manifesto under its headline.
+const isAboutPage = currentPath === '/about'
+// /guides and /guides/<id> (e.g. /guides/microfreak): the homepage with that guide open — a link to share.
+const guidePathMatch = currentPath.match(/^\/guides(?:\/([\w-]+))?$/)
+if (guidePathMatch) {
+  guideId.value = guidePathMatch[1] || null
+  showGuides.value = true
+}
 function openGuide(id) {
   guideId.value = id
   showGuides.value = true
@@ -62,6 +72,8 @@ const navLinks = [
   { label: 'Instruments', href: '#instruments' },
   { label: 'Ableton Live', href: '/ableton-live' },
   { label: 'Free', href: '#free' },
+  { label: 'Beta', href: '#beta' },
+  { label: 'About', href: '/about' },
 ]
 
 const heroBadges = ['Free & Open Source', 'Runs in the browser', 'No drivers', 'Works offline', 'Stage-ready']
@@ -100,10 +112,23 @@ const genPoints = [
   'Vary and Mutate move a part and keep its motif. GEN from the Launchpad lands at the next bar.',
 ]
 
-// SYS.03 — Creative continuity
+// SYS.03 — Creative continuity: Studio with the Launchpad's pages, cross-faded
+// (scripts/guide-shots/_website-stage.mjs makes the pictures)
+const lpPages = [
+  { key: 'rig', label: 'Rig', text: 'the slots of every lane', color: 'text-amber-400 border-amber-400/60' },
+  { key: 'studio', label: 'Studio', text: 'styles, octaves, steps, time', color: 'text-synth-neon border-synth-neon/60' },
+  { key: 'step', label: 'Step', text: 'Step REC from the pads', color: 'text-red-400 border-red-400/60' },
+  { key: 'looper', label: 'Looper', text: 'the MIDI Looper', color: 'text-synth-neon border-synth-neon/60' },
+]
+const lpPage = ref(0)
+let lpTimer = null
+const lpAuto = () => { clearInterval(lpTimer); lpTimer = setInterval(() => { lpPage.value = (lpPage.value + 1) % lpPages.length }, 3000) }
+function pickLpPage(i) { lpPage.value = i; lpAuto() }
+onMounted(() => { if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) lpAuto() })
+onBeforeUnmount(() => clearInterval(lpTimer))
 const stagePoints = [
   { title: 'Studio → Performance', text: 'Shape the parts in Studio; Performance plays the song: sections, fades, End → Next song. No export, no rebuild.' },
-  { title: 'Launchpad pages', text: 'Rig, Studio, Step and Song pages: slots, styles, step recording and the song\'s sections under your fingers, LEDs in sync.' },
+  { title: 'Launchpad pages', text: 'Rig, Studio, Step and Looper pages: slots, styles, step recording and the MIDI Looper under your fingers; Song puts the song\'s sections on the bottom row. LEDs in sync.' },
   { title: 'Hands on the mix', text: 'Mute / Solo per lane (held notes end and come back), Fade In / Out in bars, Drum density, Fill, Repeat, Key changes — all learnable.' },
   { title: 'Panic-proof', text: 'One Panic stops everything that sounds; Play goes on with the song. The engines run with their panels closed.' },
 ]
@@ -111,7 +136,8 @@ const stagePoints = [
 // Instrument by instrument (Manifesto: extend the voice, don't replace it)
 const instruments = [
   {
-    icon: Sparkles, name: 'Arturia MicroFreak', tag: 'Editor', img: '/help/guides/sycore-microfreak-editor.webp',
+    icon: Sparkles, name: 'Arturia MicroFreak', tag: 'Editor', img: '/help/home/microfreak-editor.webp',
+    video: '/help/home/microfreak-teaser.mp4', poster: '/help/home/microfreak-teaser-poster.webp',
     text: 'The editor MIDI Control Center never gave you on stage: the front panel on screen, presets read and written over SysEx, Mod Matrix with its Assign destinations, LEDs, Arp / Seq settings. Generate a sound — Matrix included — by character, hear every change at once with Auto, keep it in a free slot. Octave shift for the notes SY.CORE sends.',
     guide: 'microfreak',
   },
@@ -164,6 +190,32 @@ const roomPoints = [
   { icon: MonitorSmartphone, title: 'Zero install', text: 'A URL on Windows, macOS, Linux. Open a laptop cold at 6pm and play.' },
 ]
 
+// Beta testers: the GitHub Discussions #2 (SY.CORE) and #3 (MicroFreak Editor)
+const betaPrograms = [
+  {
+    icon: FlaskConical, tag: 'SY.CORE', title: 'SY.CORE Beta Testers', url: 'https://github.com/swina/sycore-refactor/discussions/2',
+    why: 'SY.CORE drives gear it can\'t simulate. Timing over an hour, ten devices on one clock, a Launchpad in the middle of a song: a five-minute try never gets there, and no single rig covers them all.',
+    asks: [
+      'Timing and sync: SY.CORE as clock, or following Live or an external clock',
+      'MIDI Flow on bigger rigs: many devices, multi-channel instruments, splits',
+      'Performance with a controller: the Rig on a Launchpad, songs, the MIDI Looper',
+      'Your synths: Program Change banks, CC maps',
+    ],
+    get: 'Early access, a direct line to fix your rig first, a say in what comes next, credit as a tester.',
+  },
+  {
+    icon: Sparkles, tag: 'Arturia MicroFreak', title: 'MicroFreak Editor', url: 'https://github.com/swina/sycore-refactor/discussions/3',
+    why: 'The editor talks to the MicroFreak over SysEx, a protocol Arturia doesn\'t publish: it was decoded from captures. Only real units, on different firmware, can confirm that every value lands where it should.',
+    asks: [
+      'Write accuracy: Wave, Timbre, Shape, Cycling Env Rise and Fall',
+      'Assign destinations marked ? in the editor',
+      'Cycling Env modes, Amp Mod, Arp and Seq together',
+      'Workflow ideas: Panel, Bank and Sound Design modes, live use',
+    ],
+    get: 'Tell us your firmware version: every report on a real unit makes the editor safer for the next owner.',
+  },
+]
+
 const freeCards = [
   { icon: Gift, title: 'Completely free', text: 'No license, no subscription, no pro tier. Every tool is yours from the first launch.' },
   { icon: CodeXml, title: 'Open source', text: 'MIT-licensed. Read how a bass becomes a bass, fork it, add the synth you own.' },
@@ -174,6 +226,10 @@ const freeCards = [
 <template>
   <template v-if="isAbletonPage">
     <AbletonLivePage :app-url="appUrl" @open-guide="openGuide('ableton-guide')" />
+    <GuidesPanel v-if="showGuides" :initial-id="guideId" @close="showGuides = false" />
+  </template>
+  <template v-else-if="isAboutPage">
+    <AboutPage :app-url="appUrl" :patreon-url="patreonUrl" :github-url="githubUrl" @open-guide="openDocs" />
     <GuidesPanel v-if="showGuides" :initial-id="guideId" @close="showGuides = false" />
   </template>
   <div v-else class="h-screen overflow-y-auto overflow-x-hidden bg-neutral-950 text-white font-sans scroll-smooth" @click="onPageClick">
@@ -234,7 +290,7 @@ const freeCards = [
           </span>
         </div>
         <figure class="hero-fade hero-fade-6 mt-12">
-          <img :src="withBase('/help/concept/ecosystem.webp')" alt="SY.CORE between a keyboard, a pad controller and a laptop"
+          <img :src="withBase('/help/guides/workspaces/workspaces-home.webp')" alt="SY.CORE Home: the six workspaces"
             class="img-float mx-auto w-full max-w-4xl rounded-xl border border-neutral-800 shadow-[0_0_60px_rgba(0,163,112,0.15)]" loading="eager" />
           <figcaption class="mt-3 font-mono text-[10px] uppercase tracking-widest text-neutral-600">Concept illustration — SY.CORE is software: it runs in your browser</figcaption>
         </figure>
@@ -357,7 +413,23 @@ const freeCards = [
           Compose and perform in the same environment. The session you built in the studio is the one you play
           live — zero track rebuilding.
         </p>
-        <img v-reveal :src="withBase('/help/concept/stage.webp')" alt="From studio session to performance controls" class="img-zoom mx-auto mt-10 w-full max-w-4xl rounded-xl border border-neutral-800" loading="lazy" />
+        <div v-reveal class="mx-auto mt-10 max-w-5xl">
+          <div class="relative overflow-hidden rounded-xl border border-neutral-800 shadow-[0_0_60px_rgba(0,163,112,0.12)]">
+            <img v-for="(p, i) in lpPages" :key="p.key" :src="withBase(`/help/home/stage-${p.key}.webp`)"
+              :alt="`Studio, the Launchpad on its ${p.label} page`" loading="lazy"
+              class="img-zoom block w-full transition-opacity duration-700"
+              :class="[i === 0 ? 'relative' : 'absolute inset-0', i === lpPage ? 'opacity-100 z-10' : 'opacity-0 z-0']" />
+          </div>
+          <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <span class="font-mono text-[10px] uppercase tracking-widest text-neutral-500">Launchpad page</span>
+            <button v-for="(p, i) in lpPages" :key="p.key" @click.stop="pickLpPage(i)"
+              class="rounded-md border px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest transition-colors"
+              :class="i === lpPage ? p.color + ' bg-neutral-900' : 'border-neutral-800 text-neutral-500 hover:text-neutral-300'">
+              {{ p.label }}
+            </button>
+          </div>
+          <p class="mt-2 text-center text-[13px] text-neutral-500">{{ lpPages[lpPage].label }} — {{ lpPages[lpPage].text }}</p>
+        </div>
         <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div v-for="(p, i) in stagePoints" :key="p.title" v-reveal="i * 80"
             class="card-lift rounded-xl border border-neutral-800 bg-neutral-950/60 p-5 transition-colors hover:border-synth-neon/40">
@@ -395,7 +467,11 @@ const freeCards = [
               <p class="mt-4 text-sm text-neutral-400">{{ ins.text }}</p>
               <button v-if="ins.guide" @click="openGuide(ins.guide)" class="mt-4 font-mono text-[11px] uppercase tracking-widest text-synth-cyan hover:text-white">Read the guide →</button>
             </div>
-            <img v-if="ins.img" :src="withBase(ins.img)" :alt="ins.name" class="img-zoom w-full rounded-xl border border-neutral-800" loading="lazy" />
+            <div v-if="ins.img" class="space-y-4">
+              <video v-if="ins.video" :src="withBase(ins.video)" :poster="withBase(ins.poster)" autoplay muted loop playsinline preload="metadata"
+                :aria-label="`${ins.name}: 45-second teaser`" class="w-full rounded-xl border border-neutral-800 bg-black" @click.stop />
+              <img :src="withBase(ins.img)" :alt="ins.name" class="img-zoom w-full rounded-xl border border-neutral-800" loading="lazy" />
+            </div>
           </div>
         </div>
       </div>
@@ -511,6 +587,43 @@ const freeCards = [
       </div>
     </section>
 
+    <!-- ============ 12b. BETA TESTERS ============ -->
+    <section id="beta" class="border-y border-neutral-800/60 bg-neutral-900/30 scroll-mt-16">
+      <div class="mx-auto max-w-6xl px-5 py-20">
+        <div v-reveal class="text-center">
+          <p class="font-mono text-[11px] uppercase tracking-[0.4em] text-synth-cyan">Beta testers wanted</p>
+          <h2 class="mt-3 text-3xl font-extrabold md:text-4xl">Built around real gear. <span class="text-synth-neon">Tested on yours.</span></h2>
+          <p class="mx-auto mt-4 max-w-2xl text-neutral-400">
+            SY.CORE makes no sound of its own: it lives or dies by the instruments it drives. Every rig is different,
+            and the bugs that matter only show up on a real one. That's why we need you.
+          </p>
+        </div>
+        <div class="mt-12 grid gap-6 md:grid-cols-2">
+          <div v-for="(b, i) in betaPrograms" :key="b.title" v-reveal="i * 120"
+            class="card-lift flex flex-col rounded-xl border border-neutral-800 bg-neutral-950/60 p-8 transition-colors hover:border-synth-neon/40">
+            <div class="flex items-center gap-3">
+              <component :is="b.icon" class="h-6 w-6 text-synth-neon" />
+              <span class="font-mono text-[10px] uppercase tracking-widest text-neutral-500">{{ b.tag }}</span>
+            </div>
+            <h3 class="mt-3 text-xl font-extrabold">{{ b.title }}</h3>
+            <p class="mt-3 text-sm text-neutral-400">{{ b.why }}</p>
+            <p class="mt-5 font-mono text-[10px] uppercase tracking-widest text-synth-cyan">What to test</p>
+            <ul class="mt-2 space-y-1.5 text-sm text-neutral-300">
+              <li v-for="a in b.asks" :key="a" class="flex gap-2"><Check class="mt-0.5 h-4 w-4 shrink-0 text-synth-neon" /> {{ a }}</li>
+            </ul>
+            <p class="mt-5 flex-1 text-[13px] text-neutral-500">{{ b.get }}</p>
+            <a :href="b.url" target="_blank" rel="noopener"
+              class="mt-6 inline-flex items-center justify-center gap-2 self-start rounded-lg border border-neutral-700 px-5 py-2.5 font-mono text-[11px] font-black uppercase tracking-[0.2em] text-neutral-200 transition-colors hover:border-synth-neon hover:text-synth-neon">
+              <MessagesSquare class="h-4 w-4" /> Join the discussion
+            </a>
+          </div>
+        </div>
+        <p v-reveal class="mt-8 text-center text-[13px] text-neutral-500">
+          Something broke? The app's <span class="text-neutral-300">MIDI Diagnostics</span> panel exports a report of your ports and messages: attach it to your post.
+        </p>
+      </div>
+    </section>
+
     <!-- ============ 13. VIDEO · GUIDES ============ -->
     <section id="video" class="border-t border-neutral-800/60 bg-neutral-900/30 scroll-mt-16">
       <div class="mx-auto max-w-6xl px-5 py-20">
@@ -574,7 +687,7 @@ const freeCards = [
           <div class="grid grid-cols-2 gap-x-12 gap-y-2">
             <a v-for="link in navLinks" :key="link.href" :href="link.href" class="font-mono text-[11px] uppercase tracking-widest text-neutral-500 hover:text-synth-neon">{{ link.label }}</a>
             <button @click="openDocs" class="text-left font-mono text-[11px] uppercase tracking-widest text-neutral-500 hover:text-synth-neon">Guides</button>
-            <button @click="openGuide('manifesto')" class="text-left font-mono text-[11px] uppercase tracking-widest text-neutral-500 hover:text-synth-neon">Manifesto</button>
+            <a href="/about" class="text-left font-mono text-[11px] uppercase tracking-widest text-neutral-500 hover:text-synth-neon">Manifesto</a>
             <button @click="launchApp" class="text-left font-mono text-[11px] uppercase tracking-widest text-synth-neon hover:text-white">Launch App</button>
           </div>
         </div>
