@@ -72,24 +72,15 @@ export default defineConfig(({ mode }) => {
       vue(),
       VitePWA({
         strategies: 'injectManifest',
-        srcDir: 'public',
+        srcDir: 'src',
         filename: 'sw.js',
         registerType: 'autoUpdate',
+        // Offline: the app shell is precached (src/sw.js); big guide/background images
+        // are left to the runtime image cache, not downloaded on install.
         injectManifest: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-        },
-        workbox: {
-          globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts-cache',
-                expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
-              },
-            },
-          ],
+          globPatterns: ['**/*.{js,css,html,ico,woff2,wasm}', 'icons/**/*.{png,svg}', 'favicon.svg'],
+          globIgnores: ['help/**', 'fm1/**', 'website*.html'],
         },
         manifest: {
           name: 'SY.CORE',
