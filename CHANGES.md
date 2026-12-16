@@ -2,6 +2,9 @@
  
 A running log of new features added to SY.CORE, newest first.
 
+## 2026-12-16
+- **README up to date** (2026-12-16, branch `master`): the picture is the current Home (the workspaces, `public/help/guides/workspaces/workspaces-home.webp`) instead of the July main page; added what came after 2026-11-25 — MIDI Looper, Keyboard Split / Chord Root, Sequencer lanes + P1–P8 Targets + Step REC, History → MIDI, Virtual Device + CC Table import, Program Change catalog + Import JSON, MIDI Diagnostics, Clock follows play, a Sound design section (MicroFreak Editor, S-1), no login, Backup & Restore, offline, `npm run guide:shots`.
+
 ## 2026-12-14
 
 - **Import JSON reads a device's export as is** (2026-12-14, branch `feat/microfreak-samples-wavetables`; user: adding PCs from the HYBRID-12's export was too complex): Standard JSON › **Import JSON** also takes `{ presets: [...] }` (e.g. HYBRID-12, RS-802 exports; other fields ignored), and a file with any `pc: 0` is read 0-based (0–127, shifted to 1–128) (`standardPresetsFrom`, `composables/useStandardJsonParser.js`). Any device: PC Template Standard JSON › Import JSON › the file. Guide updated, 3 tests.
