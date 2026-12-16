@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { clipToEditNotes, clipKeyOf, clipFollows, type Clip, type ClipKey } from '@/lib/rig-captures'
 import { harmonyOf, type HarmonyLane } from '@/lib/capture-harmony'
+import { loopToEditNotes, type Loop, type LoopSustain } from '@/lib/midi-looper'
 
 export type CapturePhase = 'idle' | 'review'
 
@@ -21,6 +22,9 @@ export interface ClipEdit {
   key: ClipKey | null
   /** Harmony: the Sequencer lanes it drives while it plays (lib/capture-harmony.ts). */
   harmony: HarmonyLane[]
+  /** A MIDI Looper part open instead of a Rig capture (Looper: right-click a part): Save writes the loop back
+   *  there; its pedal (sustain) kept as it was. */
+  looper?: { track: number; part: number; label: string; sustain: LoopSustain[] }
   stash: { frozenNotes: CaptureNote[]; phase: CapturePhase; rangeStartMs: number; rangeEndMs: number }
 }
 
@@ -49,6 +53,18 @@ export const useCaptureStore = defineStore('capture', () => {
     rangeEndMs.value = clip.steps * sixteenthMs
   }
 
+  /** Open a MIDI Looper part's loop in the Piano Roll (track `track`, part `part`; `label` e.g. "T1·A"),
+   *  its notes on `channel` (1–16). */
+  function openLoop(track: number, part: number, label: string, loop: Loop, sixteenthMs: number, channel = 1) {
+    const stash = clipEdit.value?.stash
+      ?? { frozenNotes: frozenNotes.value, phase: phase.value, rangeStartMs: rangeStartMs.value, rangeEndMs: rangeEndMs.value }
+    clipEdit.value = { slot: -1, originMs: 0, sixteenthMs, steps: loop.steps, follow: false, key: null, harmony: [], looper: { track, part, label, sustain: loop.sustain ?? [] }, stash }
+    frozenNotes.value = loopToEditNotes(loop, sixteenthMs, channel)
+    phase.value = 'review'
+    rangeStartMs.value = 0
+    rangeEndMs.value = loop.steps * sixteenthMs
+  }
+
   /** Leave the clip (saved or not): the MIDI Capture's own notes back. */
   function closeClip() {
     const e = clipEdit.value
@@ -60,5 +76,5 @@ export const useCaptureStore = defineStore('capture', () => {
     rangeEndMs.value = e.stash.rangeEndMs
   }
 
-  return { frozenNotes, phase, rangeStartMs, rangeEndMs, clipEdit, clear, openClip, closeClip }
+  return { frozenNotes, phase, rangeStartMs, rangeEndMs, clipEdit, clear, openClip, openLoop, closeClip }
 })

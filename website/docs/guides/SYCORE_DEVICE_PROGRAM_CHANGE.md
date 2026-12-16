@@ -30,6 +30,8 @@ For one device (a synth, a virtual instrument, a multi-effect): the list stays i
 3. **Import JSON** › the file › name the bank (the file's name by default) › Save.
 4. Its presets are in Multi Sound and in the **Virtual Device** of that device, with their categories.
 
+The Virtual Device's device picker (and its ▼▲) lists only the virtual instruments **in MIDI Flow** (with a cable into or out of them); one not cabled doesn't show up there.
+
 The file:
 
 ```json
@@ -41,16 +43,20 @@ The file:
 
 | Field | |
 |---|---|
-| `pc` | **1–128** — 1 is Program Change 0 on the wire. |
+| `pc` | **1–128** — 1 is Program Change 0 on the wire. If any preset has `pc: 0`, the whole file is read as **0–127** (0 = Program Change 0). |
 | `name` | Required. |
 | `category` | Optional: the categories of the Virtual Device and the filter. |
 | `bankmsb` | Optional: Bank Select MSB (CC 0). The LSB (CC 32) is 0. |
+
+**A device's own export works as is**: the list can also be inside `presets` — `{ "device": "HYBRID-12", "presets": [ { "name": "01_Analog_Synth_Kit", "category": "DRUM KIT", "pc": 0 } ] }` — other fields are ignored.
 
 Entries without a valid `pc` or `name` are left out. **One bank goes to every device with the same PC Template**: two virtual instruments on "Standard JSON" get the same banks — leave the other one on *Auto*.
 
 ### 2. A template built into SY.CORE
 
 A device can also get a built-in template, added to SY.CORE itself: ask for it (or see `docs/dev/SYCORE_DEVICE_PROGRAM_CHANGE.md` if you build SY.CORE yourself).
+
+**Update a built-in bank — Load Bank.** On a device with a built-in catalog (e.g. the RS-802), **Load Bank** in Multi Sound reads a bank file in that catalog's own format (the RS-802: its preset export, `{ presets: [ { name, pc, category… } ] }`). The name it proposes is the built-in bank's (*Factory*): saved under it, the file **replaces** that bank on the device (and on the devices with the same template); another name keeps both. The trash on the bank brings the built-in one back. A file without a name and a program number (`pc` for the RS-802) on its presets is refused: not that device's format.
 
 ---
 
@@ -141,7 +147,7 @@ SY.CORE supports multiple import formats for loading preset banks into the Progr
 | **.syx (Kawai K1)** | Kawai K1 | SysEx dump from a Kawai K1 synthesizer. Parsed into a named bank. |
 | **.syx (OsTirus-Access Virus Emulation)** | OsTirus | SysEx bank dump containing up to 128 single-program dumps. Names extracted from the @-prefixed field at offset 248. |
 | **Scan synth (MicroFreak)** | The MicroFreak itself, over USB | No file: **Scan synth** reads every slot's name, category and oscillator over SysEx (about a minute, **Stop** any time) — 4 banks of 128, the trailing empty "Init" slots left out, presets numbered as on the synth. Needs the browser's SysEx permission. |
-| **Standard JSON** | Any | Simple JSON file — an array of `{ pc, name }` entries. |
+| **Standard JSON** | Any | Simple JSON file — an array of `{ pc, name }` entries, or a device export `{ presets: [...] }`; `pc` 1–128, or 0–127 when a preset has `pc: 0`. |
 
 
 

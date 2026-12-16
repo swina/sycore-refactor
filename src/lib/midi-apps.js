@@ -85,3 +85,30 @@ export function latchParamSuffix(sourceKey) {
   const s = latchInstanceSuffix(sourceKey)
   return s ? `:${s}` : ''
 }
+
+const KEYBOARD_SPLIT_BASE = MidiSource.KEYBOARD_SPLIT
+
+// Keyboard Split supports several instances too, the same convention as Note Latch:
+// `KEYBOARD_SPLIT` (the original node, its splits saved as before), `KEYBOARD_SPLIT:1`, ...
+// Each one has its own splits / wheels (useKeyboardSplitStore) and its own MIDI Flow IN / OUT.
+export function isKeyboardSplitSourceKey(sourceKey) {
+  return sourceKey === KEYBOARD_SPLIT_BASE || String(sourceKey).startsWith(KEYBOARD_SPLIT_BASE + ':')
+}
+
+export function keyboardSplitInstanceSuffix(sourceKey) {
+  return sourceKey === KEYBOARD_SPLIT_BASE ? '' : String(sourceKey).slice((KEYBOARD_SPLIT_BASE + ':').length)
+}
+
+export function nextKeyboardSplitSourceKey(existingKeys) {
+  if (!existingKeys.includes(KEYBOARD_SPLIT_BASE)) return KEYBOARD_SPLIT_BASE
+  for (let i = 1; ; i++) {
+    const key = `${KEYBOARD_SPLIT_BASE}:${i}`
+    if (!existingKeys.includes(key)) return key
+  }
+}
+
+/** The display name of an instance: "Keyboard Split", "Keyboard Split 1", ... */
+export function keyboardSplitName(sourceKey) {
+  const s = keyboardSplitInstanceSuffix(sourceKey)
+  return s ? `Keyboard Split ${s}` : 'Keyboard Split'
+}

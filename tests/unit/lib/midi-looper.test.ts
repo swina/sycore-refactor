@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { quantizeLoop, normalizePart, quantLabel, presetLabel, partChannel, normalizeParts, barMeter, PARTS, trackLabel, barBeatSix, loopStartOf, freeSteps, buildLoop, eventsInStep, loopPos, loopSummary, normalizeConfig, isLoop,
+import { loopFromPattern, quantizeLoop, normalizePart, quantLabel, presetLabel, partChannel, normalizeParts, barMeter, PARTS, trackLabel, barBeatSix, loopStartOf, freeSteps, buildLoop, eventsInStep, loopPos, loopSummary, normalizeConfig, isLoop,
   syncSteps, syncNext, nextLpBars, normalizeSettings, LP_BARS_COLOR } from '@/lib/midi-looper'
 
 describe('MIDI Looper — loops', () => {
@@ -135,5 +135,49 @@ describe('looper quantize on playback', () => {
     expect(normalizePart({ quant: 3 }).quant).toBe(0)
     expect(quantLabel(1)).toBe('1/16')
     expect(quantLabel(0)).toBe('off')
+  })
+})
+
+describe('loopFromPattern (a Sequencer lane copied into a part)', () => {
+  const step = (o: any = {}) => ({ active: true, notes: [60], gate: 50, velocity: 100, ...o })
+  it('16 steps of 1/16: one bar, notes at their step, gate as length, accent and shift', () => {
+    const steps = Array.from({ length: 16 }, (_, i) => (i % 4 === 0 ? step({ accent: i === 4 }) : { active: false, notes: [] }))
+    const l = loopFromPattern(steps, 1, 12)!
+    expect(l.steps).toBe(16)
+    expect(l.notes.map(n => n.s)).toEqual([0, 4, 8, 12])
+    expect(l.notes[0]).toEqual({ s: 0, len: 0.5, pitch: 72, velocity: 100 })
+    expect(l.notes[1].velocity).toBe(114) // floor(100 × 1.15), as the Sequencer plays it
+  })
+  it('ties lengthen; chords give a note per pitch', () => {
+    const l = loopFromPattern([step({ tieSteps: 2, gate: 100, notes: [60, 64] }), ...Array(15).fill({ active: false })], 1)!
+    expect(l.notes).toHaveLength(2)
+    expect(l.notes[0].len).toBe(3)
+  })
+  it('a pattern not on a bar line is repeated until it is (12 steps → 3 bars)', () => {
+    const l = loopFromPattern(Array.from({ length: 12 }, () => step()), 1)!
+    expect(l.steps).toBe(48)
+    expect(l.notes).toHaveLength(48) // the 12 steps 4 times
+  })
+  it('1/8 steps: 2 sixteenths each; no note → null', () => {
+    expect(loopFromPattern(Array.from({ length: 8 }, () => step()), 2)!.notes.map(n => n.s)).toEqual([0, 2, 4, 6, 8, 10, 12, 14])
+    expect(loopFromPattern([{ active: false }], 1)).toBeNull()
+  })
+})
+
+describe('Looper part in the Piano Roll', () => {
+  it('loopToEditNotes / editNotesToLoop round-trip, pedal kept', async () => {
+    const { loopToEditNotes, editNotesToLoop } = await import('@/lib/midi-looper')
+    const loop = { steps: 32, notes: [{ s: 4, len: 2, pitch: 64, velocity: 90 }, { s: 0, len: 1, pitch: 60, velocity: 100 }], sustain: [{ s: 0, value: 127 }, { s: 31.95, value: 0 }] }
+    const ed = loopToEditNotes(loop, 125, 3)
+    expect(ed[0]).toEqual({ pitch: 60, velocity: 100, channel: 3, startTime: 0, duration: 125 })
+    const back = editNotesToLoop(ed, 125, 32, loop.sustain)
+    expect(back).toEqual({ steps: 32, notes: [{ s: 0, len: 1, pitch: 60, velocity: 100 }, { s: 4, len: 2, pitch: 64, velocity: 90 }], sustain: loop.sustain })
+  })
+  it('a note past the end adds whole bars; before the 1 goes on it; none: null', async () => {
+    const { editNotesToLoop } = await import('@/lib/midi-looper')
+    const l = editNotesToLoop([{ pitch: 60, velocity: 100, channel: 1, startTime: 17 * 100, duration: 100 }, { pitch: 62, velocity: 100, channel: 1, startTime: -50, duration: 100 }], 100, 16)
+    expect(l.steps).toBe(32)
+    expect(l.notes[0].s).toBe(0)
+    expect(editNotesToLoop([], 100, 16)).toBeNull()
   })
 })

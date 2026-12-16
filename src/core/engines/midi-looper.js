@@ -99,6 +99,9 @@ export function useMidiLooper() {
     barSong: null,
     /** the bar now of the clock playing (transport, CLK SYS's sequences, Live), followed while asked (followClock); null: none */
     clockBar: null,
+    /** who started the play the grid runs with: 'clock' (the transport's Play, a sequence, Live… ran before it)
+     *  or 'looper' (a part started it) — the bar meter follows it; null: no grid */
+    meterBy: null,
     /** the track with the Thru (one at a time, armed or not), or null */
     thru: loadThru(),
     /** Settings: sync (a part starts / stops on the next beat · bar · 4 bars), lpBars (the Launchpad's Song button) */
@@ -169,6 +172,8 @@ export function useMidiLooper() {
   function startGrid(firstAt = null) {
     if (sched) return
     const now = performance.now()
+    // a clock already playing (the transport's Play, CLK SYS, Live): it keeps the bar meter
+    state.meterBy = (externalGrid.active || intGrid.sixteenthAt(now) != null || transportManager.isRunning.value) ? 'clock' : 'looper'
     let startMs = firstAt ?? now + 20
     let tempo = bpm()
     if (externalGrid.active && externalGrid.anchor) {
@@ -206,6 +211,7 @@ export function useMidiLooper() {
     anchor = null
     barTimers.forEach(clearTimeout); barTimers.clear()
     state.barSong = null
+    state.meterBy = null
     intGrid.leave(GRID_ID)
     if (holdsTransport) { holdsTransport = false; transportManager.releaseTransport() }
   }
@@ -735,6 +741,21 @@ export function useMidiLooper() {
     save()
   }
 
+  /**
+   * A loop written into a part (a Sequencer lane's pattern copied from the Launchpad's Looper page):
+   * it replaces what the part had. Armed there: disarmed first. Playing: its held notes end, it goes on
+   * with the new loop. A track linked to a sequence: nothing (false).
+   */
+  function setLoop(i, p, loop) {
+    const tr = state.tracks[i]
+    if (!tr || !okPart(p) || tr.config.link || !loop) return false
+    if (state.armed === i && state.armedPart === p) { if (state.rec === 'tail') endTail(); disarm() }
+    if (tr.cur === p) release(i)
+    tr.parts[p].loop = loop
+    save()
+    return true
+  }
+
   /** A part's Mode / Bars. */
   function setPart(i, p, patch) {
     if (!okPart(p)) return
@@ -771,8 +792,9 @@ export function useMidiLooper() {
 
   /**
    * The bar meter (the Launchpad's side buttons, top to bottom): the recording (from its bar line; Beats of
-   * its bars, Free the bars so far), else the focused track's part playing, else any part playing, else the
-   * clock playing (from its start, in phrases of `leds` bars); all off with nothing. Updated on each bar line.
+   * its bars, Free the bars so far); else who started the play: the clock (the transport's Play, a sequence…:
+   * from its start, in phrases of `leds` bars, loops playing or not) or the looper (the focused track's part
+   * playing, else any part playing); all off with nothing. Updated on each bar line.
    */
   function meter(leds = 8) {
     const off = Array(leds).fill('off')
@@ -783,6 +805,7 @@ export function useMidiLooper() {
       const part = state.tracks[state.armed].parts[state.armedPart]
       return barMeter(Math.max(0, b - state.recStart), part.mode === 'beats' ? part.bars * BAR : null, leds)
     }
+    if (state.meterBy === 'clock') return barMeter(Math.floor(b / BAR) * BAR, leds * BAR, leds)
     const playing = (tr) => tr.cur != null && loopOf(tr)
     const tr = (state.focus != null && playing(state.tracks[state.focus])) ? state.tracks[state.focus] : state.tracks.find(playing)
     if (!tr) return clock()
@@ -871,7 +894,7 @@ export function useMidiLooper() {
   ]
 
   engine = {
-    state, arm, toggle, playOnce, clear, selectPart, setPart, setConfig, setThru, setSettings, cycleLpBars, saveSound, toggleQuant, quantPart, soundTarget, nextTrack, stopAll, stopRecording, meter, loopOf, followClock,
+    state, arm, toggle, playOnce, clear, setLoop, selectPart, setPart, setConfig, setThru, setSettings, cycleLpBars, saveSound, toggleQuant, quantPart, soundTarget, nextTrack, stopAll, stopRecording, meter, loopOf, followClock,
     /** "the next bar" … (Settings › Sync start), for the messages */
     syncNext: () => syncNext(state.settings.sync),
     /** The timeline now (sixteenths) while the grid runs, else null — the panel's bar.beat.sixteenth. */

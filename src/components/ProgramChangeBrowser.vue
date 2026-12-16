@@ -7,7 +7,7 @@ import { useUiStore } from '@/stores/useUiStore'
 
 // ── catalog index ──────────────────────────────────────────────
 import catalogIndex from '@/data/program_change/program_change.json'
-import { catalogPcAddress } from '@/lib/pc-address'
+import { catalogPcAddress, catalogSounds } from '@/lib/pc-address'
 
 const midiStore = useMidiStore()
 const uiStore   = useUiStore()
@@ -94,7 +94,7 @@ async function loadSoundData(relativePath, _deviceName) {
   const [, folder, filename] = match
   const res = await fetch(`/src/data/program_change/${folder}/${filename}`)
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return res.json()
+  return catalogSounds(await res.json())
 }
 
 // ── Filters ─────────────────────────────────────────────────────

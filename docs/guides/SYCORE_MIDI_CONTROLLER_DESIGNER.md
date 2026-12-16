@@ -8,9 +8,9 @@
 
 ## Canvas & Controls
 
-- Drag from the **toolbar palette** (Switch, Moment, Slider, Encoder) onto the canvas to place controls.
+- **Edit** (toolbar, pencil) turns placing on: pick a type in the palette (Switch, Moment, Slider, Encoder, Text — picking one turns Edit on too) and each click on the empty canvas places one. With Edit off a click on the canvas places nothing: it deselects, a drag draws a selection box. **Esc** clears the selection first, then turns Edit off.
 - **Select** a control by clicking it — drag to reposition, resize via handles on edges/corners.
-- **Lasso select** by holding Shift + dragging on the canvas to select multiple controls.
+- **Several controls**: **Shift+click** adds a control to the selection (Shift+click again removes it), or Shift + drag on the canvas draws a box around them. The amber bar then moves, colours, resizes, aligns, duplicates or deletes them together; drag any of them to move them all. **Esc** clears the selection (a second Esc closes the panels).
 - **Delete** selected controls with the toolbar Trash button or the `Delete` key.
 - **Clear All** removes every control from the canvas.
 
@@ -22,11 +22,12 @@
 | **Moment** | Momentary pad — sends CC 127 while held, 0 on release |
 | **Slider** | Vertical fader — sends CC values 0–127 based on position |
 | **Encoder** | Rotary knob — sends CC increment/decrement values |
+| **Text** | A text box for notes (what a bank does, a reminder…): double-click to write, Esc or a click elsewhere to finish; move it and resize it as a control. Selected, the bar below sets its **Text** and **Background** colour and the **Font** size (− / +, 8–48 px); Color is its border. No MIDI |
 
 ### Control Properties
 
 Each control has editable properties via the **Properties Panel** (right sidebar):
-- **Label** — display name shown on the control
+- **Label** — the name shown **under** the control (nothing is written inside it). Once the control is assigned, the name under it is only the target's name (e.g. *Cutoff CH1*: no device, no CC number), in violet; the label comes back when the assignment is cleared
 - **Color** — visual color (can also be set from the toolbar palette)
 - **MIDI CC** — the CC number to send
 - **MIDI Channel** — per-control channel (overrides device default)

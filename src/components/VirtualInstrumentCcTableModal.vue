@@ -1,9 +1,10 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { X, Plus, Trash2, ChevronUp, ChevronDown, GripVertical, ArrowDownWideNarrow, Wand2 } from 'lucide-vue-next'
+import { X, Plus, Trash2, ChevronUp, ChevronDown, GripVertical, ArrowDownWideNarrow, Wand2, Upload } from 'lucide-vue-next'
 import { useMidiStore } from '@/stores/useMidiStore'
 import { ccTemplateFor, mergeCcTemplate } from '@/constants/cc-templates'
 import { PC_TEMPLATES } from '@/constants/pc-templates'
+import { parseCcTableFile, applyCcImport } from '@/lib/cc-table-import'
 
 const props = defineProps({
   instrumentName: { type: String, required: true },
@@ -28,6 +29,22 @@ const modelMissing = computed(() => {
 })
 function fillFromModel() {
   if (modelTable.value) commit(mergeCcTemplate(table.value, modelTable.value))
+}
+
+// ── Import a CC mapping file (e.g. the RS-802's sycore-rs802-midi-cc.json) ──
+const fileInput = ref(null)
+const importMsg = ref(null) // { ok, text }
+async function onImportFile(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  try {
+    const rows = parseCcTableFile(JSON.parse(await file.text()))
+    commit(applyCcImport(table.value, rows))
+    importMsg.value = { ok: true, text: `${rows.length} CCs imported from ${file.name}` }
+  } catch (err) {
+    importMsg.value = { ok: false, text: `${file.name}: ${err?.message ?? err}` }
+  }
 }
 
 function commit(nextTable) {
@@ -114,8 +131,11 @@ function updateName(idx, value) {
       <p class="px-4 pt-3 text-[10px] font-mono text-neutral-600 leading-relaxed shrink-0">
         Name any CC this instrument responds to. Named entries appear in the MIDI Controller Designer's
         action picker, ready to assign to a physical control, and as dials in the Virtual Device panel,
-        in this order (drag a row by its grip, or use ▲▼).
+        in this order (drag a row by its grip, or use ▲▼). <b class="text-neutral-500">Import</b> reads a CC
+        mapping file (.json): its CCs and names replace the matching rows, the others are kept.
       </p>
+      <p v-if="importMsg" class="px-4 pt-2 text-[10px] font-mono shrink-0"
+         :class="importMsg.ok ? 'text-emerald-400' : 'text-rose-400'">{{ importMsg.text }}</p>
 
       <!-- Rows -->
       <div class="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-1.5">
@@ -174,6 +194,15 @@ function updateName(idx, value) {
 
       <!-- Footer -->
       <div class="shrink-0 border-t border-neutral-800 bg-black/40 p-3 flex gap-2">
+        <input ref="fileInput" type="file" accept=".json,application/json" class="hidden" @change="onImportFile" />
+        <button
+          @click="fileInput?.click()"
+          title="Import a CC mapping file (.json): controllers / ccTable / ccMap"
+          class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-neutral-700 text-neutral-500 hover:text-amber-400 hover:border-amber-500/40 hover:bg-amber-500/5 transition-all text-[10px] font-bold uppercase tracking-wider shrink-0"
+        >
+          <Upload class="w-3.5 h-3.5" />
+          Import
+        </button>
         <button
           v-if="modelMissing"
           @click="fillFromModel"

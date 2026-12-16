@@ -1,0 +1,174 @@
+{
+  "format": "hybrid12-midi-cc",
+  "version": 1,
+  "device": "HYBRID-12",
+  "exportedAt": "2026-12-13T21:32:38.304Z",
+  "midiChannel": "OMNI",
+  "kitName": "01_Analog_Synth_Kit",
+  "ccMap": {
+    "masterVolume": 7,
+    "reverbMix": 91,
+    "chorusMix": 93,
+    "delayMix": 94
+  },
+  "drumNotes": [
+    {
+      "track": 1,
+      "name": "BD ANALOG",
+      "noteIn": 36,
+      "noteOut": 36,
+      "chokeGroup": 0
+    },
+    {
+      "track": 2,
+      "name": "BD SUB",
+      "noteIn": 35,
+      "noteOut": 35,
+      "chokeGroup": 0
+    },
+    {
+      "track": 3,
+      "name": "SD CRISP",
+      "noteIn": 38,
+      "noteOut": 38,
+      "chokeGroup": 0
+    },
+    {
+      "track": 4,
+      "name": "CLAP 808",
+      "noteIn": 39,
+      "noteOut": 39,
+      "chokeGroup": 0
+    },
+    {
+      "track": 5,
+      "name": "RIM SHOT",
+      "noteIn": 37,
+      "noteOut": 37,
+      "chokeGroup": 0
+    },
+    {
+      "track": 6,
+      "name": "LOW TOM",
+      "noteIn": 41,
+      "noteOut": 41,
+      "chokeGroup": 0
+    },
+    {
+      "track": 7,
+      "name": "MID TOM",
+      "noteIn": 45,
+      "noteOut": 45,
+      "chokeGroup": 0
+    },
+    {
+      "track": 8,
+      "name": "HI TOM",
+      "noteIn": 48,
+      "noteOut": 48,
+      "chokeGroup": 0
+    },
+    {
+      "track": 9,
+      "name": "CL HAT",
+      "noteIn": 42,
+      "noteOut": 42,
+      "chokeGroup": 1
+    },
+    {
+      "track": 10,
+      "name": "OP HAT",
+      "noteIn": 46,
+      "noteOut": 46,
+      "chokeGroup": 1
+    },
+    {
+      "track": 11,
+      "name": "FM PERC A",
+      "noteIn": 49,
+      "noteOut": 49,
+      "chokeGroup": 2
+    },
+    {
+      "track": 12,
+      "name": "FM BELL B",
+      "noteIn": 51,
+      "noteOut": 51,
+      "chokeGroup": 2
+    }
+  ],
+  "controllers": [
+    {
+      "cc": 7,
+      "parameter": "masterVolume",
+      "slot": "MST",
+      "name": "MASTER VOLUME",
+      "description": "Master Bus output level (0..100%)",
+      "group": "Master",
+      "type": "continuous",
+      "min": 0,
+      "max": 100,
+      "unit": "%",
+      "learnable": false
+    },
+    {
+      "cc": 91,
+      "parameter": "reverbMix",
+      "slot": "FX1",
+      "name": "REVERB RETURN",
+      "description": "Master Algorithmic Reverb wet mix (0..100%)",
+      "group": "FX Bus",
+      "type": "continuous",
+      "min": 0,
+      "max": 100,
+      "unit": "%",
+      "learnable": false
+    },
+    {
+      "cc": 93,
+      "parameter": "chorusMix",
+      "slot": "FX2",
+      "name": "CHORUS MIX",
+      "description": "Master Stereo Chorus wet mix (0..100%)",
+      "group": "FX Bus",
+      "type": "continuous",
+      "min": 0,
+      "max": 100,
+      "unit": "%",
+      "learnable": false
+    },
+    {
+      "cc": 94,
+      "parameter": "delayMix",
+      "slot": "FX3",
+      "name": "DELAY MIX",
+      "description": "Master Tempo/Ping-Pong Delay mix (0..100%)",
+      "group": "FX Bus",
+      "type": "continuous",
+      "min": 0,
+      "max": 100,
+      "unit": "%",
+      "learnable": false
+    },
+    {
+      "cc": 120,
+      "parameter": "allSoundOff",
+      "slot": "SYS",
+      "name": "ALL SOUND OFF",
+      "description": "Immediate audio choke / panic on all tracks",
+      "group": "System",
+      "type": "trigger",
+      "learnable": false
+    },
+    {
+      "cc": 123,
+      "parameter": "allNotesOff",
+      "slot": "SYS",
+      "name": "ALL NOTES OFF",
+      "description": "Chokes all active percussive voices",
+      "group": "System",
+      "type": "trigger",
+      "learnable": false
+    }
+  ]
+}

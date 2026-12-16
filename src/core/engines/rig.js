@@ -81,7 +81,7 @@ import { downloadBlob } from '@/lib/midi-file'
 import { useSyncStore } from '@/stores/useSyncStore'
 import { countIn, startCountIn, cancelCountIn } from '@/lib/count-in'
 import { useMidiLooper } from '@/core/engines/midi-looper'
-import { PART_LABELS as LOOPER_PARTS, loopSummary as looperSummary, trackLabel as looperTrackLabel, LP_BARS_COLOR as LOOPER_BARS_COLOR } from '@/lib/midi-looper'
+import { PART_LABELS as LOOPER_PARTS, loopFromPattern, loopSummary as looperSummary, trackLabel as looperTrackLabel, LP_BARS_COLOR as LOOPER_BARS_COLOR } from '@/lib/midi-looper'
 
 /** The SY.CORE Rig device's rows (bridge protocol: rows 0–4). */
 const RIG_LINK_ORDER = ['chord', 'drum', 'seq', 'bass', 'arp']
@@ -433,11 +433,18 @@ function createRigEngine() {
     if (fadeRamps.length && !fadeTimer) fadeTimer = setInterval(runFades, 40)
   }
   const barMsNow = () => 240000 / (s.clock.bpm > 0 ? s.clock.bpm : 120)
+  // the MIDI Looper (the Looper page): created on first use, further below (looperOf)
+  let looperEngine = null
+  /** The MIDI Looper armed or recording (waiting for its first note, recording, its tail): the fades are off. */
+  const looperRecording = () => looperEngine?.state?.armed != null
+  /** No Fade In / Fade Out: a clip preview, or the MIDI Looper recording (what's played comes in at its level). */
+  const noFades = () => !!songPreview.value || looperRecording()
   /** The lane-level fades in use: Master (the audio mixer) and Drum (its own sounds); the MIDI lanes fade per channel. */
   const laneFadeSettings = () => Object.fromEntries(FADE_KEYS.map(k => [k, k === 'master' || k === 'drum' ? fadeSettings[k] : { in: 0, out: 0, max: 127 }]))
   function fadeIn() {
-    // a clip preview (Session Browser): no Fade In — everything at its level at once
-    if (songPreview.value) {
+    // a clip preview (Session Browser), the MIDI Looper recording: no Fade In — everything at its level at once
+    if (noFades()) {
+      if (looperRecording()) s.display = 'Looper recording: no Fade In / Fade Out'
       fadeRamps = []; clearInterval(fadeTimer); fadeTimer = null
       chRamps = []; clearInterval(chTimer); chTimer = null
       for (const k of FADE_KEYS) setFade(k, 1)
@@ -546,7 +553,7 @@ function createRigEngine() {
    * silence — the fade began only when the clock was seen running, after the first notes / audio.
    */
   function primeFades() {
-    if (songPreview.value) return // a clip preview: no Fade In
+    if (noFades()) return // a clip preview, the Looper recording: no Fade In
     for (const k of allChKeys()) { const f = chFadeSettings[k]; if (f?.in > 0) { chRamps = chRamps.filter(r => r.key !== k); sendCh(k, 0) } }
     for (const k of ['master', 'drum']) if (fadeSettings[k].in > 0) { fadeRamps = fadeRamps.filter(r => r.key !== k); setFade(k, 0) }
   }
@@ -794,7 +801,7 @@ function createRigEngine() {
     const at = endOfNextBar(now, nextBarLine)
     if (at == null) { stop(); return }
     stopGate.set(at)
-    if (!songPreview.value) fadeOut(at) // Fade Out: ends on that bar line (a clip preview: none)
+    if (!noFades()) fadeOut(at) // Fade Out: ends on that bar line (a clip preview, the Looper recording: none)
     window.dispatchEvent(new CustomEvent('dm-end-fill')) // +Fill: the Drum Machine's fill on the last bar
     s.display = 'Stop at the end of the next bar — press again: now'
     barStop = {
@@ -2482,7 +2489,7 @@ function createRigEngine() {
   // empty: record into it (armed, from the first note; the Thru on its track) · recorded: plays on the next bar
   // (one part per track: the one playing ends on that bar) · playing: stops on the next bar · Shift + pad: clear.
   // (the engine on first use: SynthApp starts it anyway — not at the Rig's start, its tests mock no MIDI)
-  let looperEngine = null
+  // (looperEngine: declared with the fades, which read it)
   const looperOf = () => (looperEngine ??= useMidiLooper())
   function looperPad(row, col) {
     const c = looperPadCell(row, col)
@@ -2555,10 +2562,30 @@ function createRigEngine() {
     s.display = 'MIDI Looper: open — the tracks\' configuration'
   }
   let lastLooperPress = null
+  // ── Copy a Sequencer lane into a part: hold side 1 / 2 / 3 (Main / Bass / Arp) + a pad ──
+  const COPY_LANES = ['main', 'bass', 'arp']
+  const COPY_LANE_LABEL = { main: 'Main', bass: 'Bass', arp: 'Arp' }
+  const looperCopyLane = ref(null) // the lane whose side button is held, or null
+  watch(() => lpPage.value, pg => { if (pg !== 'looper') looperCopyLane.value = null })
+  /** The lane's pattern now (its active bank, as the Sequencer shows it) into the track's part: it replaces it. */
+  function copyLaneToPart(lane, col, row) {
+    const looper = looperOf(), t = looper.state.tracks[col]
+    const name = `${looperTrackLabel(t.config, col)} ${LOOPER_PARTS[row]}`
+    if (t.config.link) { s.display = `Copy ${COPY_LANE_LABEL[lane]}: ${looperTrackLabel(t.config, col)} plays a sequence — copy into a Looper track`; return }
+    const e = useSequencerEngine(lane)
+    const steps = (e.steps.value ?? []).slice(0, e.numSteps.value || undefined)
+    const per = (e.tempoMultiplier.value?.beatsPerStep ?? 0.25) * 4
+    const shift = (e.alignOffset.value || 0) + (uiStore.seqGlobalTranspose || 0) + (e.dynamicMidiTranspose.value || 0)
+    const loop = loopFromPattern(steps, per, shift)
+    if (!loop) { s.display = `Copy ${COPY_LANE_LABEL[lane]}: its pattern has no note`; return }
+    looper.setLoop(col, row, loop)
+    s.display = `Looper ${name}: ${COPY_LANE_LABEL[lane]} copied — ${looperSummary(loop)}`
+  }
   function onLooperPad(row, col) {
     const looper = looperOf()
     const L = looper.state, t = L.tracks[col], part = t.parts[row]
     const name = `${looperTrackLabel(t.config, col)} ${LOOPER_PARTS[row]}`
+    if (looperCopyLane.value) return copyLaneToPart(looperCopyLane.value, col, row)
     const armed = L.armed === col && L.armedPart === row
     if (s.shift && part.loop) { looper.clear(col, row); s.display = `Looper ${name}: cleared`; return }
     if (armed || !part.loop) {
@@ -2586,6 +2613,13 @@ function createRigEngine() {
    */
   const LOOPER_METER_LEDS = 4
   function looperSide(row) {
+    // side 1–3 held: the lane being copied (the others dark) — press a pad
+    if (looperCopyLane.value && row < LOOPER_METER_LEDS) {
+      const lane = COPY_LANES[row]
+      return lane === looperCopyLane.value
+        ? { label: `Copy ${COPY_LANE_LABEL[lane]}: press a pad — its part is replaced`, short: COPY_LANE_LABEL[lane].toUpperCase(), color: 'red' }
+        : { label: 'Bar meter', short: '', color: 'off' }
+    }
     if (row < LOOPER_METER_LEDS) {
       const c = looperOf().meter(LOOPER_METER_LEDS)[row]
       return { label: c === 'off' ? 'Bar meter' : `Bar meter: ${row + 1}`, short: c === 'off' ? '' : `${row + 1}`, color: c }
@@ -2602,6 +2636,11 @@ function createRigEngine() {
       : { label: 'Q: quantize a part on playback — select or arm a part first', short: 'Q', color: 'off' }
   }
   function looperSideDown(row) {
+    if (row < COPY_LANES.length) {
+      looperCopyLane.value = COPY_LANES[row]
+      s.display = `Copy ${COPY_LANE_LABEL[COPY_LANES[row]]}: press a pad — the Sequencer's ${COPY_LANE_LABEL[COPY_LANES[row]]} pattern replaces that part`
+      return
+    }
     if (row === 4) return onFill()
     if (row === 5) return toggleAutoFill()
     if (row === 6) return repeaterOn()
@@ -2611,6 +2650,7 @@ function createRigEngine() {
     }
   }
   function looperSideUp(row) {
+    if (row < COPY_LANES.length && looperCopyLane.value === COPY_LANES[row]) looperCopyLane.value = null
     if (row === 6) return repeaterOff()
   }
   // ── The Step page (lib/rig-lp-step.ts): Step REC on the target lane (core/engines/seq-step-rec.js) ──

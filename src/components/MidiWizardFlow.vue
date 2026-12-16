@@ -3,7 +3,9 @@ import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RefreshCw, Cable, Network, Check, Cpu, X , Gamepad2, Save, FolderOpen, ChevronDown, Trash2, ExternalLink, Activity, Filter, Settings, Power, SlidersHorizontal } from 'lucide-vue-next'
 import { useVirtualDeviceStore } from '@/stores/useVirtualDeviceStore'
-import { MIDI_APPS, APP_PANEL_ID, isNoteLatchSourceKey, nextLatchSourceKey, latchInstanceSuffix } from '@/lib/midi-apps'
+import { MIDI_APPS, APP_PANEL_ID, isNoteLatchSourceKey, nextLatchSourceKey, latchInstanceSuffix, isKeyboardSplitSourceKey, nextKeyboardSplitSourceKey, keyboardSplitName } from '@/lib/midi-apps'
+import { useKeyboardSplitStore } from '@/stores/useKeyboardSplitStore'
+import { useKeyboardSplitEngine } from '@/core/engines/keyboard-split'
 import { useDraggableResizable } from '@/composables/useDraggableResizable'
 import { useDeviceRegistry } from '@/composables/useDeviceRegistry'
 import { useMidiContextMenu } from '@/composables/useMidiContextMenu'
@@ -27,6 +29,7 @@ import MidiMapContextMenu from '@/components/ui/MidiMapContextMenu.vue'
 const midiStore  = useMidiStore()
 const uiStore    = useUiStore()
 const noteLatchStore = useNoteLatchStore()
+const keyboardSplitStore = useKeyboardSplitStore()
 const midiFlowConfigsStore = useMidiFlowConfigsStore()
 const { devices: registryDevices } = useDeviceRegistry()
 const { openMenu } = useMidiContextMenu()
@@ -127,9 +130,10 @@ const FLAGS = [
 ]
 
 const appIconMap = Object.fromEntries(MIDI_APPS.map(a => [a.sourceId, a.icon]))
-// Note Latch instance nodes (NOTE_LATCH:1, ...) aren't in MIDI_APPS, so they
-// fall back to the base latch icon.
+// Note Latch / Keyboard Split instance nodes (NOTE_LATCH:1, KEYBOARD_SPLIT:1, ...) aren't in
+// MIDI_APPS, so they fall back to their base app's icon.
 function appIconFor(sourceId) {
+  if (!appIconMap[sourceId] && isKeyboardSplitSourceKey(sourceId)) return appIconMap[MidiSource.KEYBOARD_SPLIT]
   return appIconMap[sourceId] ?? appIconMap[MidiSource.NOTE_LATCH]
 }
 
@@ -139,6 +143,12 @@ function openApp(sourceId) {
   // shared one.
   if (isNoteLatchSourceKey(sourceId)) {
     uiStore.setNoteLatchInstanceOpen(sourceId, true)
+    return
+  }
+  // Multi-instance Keyboard Split: that instance's own panel.
+  if (isKeyboardSplitSourceKey(sourceId)) {
+    keyboardSplitStore.ensureInstance(sourceId)
+    uiStore.setKeyboardSplitInstanceOpen(sourceId, true)
     return
   }
   const panelId = APP_PANEL_ID[sourceId]
@@ -231,10 +241,18 @@ function onCanvasDrop(e) {
     sourceId = nextLatchSourceKey(existing)
     noteLatchStore.ensureInstance(sourceId, device.name)
   }
+  // Multi-instance Keyboard Split: the first node is the original KEYBOARD_SPLIT, the next ones
+  // KEYBOARD_SPLIT:1, :2, ... — each with its own splits, IN and OUT.
+  let nodeName = device.name
+  if (isKeyboardSplitSourceKey(device.sourceId)) {
+    sourceId = nextKeyboardSplitSourceKey(canvasNodes.value.map(n => n.sourceId).filter(Boolean))
+    keyboardSplitStore.ensureInstance(sourceId)
+    nodeName = keyboardSplitName(sourceId)
+  }
 
   canvasNodes.value.push({
     id: newId(),
-    name: device.name,
+    name: nodeName,
     sourceId: sourceId,          // null = hardware device
     type: sourceId ? null : (device.type ?? deviceType(device.name)),
     hasIn:  device.hasIn,
@@ -269,6 +287,12 @@ function removeNode(id) {
       noteLatchStore.removeInstance(node.sourceId)
       uiStore.setNoteLatchInstanceOpen(node.sourceId, false)
     }
+    // An extra Keyboard Split instance: its notes off, its splits forgotten (the original keeps its own).
+    if (node.sourceId && isKeyboardSplitSourceKey(node.sourceId) && node.sourceId !== MidiSource.KEYBOARD_SPLIT) {
+      useKeyboardSplitEngine().releaseAll(node.sourceId)
+      keyboardSplitStore.removeInstance(node.sourceId)
+      uiStore.setKeyboardSplitInstanceOpen(node.sourceId, false)
+    }
   }
 }
 
@@ -294,7 +318,11 @@ async function reconnectDevice(node) {
 // ── Node dragging ──
 const draggingNode = ref(null)  // { id, ox, oy }
 
+// The node last touched is drawn above the others (overlapping cards stay readable).
+const topNodeId = ref(null)
+
 function onNodeMousedown(e, node) {
+  topNodeId.value = node.id
   if (['SELECT', 'BUTTON'].includes(e.target.tagName)) return
   e.preventDefault()
   e.stopPropagation()
@@ -576,6 +604,23 @@ function initFromStore() {
     if (sourceKeys.has(sourceKey) || inputSourceKeys.has(sourceKey)) sourceNodes.push(node)
     else destNodes.push(node)
   }
+  // Extra Keyboard Split instances (KEYBOARD_SPLIT:1, ...), the same way.
+  const extraSplitKeys = new Set([...sourceKeys, ...inputSourceKeys, ...inputDestApps].filter(isKeyboardSplitSourceKey))
+  extraSplitKeys.delete(MidiSource.KEYBOARD_SPLIT)
+  for (const sourceKey of extraSplitKeys) {
+    keyboardSplitStore.ensureInstance(sourceKey)
+    const id = newId()
+    nodeMap.set(sourceKey, id)
+    const node = {
+      id, name: keyboardSplitName(sourceKey), sourceId: sourceKey,
+      hasIn: true, hasOut: true,
+      x: 0, y: 0,
+      inChannel: -1, outChannel: -1,
+      sync: true, transport: true, notes: true, cc: true, pc: true,
+    }
+    if (sourceKeys.has(sourceKey) || inputSourceKeys.has(sourceKey)) sourceNodes.push(node)
+    else destNodes.push(node)
+  }
 
   // Layout: sources on left, destinations on right
   const HW_ROW_H  = 140
@@ -784,6 +829,7 @@ function loadConfig(name) {
     if (node.sourceId && isNoteLatchSourceKey(node.sourceId)) {
       noteLatchStore.ensureInstance(node.sourceId, node.name)
     }
+    if (node.sourceId && isKeyboardSplitSourceKey(node.sourceId)) keyboardSplitStore.ensureInstance(node.sourceId)
   }
   // If a stale save has two virtual nodes for the same instrument with
   // outChannels set on both, keep only the first one's channels so that
@@ -1397,8 +1443,8 @@ function pendingPath() {
             v-for="node in canvasNodes"
             :key="node.id"
             :data-flow-node="node.name"
-            class="absolute"
-            :style="{ left: node.x + 'px', top: node.y + 'px', width: nodeWidth(node) + 'px', zIndex: 2 }"
+            class="absolute rounded-xl bg-neutral-950"
+            :style="{ left: node.x + 'px', top: node.y + 'px', width: nodeWidth(node) + 'px', zIndex: node.id === topNodeId ? 10 : 2 }"
             @mousedown="onNodeMousedown($event, node)"
           >
             <!-- IN port (hardware, or an app that supports MIDI IN) -->
@@ -1435,7 +1481,7 @@ function pendingPath() {
                 </span>
                 <span class="flex items-center gap-1.5 shrink-0">
                   <button
-                    v-if="node.sourceId && (APP_PANEL_ID[node.sourceId] || isNoteLatchSourceKey(node.sourceId))"
+                    v-if="node.sourceId && (APP_PANEL_ID[node.sourceId] || isNoteLatchSourceKey(node.sourceId) || isKeyboardSplitSourceKey(node.sourceId))"
                     @click.stop="openApp(node.sourceId)"
                     class="text-purple-400/70 hover:text-purple-300 transition-colors"
                     title="Open app"

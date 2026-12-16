@@ -7,6 +7,8 @@ import { useDraggable } from '@/composables/useDraggable'
 import { useMidiLooper } from '@/core/engines/midi-looper'
 import { useMidiStore } from '@/stores/useMidiStore'
 import { useArpStore } from '@/stores/useArpStore'
+import { useCaptureStore } from '@/stores/useCaptureStore'
+import { useUiStore } from '@/stores/useUiStore'
 import { LOOPER_SYNCS, LP_BARS, BEATS_BARS, BAR, TRACK_NAME_MAX, PART_LABELS, LOOPER_LINKS, linkLabel, presetLabel, partChannel, loopSummary, loopPos, barBeatSix, trackLabel } from '@/lib/midi-looper'
 
 const props = defineProps({ isOpen: { type: Boolean, default: false } })
@@ -65,7 +67,17 @@ function partTitle(t, i, p) {
   const how = `${part.mode === 'beats' ? `Beats ${part.bars}` : 'Free'} · CH${partChannel(part, t.config) + 1}${part.preset ? ` · ${presetLabel(part.preset)}${part.pc ? '' : ' (PC off)'}` : ''}`
   const nx = looper.syncNext()
   const st = t.cur === p ? (t.stop ? ` — stops on ${nx}` : ' — playing') : t.next === p ? ` — starts on ${nx}` : ''
-  return `Part ${PART_LABELS[p]}: ${what} (${how})${st} · click: select · double-click: play / stop`
+  return `Part ${PART_LABELS[p]}: ${what} (${how})${st} · click: select · double-click: play / stop · right-click: Piano Roll`
+}
+
+/** A part right-clicked: its recorded notes in the Piano Roll (MIDI Capture) to correct; Save there writes them back. */
+function openInPianoRoll(t, i, p) {
+  const part = t.parts[p]
+  if (!part.loop) { st.message = `T${i + 1}·${PART_LABELS[p]} is empty: record it first`; return }
+  if (recording(i, p)) return
+  useCaptureStore().openLoop(i, p, `T${i + 1}·${PART_LABELS[p]}`, part.loop, 60000 / bpm.value / 4, partChannel(part, t.config) + 1)
+  useUiStore().openPanel('capture')
+  st.message = `T${i + 1}·${PART_LABELS[p]} in the Piano Roll: correct it, then Save to T${i + 1}·${PART_LABELS[p]}`
 }
 
 /**
@@ -192,7 +204,7 @@ const COLS = 'grid-cols-[22px_36px_minmax(80px,120px)_104px_164px_214px_1fr_1fr_
           <template v-else>
           <div class="flex gap-[3px]" :data-looper-parts="i + 1">
             <button v-for="(lbl, p) in PART_LABELS" :key="p" :data-looper-part="lbl"
-              @click="looper.selectPart(i, p)" @dblclick="looper.toggle(i, p)" :title="partTitle(t, i, p)"
+              @click="looper.selectPart(i, p)" @dblclick="looper.toggle(i, p)" @contextmenu.prevent="openInPianoRoll(t, i, p)" :title="partTitle(t, i, p)"
               :class="['flex-1 h-7 rounded border text-[9px] font-black font-mono transition-colors', partClass(t, i, p)]">{{ lbl }}</button>
           </div>
 

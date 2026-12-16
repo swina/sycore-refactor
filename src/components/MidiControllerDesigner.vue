@@ -25,12 +25,25 @@
 
       <!-- Toolbar -->
       <div class="flex items-center gap-2 px-3 py-2 bg-neutral-900/60 border-b border-neutral-800 shrink-0 flex-wrap">
+        <!-- Edit: a click on the canvas places the control picked (off: a click selects only) -->
+        <button
+          data-designer-edit
+          @click="toggleEditMode"
+          :class="[
+            'flex items-center gap-1 px-2 py-1 rounded border text-[10px] font-bold uppercase tracking-wider transition-colors',
+            isEditMode ? 'bg-violet-500/20 border-violet-500/60 text-violet-300' : 'bg-neutral-800 border-neutral-700 text-neutral-400 hover:border-violet-500/40 hover:text-violet-300'
+          ]"
+          :title="isEditMode ? 'Edit on: a click on the canvas places the control picked (click: off · Esc)' : 'Edit: turn on to place controls with a click on the canvas (off: a click selects, a drag draws a selection box)'"
+        >
+          <Pencil class="w-3 h-3" />
+          Edit
+        </button>
         <!-- Control type palette -->
-        <div class="flex items-center gap-1">
+        <div class="flex items-center gap-1" :class="isEditMode ? '' : 'opacity-60'">
           <button
             v-for="ct in CONTROL_TYPES" :key="ct.type"
-            @click="selectedTool = ct.type"
-            :title="ct.label"
+            @click="selectedTool = ct.type; !isEditMode && toggleEditMode()"
+            :title="ct.type === 'text' ? 'Text box: click the canvas to place it, double-click it to write (notes)' : ct.label"
             :class="[
               'px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider border transition-colors',
               selectedTool === ct.type
@@ -223,11 +236,11 @@
 
       <!-- Bulk action bar (design mode) -->
       <div
-        v-if="isDesignMode"
+        v-if="isDesignMode || selectedIds.size > 0"
         class="flex items-center gap-2 px-3 py-1.5 bg-amber-950/30 border-b border-amber-800/30 shrink-0 flex-wrap"
       >
         <span class="text-[9px] text-amber-400 font-bold uppercase tracking-wider">
-          {{ selectedIds.size > 0 ? selectedIds.size + ' selected' : 'Click or drag to select' }}
+          {{ selectedIds.size > 0 ? selectedIds.size + ' selected · Shift+click: add / remove · Esc: none' : 'Click, Shift+click or drag to select' }}
         </span>
         <template v-if="selectedIds.size > 0">
           <div class="w-px h-4 bg-neutral-700" />
@@ -266,7 +279,7 @@
               class="bg-neutral-800 border border-neutral-700 rounded text-[10px] text-neutral-300 px-1.5 py-0.5 focus:outline-none focus:border-amber-500"
             >
               <option value="">—</option>
-              <option v-for="ct in CONTROL_TYPES" :key="ct.type" :value="ct.type">{{ ct.label }}</option>
+              <option v-for="ct in CONTROL_TYPES.filter(t => t.type !== 'text')" :key="ct.type" :value="ct.type">{{ ct.label }}</option>
             </select>
           </div>
           <div class="w-px h-4 bg-neutral-700" />
@@ -302,8 +315,9 @@
       <!-- Canvas -->
       <div
         ref="canvasRef"
+        data-designer-canvas
         class="relative flex-1 overflow-auto custom-scrollbar bg-neutral-950"
-        :class="isDesignMode ? 'cursor-default' : isSimulateMode ? 'cursor-pointer' : 'cursor-crosshair'"
+        :class="isDesignMode ? 'cursor-default' : isSimulateMode ? 'cursor-pointer' : isEditMode ? 'cursor-crosshair' : 'cursor-default'"
         style="min-height: 300px"
         @mousedown="onCanvasMouseDown"
       >
@@ -358,37 +372,39 @@
             zIndex: selectedControlId === ctrl.id ? 10 : 1,
           }"
           class="group"
+          :data-designer-ctrl="ctrl.id"
+          @mousedown.capture="onCtrlShiftDown($event, ctrl)"
           @mousedown.stop="isDesignMode ? onDesignMouseDown($event, ctrl) : onControlMouseDown($event, ctrl)"
-          @contextmenu.prevent="!isDesignMode && openMenu($event, { name: ctrlParamName(ctrl), label: ctrl.label })"
+          @contextmenu.prevent="!isDesignMode && ctrl.type !== 'text' && openMenu($event, { name: ctrlParamName(ctrl), label: ctrl.label })"
         >
           <!-- Pad Switch -->
           <template v-if="ctrl.type === 'pad-switch'">
             <button
-              @click.stop="togglePadSwitch(ctrl)"
+              @click.stop="!$event.shiftKey && togglePadSwitch(ctrl)"
               :style="{ background: ctrl.value ? ctrl.color : 'transparent' }"
               :class="[
                 'w-full h-full rounded-lg border-2 flex items-center justify-center select-none transition-colors text-[9px] font-mono uppercase tracking-wider',
                 ctrl.value ? 'border-transparent text-white shadow-lg' : 'border-neutral-600 text-neutral-400 hover:border-neutral-500',
-                isDesignMode ? (selectedIds.has(ctrl.id) ? 'ring-2 ring-amber-400/80' : '') : (selectedControlId === ctrl.id ? 'ring-2 ring-violet-400/80' : ''),
+                selectedIds.has(ctrl.id) ? 'outline outline-2 outline-offset-2 outline-amber-400' : (!isDesignMode && selectedControlId === ctrl.id ? 'ring-2 ring-violet-400/80' : ''),
                 mappingStore.mappedParams?.has(ctrlParamName(ctrl)) ? 'ring-1 ring-amber-500/60' : '',
               ]"
-            >{{ ctrl.label }}</button>
+            />
           </template>
 
           <!-- Pad Momentary -->
           <template v-else-if="ctrl.type === 'pad-momentary'">
             <button
-              @mousedown="onPadMomentaryDown(ctrl)"
+              @mousedown="!$event.shiftKey && onPadMomentaryDown(ctrl)"
               @mouseup="onPadMomentaryUp(ctrl)"
               @mouseleave="onPadMomentaryUp(ctrl)"
               :style="{ background: ctrl.value ? ctrl.color : 'transparent' }"
               :class="[
                 'w-full h-full rounded-lg border-2 flex items-center justify-center select-none transition-colors text-[10px] font-bold uppercase tracking-wider',
                 ctrl.value ? 'border-transparent text-white shadow-lg' : 'border-neutral-600 text-neutral-400 hover:border-neutral-500',
-                isDesignMode ? (selectedIds.has(ctrl.id) ? 'ring-2 ring-amber-400/80' : '') : (selectedControlId === ctrl.id ? 'ring-2 ring-violet-400/80' : ''),
+                selectedIds.has(ctrl.id) ? 'outline outline-2 outline-offset-2 outline-amber-400' : (!isDesignMode && selectedControlId === ctrl.id ? 'ring-2 ring-violet-400/80' : ''),
                 mappingStore.mappedParams?.has(ctrlParamName(ctrl)) ? 'ring-1 ring-amber-500/60' : '',
               ]"
-            >{{ ctrl.label }}</button>
+            />
           </template>
 
           <!-- Slider -->
@@ -396,7 +412,7 @@
             <div
               :class="[
                 'w-full h-full rounded-lg border-2 border-neutral-600 bg-neutral-900 flex flex-col items-center justify-end overflow-hidden relative',
-                isDesignMode ? (selectedIds.has(ctrl.id) ? 'border-amber-400/80' : '') : (selectedControlId === ctrl.id ? 'border-violet-400/80' : ''),
+                selectedIds.has(ctrl.id) ? 'outline outline-2 outline-offset-2 outline-amber-400' : (!isDesignMode && selectedControlId === ctrl.id ? 'border-violet-400/80' : ''),
                 mappingStore.mappedParams?.has(ctrlParamName(ctrl)) ? 'ring-1 ring-amber-500/60' : '',
               ]"
             >
@@ -405,7 +421,6 @@
                 :style="{ height: ((ctrl.value ?? 0) / 127 * 100) + '%', background: ctrl.color, opacity: 0.7 }"
               />
               <span class="relative z-10 text-[9px] font-mono text-neutral-300 mb-1">{{ ctrl.value ?? 0 }}</span>
-              <span class="relative z-10 text-[8px] font-bold uppercase tracking-wider text-neutral-400 mb-0.5">{{ ctrl.label }}</span>
               <input
                 type="range" min="0" max="127" :value="ctrl.value ?? 0"
                 @input.stop="onSliderInput(ctrl, $event)"
@@ -429,7 +444,7 @@
             <div
               :class="[
                 'w-full h-full rounded-full border-2 border-neutral-600 bg-neutral-900 flex items-center justify-center relative cursor-ns-resize select-none',
-                isDesignMode ? (selectedIds.has(ctrl.id) ? 'border-amber-400/80' : '') : (selectedControlId === ctrl.id ? 'border-violet-400/80' : ''),
+                selectedIds.has(ctrl.id) ? 'outline outline-2 outline-offset-2 outline-amber-400' : (!isDesignMode && selectedControlId === ctrl.id ? 'border-violet-400/80' : ''),
                 mappingStore.mappedParams?.has(ctrlParamName(ctrl)) ? 'ring-1 ring-amber-500/60' : '',
               ]"
               @mousedown.stop="onEncoderMouseDown($event, ctrl)"
@@ -446,9 +461,43 @@
                   transform: `translateX(-50%) rotate(${((ctrl.value ?? 0) / 127 * 270) - 135}deg)`,
                 }"
               />
-              <span class="text-[8px] font-bold uppercase tracking-wider text-neutral-400 mt-4">{{ ctrl.label }}</span>
             </div>
           </template>
+
+          <!-- Text box (notes): double-click to write -->
+          <template v-else-if="ctrl.type === 'text'">
+            <textarea
+              v-if="editingTextId === ctrl.id"
+              v-model="ctrl.text"
+              @input="debouncedSave"
+              @blur="editingTextId = null"
+              @mousedown.stop
+              :ref="el => el && el.focus()"
+              class="w-full h-full rounded-md border p-1.5 leading-snug resize-none focus:outline-none"
+              :style="textBoxStyle(ctrl, true)"
+            />
+            <div
+              v-else
+              data-designer-text
+              @dblclick.stop="editingTextId = ctrl.id"
+              :class="[
+                'w-full h-full rounded-md border p-1.5 leading-snug whitespace-pre-wrap break-words overflow-hidden select-none',
+                selectedIds.has(ctrl.id) ? 'outline outline-2 outline-offset-2 outline-amber-400' : (!isDesignMode && selectedControlId === ctrl.id ? 'ring-2 ring-violet-400/80' : ''),
+                ctrl.text ? '' : 'italic opacity-50',
+              ]"
+              :style="textBoxStyle(ctrl)"
+              title="Double-click to write"
+            >{{ ctrl.text || 'Double-click to write' }}</div>
+          </template>
+
+          <!-- Its name, under it: only its target's (e.g. Cutoff CH1) when assigned, else its label -->
+          <div
+            v-if="ctrl.type !== 'text'"
+            data-designer-caption
+            class="absolute left-1/2 -translate-x-1/2 top-full mt-0.5 text-[9px] font-bold uppercase tracking-wider text-center truncate pointer-events-none leading-tight"
+            :class="ctrl.assignment ? 'text-violet-300' : 'text-neutral-400'"
+            :style="{ maxWidth: Math.max(ctrl.w + 40, 90) + 'px' }"
+          >{{ controlCaption(ctrl, instrumentNames) }}</div>
 
           <!-- MIDI learn orange dot -->
           <span
@@ -780,6 +829,7 @@
       <div v-if="selectedControl" class="flex items-center gap-3 px-3 py-2 bg-neutral-900/60 border-t border-neutral-800 shrink-0 flex-wrap">
         <span class="text-[9px] uppercase tracking-widest text-neutral-500 font-bold">{{ selectedControl.type }}</span>
         <input
+          v-if="selectedControl.type !== 'text'"
           v-model="selectedControl.label"
           @input="debouncedSave"
           class="bg-neutral-800 border border-neutral-700 rounded px-2 py-0.5 text-[10px] text-white w-20 focus:outline-none focus:border-violet-500"
@@ -804,6 +854,7 @@
             title="Custom color"
           />
         </div>
+        <template v-if="selectedControl.type !== 'text'">
         <div class="flex items-center gap-1">
           <span class="text-[9px] text-neutral-500">CC</span>
           <input
@@ -840,6 +891,26 @@
           {{ selectedControl.ccNumber != null ? `CC ${selectedControl.ccNumber}` : selectedControl.noteNumber != null ? `Note ${selectedControl.noteNumber}` : 'Set CC or Note#' }}
           · Right-click to MIDI Learn
         </span>
+        </template>
+        <template v-else>
+          <label class="flex items-center gap-1 text-[9px] text-neutral-500" title="Text colour">Text
+            <input type="color" data-text-color :value="selectedControl.textColor ?? '#e5e5e5'" @input="e => { selectedControl.textColor = e.target.value; debouncedSave() }"
+              class="w-5 h-5 rounded border border-neutral-700 cursor-pointer bg-transparent p-0" />
+          </label>
+          <label class="flex items-center gap-1 text-[9px] text-neutral-500" title="Background colour">Background
+            <input type="color" data-text-bg :value="selectedControl.bgColor ?? '#171717'" @input="e => { selectedControl.bgColor = e.target.value; debouncedSave() }"
+              class="w-5 h-5 rounded border border-neutral-700 cursor-pointer bg-transparent p-0" />
+          </label>
+          <div class="flex items-center gap-1" title="Font size">
+            <span class="text-[9px] text-neutral-500">Font</span>
+            <button data-font-minus @click="setFont(selectedControl, -1)" :disabled="(selectedControl.fontSize ?? TEXT_FONT_DEFAULT) <= TEXT_FONT_MIN"
+              class="w-5 h-5 rounded border border-neutral-700 text-[11px] font-bold text-neutral-300 hover:text-white disabled:opacity-30">−</button>
+            <span class="text-[10px] font-mono text-neutral-300 w-6 text-center">{{ selectedControl.fontSize ?? TEXT_FONT_DEFAULT }}</span>
+            <button data-font-plus @click="setFont(selectedControl, 1)" :disabled="(selectedControl.fontSize ?? TEXT_FONT_DEFAULT) >= TEXT_FONT_MAX"
+              class="w-5 h-5 rounded border border-neutral-700 text-[11px] font-bold text-neutral-300 hover:text-white disabled:opacity-30">+</button>
+          </div>
+          <span class="text-[9px] text-neutral-500">Double-click the box to write · Color: its border</span>
+        </template>
       </div>
 
       <!-- MIDI monitor -->
@@ -895,7 +966,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { rigActionCatalog } from '@/lib/rig-actions'
-import { Cpu, Minus, X, Plus, Gamepad2, Save, Copy, Trash2, LayoutTemplate, GripHorizontal, ChevronDown, MousePointer2, Zap, Activity, Radio, Download, List, ImagePlus, ImageOff } from 'lucide-vue-next'
+import { Cpu, Minus, X, Plus, Gamepad2, Save, Copy, Trash2, LayoutTemplate, GripHorizontal, ChevronDown, MousePointer2, Zap, Activity, Radio, Download, List, ImagePlus, ImageOff, Pencil } from 'lucide-vue-next'
 import { useUiStore }            from '@/stores/useUiStore'
 import { useMidiStore }          from '@/stores/useMidiStore'
 import { useMappingStore }       from '@/stores/useMappingStore'
@@ -911,6 +982,8 @@ import {
   persistControllerPresets,
   createControllerPreset,
   createControl,
+  controlCaption,
+  TEXT_FONT_DEFAULT, TEXT_FONT_MIN, TEXT_FONT_MAX,
 } from '@/lib/midi-controller-presets'
 import { MIDI_ACTION_GROUPS, isContinuousAction, actionLabel, parseViCcAction } from '@/lib/app-midi-actions'
 import { vdpCcParam } from '@/lib/virtual-device'
@@ -948,6 +1021,7 @@ const CONTROL_TYPES = [
   { type: 'pad-momentary', label: 'Moment' },
   { type: 'slider',        label: 'Slider' },
   { type: 'encoder',       label: 'Encoder' },
+  { type: 'text',          label: 'Text' },
 ]
 
 const COLOR_PALETTE = [
@@ -1148,6 +1222,8 @@ const canvasRef         = ref(null)
 const bgImageInputRef   = ref(null)
 const isBgImageSelected = ref(false)
 const isDesignMode      = ref(false)
+/** Edit: a click on the empty canvas places the control picked in the palette (off: selects only) */
+const isEditMode        = ref(false)
 const isSimulateMode    = ref(false)
 const showMidiMonitor   = ref(false)
 const showSweep              = ref(false)
@@ -1294,13 +1370,15 @@ const selectedControl = computed(() => controls.value.find(c => c.id === selecte
 
 // In design mode with exactly 1 control selected, the drawer shows that control
 const drawerControl = computed(() => {
-  if (selectedControl.value) return selectedControl.value
-  if (isDesignMode.value && selectedIds.value.size === 1) {
+  let c = selectedControl.value
+  if (!c && selectedIds.value.size === 1) {
     const id = [...selectedIds.value][0]
-    return controls.value.find(c => c.id === id) ?? null
+    c = controls.value.find(x => x.id === id) ?? null
   }
-  return null
+  return c && c.type !== 'text' ? c : null
 })
+/** the text box being written in (double-click), or null */
+const editingTextId = ref(null)
 
 watch(drawerControl, () => { pendingAssignment.value = null })
 
@@ -1460,14 +1538,18 @@ function onCanvasMouseDown(e) {
   if (e.button !== 0) return
   if (isSimulateMode.value) return
   isBgImageSelected.value = false
-  if (isDesignMode.value) {
-    if (!e.shiftKey) selectedIds.value = new Set()
+  editingTextId.value = null
+  // Design mode, Edit off, or Shift held: a box selects (Shift: adds to the selection)
+  if (isDesignMode.value || !isEditMode.value || e.shiftKey) {
+    if (!e.shiftKey) { selectedIds.value = new Set(); selectedControlId.value = null }
+    else if (selectedControlId.value && !isDesignMode.value) { selectedIds.value = new Set([...selectedIds.value, selectedControlId.value]); selectedControlId.value = null }
     const rect = canvasRef.value.getBoundingClientRect()
     lassoStart.value = { x: e.clientX - rect.left, y: e.clientY - rect.top }
     lassoEnd.value   = { ...lassoStart.value }
     return
   }
   selectedControlId.value = null
+  if (selectedIds.value.size) { selectedIds.value = new Set(); return }   // a click off a selection: deselects only
   const rect = canvasRef.value.getBoundingClientRect()
   const x = Math.round((e.clientX - rect.left) / 10) * 10
   const y = Math.round((e.clientY - rect.top) / 10) * 10
@@ -1482,8 +1564,31 @@ function onCanvasMouseDown(e) {
 let _dragging   = null
 let _multiDrag  = null
 
+/** Shift+mousedown on any part of a control (an encoder's knob, a slider's track…): selection only, it doesn't move. */
+function onCtrlShiftDown(e, ctrl) {
+  if (!e.shiftKey || e.button !== 0 || isSimulateMode.value) return
+  e.stopPropagation()
+  e.preventDefault()
+  if (isDesignMode.value) onDesignMouseDown(e, ctrl); else onControlMouseDown(e, ctrl)
+}
+
 function onControlMouseDown(e, ctrl) {
   if (e.button !== 0) return
+  if (editingTextId.value === ctrl.id) return
+  // Shift+click: adds / removes it from the selection (several controls: move, align, colour… together)
+  if (e.shiftKey) {
+    const next = new Set(selectedIds.value)
+    if (selectedControlId.value && selectedControlId.value !== ctrl.id) next.add(selectedControlId.value)
+    if (next.has(ctrl.id)) next.delete(ctrl.id); else next.add(ctrl.id)
+    selectedIds.value = next
+    selectedControlId.value = null
+    isBgImageSelected.value = false
+    e.preventDefault()
+    return
+  }
+  // a control of a selection of several: they all move
+  if (selectedIds.value.size > 1 && selectedIds.value.has(ctrl.id)) { onDesignMouseDown(e, ctrl); return }
+  selectedIds.value = new Set()
   selectedControlId.value = ctrl.id
   isBgImageSelected.value = false
   _dragging = {
@@ -1683,15 +1788,30 @@ function onIncomingNote(type, note, velocity, chan, inputId) {
   }
 }
 
+/** Esc: a text box being written in closes, else the selection goes — only then (another Esc) the panels close. */
+function onDesignerKeydown(e) {
+  if (e.key !== 'Escape' || !uiStore.isMidiControllerDesignerOpen) return
+  if (editingTextId.value) { editingTextId.value = null; e.preventDefault(); e.stopImmediatePropagation(); return }
+  if (e.target?.closest?.('input, textarea, select')) return
+  if (selectedIds.value.size || selectedControlId.value) {
+    selectedIds.value = new Set()
+    selectedControlId.value = null
+  } else if (isEditMode.value) isEditMode.value = false
+  else return
+  e.stopImmediatePropagation()
+}
+
 onMounted(() => {
   window.addEventListener('mousemove', onWindowMouseMove)
   window.addEventListener('mouseup', onWindowMouseUp)
+  window.addEventListener('keydown', onDesignerKeydown, true)
   _removeCCListener   = midiService.addCCListener(onIncomingCC)
   _removeNoteListener = midiService.addNoteListener(onIncomingNote)
 })
 onUnmounted(() => {
   window.removeEventListener('mousemove', onWindowMouseMove)
   window.removeEventListener('mouseup', onWindowMouseUp)
+  window.removeEventListener('keydown', onDesignerKeydown, true)
   if (_removeCCListener)      _removeCCListener()
   if (_removeNoteListener)    _removeNoteListener()
   if (_removeMonitorListener) _removeMonitorListener()
@@ -1728,6 +1848,8 @@ function onSliderInput(ctrl, e) {
 // Encoder drag
 let _encoderDrag = null
 function onEncoderMouseDown(e, ctrl) {
+  // turning it selects it too (as a click on any other control)
+  if (!isDesignMode.value && !isSimulateMode.value) { selectedIds.value = new Set(); selectedControlId.value = ctrl.id; isBgImageSelected.value = false }
   _encoderDrag = { ctrl, startY: e.clientY, startVal: ctrl.value ?? 0 }
   e.preventDefault()
   e.stopPropagation()
@@ -1919,6 +2041,7 @@ function simulateCtrl(ctrl, value) {
 function toggleSimulateMode() {
   isSimulateMode.value = !isSimulateMode.value
   if (isSimulateMode.value) {
+    isEditMode.value = false
     isDesignMode.value = false
     selectedIds.value  = new Set()
     selectedControlId.value = null
@@ -1927,9 +2050,32 @@ function toggleSimulateMode() {
 
 // ─── Design mode ──────────────────────────────────────────────────────────────
 
+function toggleEditMode() {
+  isEditMode.value = !isEditMode.value
+  if (isEditMode.value) { isDesignMode.value = false; isSimulateMode.value = false }
+}
+
+/** A text box: its colours and font (px). */
+function textBoxStyle(ctrl, editing = false) {
+  return {
+    color: ctrl.textColor ?? '#e5e5e5',
+    background: ctrl.bgColor ?? '#171717',
+    borderColor: editing ? ctrl.color : ctrl.color + '99',
+    fontSize: (ctrl.fontSize ?? TEXT_FONT_DEFAULT) + 'px',
+  }
+}
+function setFont(ctrl, step) {
+  const now = ctrl.fontSize ?? TEXT_FONT_DEFAULT
+  const by = now >= 20 ? 4 : 2
+  ctrl.fontSize = Math.max(TEXT_FONT_MIN, Math.min(TEXT_FONT_MAX, now + step * by))
+  debouncedSave()
+}
+/** The virtual instruments' names: taken off the front of a target's name under a control. */
+const instrumentNames = computed(() => (midiStore.virtualInstruments ?? []).map(v => v.name))
+
 function toggleDesignMode() {
   isDesignMode.value = !isDesignMode.value
-  if (isDesignMode.value) isSimulateMode.value = false
+  if (isDesignMode.value) { isSimulateMode.value = false; isEditMode.value = false }
   selectedIds.value  = new Set()
   selectedControlId.value = null
 }
@@ -1937,6 +2083,13 @@ function toggleDesignMode() {
 function onDesignMouseDown(e, ctrl) {
   if (e.button !== 0) return
   isBgImageSelected.value = false
+  // Shift+click on a selected one: out of the selection
+  if (e.shiftKey && selectedIds.value.has(ctrl.id)) {
+    selectedIds.value.delete(ctrl.id)
+    selectedIds.value = new Set(selectedIds.value)
+    e.preventDefault()
+    return
+  }
   if (!selectedIds.value.has(ctrl.id)) {
     if (!e.shiftKey) selectedIds.value = new Set()
     selectedIds.value.add(ctrl.id)

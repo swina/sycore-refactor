@@ -46,6 +46,7 @@ import ArpeggiatorPanel from '@/components/ArpeggiatorPanel.vue'
 import NoteLatchPanel from '@/components/NoteLatchPanel.vue'
 import KeyboardSplitPanel from '@/components/KeyboardSplitPanel.vue'
 import { useKeyboardSplitEngine } from '@/core/engines/keyboard-split'
+import { useKeyboardSplitStore } from '@/stores/useKeyboardSplitStore'
 import ChordRootPanel from '@/components/ChordRootPanel.vue'
 import { useChordRootEngine } from '@/core/engines/chord-root'
 import MidiLooperPanel from '@/components/MidiLooperPanel.vue'
@@ -156,6 +157,7 @@ const mappingStore = useMappingStore()
 const configStore = useConfigStore()
 const lfoStore = useLfoStore()
 const noteLatchStore = useNoteLatchStore()
+const keyboardSplitStore = useKeyboardSplitStore()
 const showPartSelector = computed(() => configStore.enablePartSelector)
 
 // Composables
@@ -473,6 +475,18 @@ onMounted(() => {
         <KeyboardSplitPanel
           :is-open="uiStore.isKeyboardSplitOpen"
           @close="uiStore.isKeyboardSplitOpen = false"
+        />
+      </div>
+      <!-- Additional Keyboard Split instances (MIDI FLOW nodes KEYBOARD_SPLIT:1, ...) -->
+      <div
+        v-for="key in keyboardSplitStore.keys.filter(k => k !== 'KEYBOARD_SPLIT')"
+        :key="key"
+        :style="focusStyle(key)"
+      >
+        <KeyboardSplitPanel
+          :source-key="key"
+          :is-open="uiStore.isKeyboardSplitInstanceOpen(key)"
+          @close="uiStore.setKeyboardSplitInstanceOpen(key, false)"
         />
       </div>
 

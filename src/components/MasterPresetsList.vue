@@ -7,7 +7,7 @@ import { usePresetStore } from '@/stores/usePresetStore'
 import { usePerformanceSets } from '@/composables/usePerformanceSets'
 import { MidiSource } from '@/core/midi/midi-service'
 import catalogIndex from '@/data/program_change/program_change.json'
-import { catalogPcAddress } from '@/lib/pc-address'
+import { catalogPcAddress, catalogSounds } from '@/lib/pc-address'
 
 const emit = defineEmits(['close'])
 const midiStore   = useMidiStore()
@@ -122,7 +122,7 @@ watch(selectedBank, async (bank) => {
     const [, folder, filename] = match
     const res = await fetch(`/src/data/program_change/${folder}/${filename}`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    sounds.value = await res.json()
+    sounds.value = catalogSounds(await res.json())
   } catch (e) {
     console.error('[DevicePCPanel] Failed to load sounds', e)
     sounds.value = []

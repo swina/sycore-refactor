@@ -1140,6 +1140,11 @@ export class MidiService {
     this.thruExclude = fn;
   }
 
+  /** A control the app consumes (MIDI Learn): apps forwarding what a controller plays (Keyboard Split) skip it too. */
+  isThruExcluded(deviceName: string, channel: number, kind: 'cc' | 'note', number: number): boolean {
+    return !!this.thruExclude?.(deviceName, channel, kind, number);
+  }
+
   // ── Smart Latch (delegates to sub-module) ────────────────────────────────
 
   setSmartLatchConfig(maxNotes: number, replace: boolean, fadeTime = 0): void {

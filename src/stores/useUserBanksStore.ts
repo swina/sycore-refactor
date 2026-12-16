@@ -14,7 +14,10 @@ export interface PresetBankEntry {
   presets: any[]
   // undefined = legacy (.mfprojz or Standard JSON, saved before these were
   // distinguishable) — treated permissively as belonging to either template.
-  source?: 'emulatorx3' | 'mfprojz' | 'json' | 'kawai-k1' | 'arturia' | 'access-virus' | 'roland-s1'
+  source?: 'emulatorx3' | 'mfprojz' | 'json' | 'kawai-k1' | 'arturia' | 'access-virus' | 'roland-s1' | 'catalog'
+  // source 'catalog' (Multi Sounds › Load Bank): the built-in catalog bank whose format (program
+  // field, base, msb / lsb) the presets are in; same name as that bank = replaces it on the device
+  catalogBank?: string
   // 'sound-library': the Roland S-1's Sound Library itself (the sound engine's saved sounds), not a
   // copy: its presets are read live from the preset store, nothing is stored in the entry.
   live?: 'sound-library'
@@ -63,10 +66,10 @@ export const useUserBanksStore = defineStore('userBanks', () => {
     return banks.value[deviceName] ?? []
   }
 
-  function addBank(deviceName: string, bankName: string, presets: any[], source?: PresetBankEntry['source']) {
+  function addBank(deviceName: string, bankName: string, presets: any[], source?: PresetBankEntry['source'], catalogBank?: string) {
     if (!banks.value[deviceName]) banks.value[deviceName] = []
     const idx = banks.value[deviceName].findIndex(b => b.name === bankName)
-    const entry: PresetBankEntry = { name: bankName, createdAt: new Date().toISOString(), presets, source }
+    const entry: PresetBankEntry = { name: bankName, createdAt: new Date().toISOString(), presets, source, ...(catalogBank ? { catalogBank } : {}) }
     if (idx >= 0) banks.value[deviceName].splice(idx, 1, entry)
     else banks.value[deviceName].push(entry)
   }

@@ -201,6 +201,50 @@ export function buildLoop(notes: RecNote[], sustain: RecSustain[], start: number
   return { steps, notes: out, sustain: ped }
 }
 
+/** A Sequencer step, as far as a copy into the Looper needs it. */
+export interface SeqStepLike { active?: boolean; notes?: number[]; gate?: number; tieSteps?: number; velocity?: number; accent?: boolean }
+/** The longest loop a Sequencer pattern is repeated to (to end on a bar line): 16 bars. */
+const PATTERN_MAX = 16 * BAR
+
+/**
+ * A Sequencer lane's pattern (Main, Bass, Arp) as a Looper loop: each active step's notes at its time
+ * (`per` sixteenths a step: 1 = 1/16, 2 = 1/8…), its gate (+ ties) as the length, the accent ×1.15 as
+ * the Sequencer plays it; `shift` semitones added (Align, Transpose). The pattern is repeated until it
+ * ends on a bar line (at most 16 bars; past them: rounded up to whole bars, the rest silent). Every
+ * step is taken (Probability, Density, Direction, Fit: not — they are the Sequencer's live choices).
+ * Null with no note.
+ */
+export function loopFromPattern(steps: SeqStepLike[], per = 1, shift = 0): Loop | null {
+  const n = steps.length
+  if (!n || !(per > 0)) return null
+  const once = n * per
+  let reps = 1
+  while (reps * once <= PATTERN_MAX && Math.abs((reps * once) / BAR - Math.round((reps * once) / BAR)) > 1e-3) reps++
+  if (reps * once > PATTERN_MAX) reps = 1
+  const total = Math.max(1, Math.ceil((reps * once) / BAR - 1e-3)) * BAR
+  const out: LoopNote[] = []
+  for (let r = 0; r < reps; r++) {
+    for (let i = 0; i < n; i++) {
+      const st = steps[i]
+      if (!st?.active || !st.notes?.length) continue
+      const s = Math.round((r * once + i * per) * 1000) / 1000
+      if (s >= total) continue
+      const dur = per * ((st.gate ?? 100) / 100) + per * Math.min(Math.max(0, st.tieSteps ?? 0), n - 1)
+      const len = Math.max(0.05, Math.min(dur, total - s))
+      const v = st.velocity ?? 100
+      const velocity = Math.max(1, Math.min(127, st.accent ? Math.floor(v * 1.15) : Math.round(v)))
+      for (const note of st.notes) {
+        const pitch = Math.round(note + shift)
+        if (pitch < 0 || pitch > 127) continue
+        out.push({ s, len, pitch, velocity })
+      }
+    }
+  }
+  if (!out.length) return null
+  out.sort((a, b) => a.s - b.s || a.pitch - b.pitch)
+  return { steps: total, notes: out, sustain: [] }
+}
+
 /**
  * A loop quantized on playback to `grid` sixteenths: each note (and pedal move) on its nearest grid line — a note
  * rounded past the end wraps to the start. Lengths stay as played, at most up to the loop's end. The loop itself
@@ -309,4 +353,30 @@ export function barMeter(pos: number, steps: number | null, leds = 8): MeterLed[
   for (let j = 0; j < k; j++) out[j] = 'green'
   out[k] = k === n - 1 ? 'amberFlash' : 'greenFlash'
   return out
+}
+
+/** A note in the Piano Roll (MIDI Capture): times in ms, channel 1–16. */
+export interface LoopEditNote { pitch: number; velocity: number; channel: number; startTime: number; duration: number }
+
+/** A loop's notes in the Piano Roll: from its start (0 ms), a sixteenth = `sixteenthMs`, on `channel` (1–16). */
+export function loopToEditNotes(loop: Loop, sixteenthMs: number, channel = 1): LoopEditNote[] {
+  return loop.notes
+    .map(n => ({ pitch: n.pitch, velocity: n.velocity, channel, startTime: n.s * sixteenthMs, duration: n.len * sixteenthMs }))
+    .sort((a, b) => a.startTime - b.startTime || a.pitch - b.pitch)
+}
+
+/**
+ * The Piano Roll's notes back into a loop: at least `minSteps` long, whole bars more when a note starts past
+ * its end; a note dragged before its 1 goes on its 1, one past the end is cut there. `sustain`: the pedal kept
+ * (what falls inside the loop). Null with no notes.
+ */
+export function editNotesToLoop(notes: LoopEditNote[], sixteenthMs: number, minSteps: number, sustain: LoopSustain[] = []): Loop | null {
+  if (!notes.length) return null
+  const src = notes.map(n => ({ s: Math.max(0, n.startTime / sixteenthMs), len: Math.max(0.05, (n.duration || sixteenthMs) / sixteenthMs), pitch: n.pitch, velocity: n.velocity }))
+  const last = Math.max(...src.map(n => n.s))
+  const steps = Math.max(BAR, Math.ceil(minSteps / BAR) * BAR, (Math.floor(last / BAR) + 1) * BAR)
+  const out = src
+    .map(n => ({ ...n, len: Math.max(0.05, Math.min(n.len, steps - n.s)) }))
+    .sort((a, b) => a.s - b.s || a.pitch - b.pitch)
+  return { steps, notes: out, sustain: sustain.filter(e => e.s < steps) }
 }

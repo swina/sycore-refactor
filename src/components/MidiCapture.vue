@@ -18,6 +18,8 @@ import { editNotesToClip, quantizeEditNotes, clipsToMidi } from '@/lib/rig-captu
 import { notesInBox, snapDelta, clampMove, moveNotes, removeNotes } from '@/lib/piano-roll-select'
 import { MODE_SCALES } from '@/lib/chord-key'
 import { useRigCaptures } from '@/core/engines/rig-captures'
+import { useMidiLooper } from '@/core/engines/midi-looper'
+import { editNotesToLoop } from '@/lib/midi-looper'
 import { HARMONY_LANES, HARMONY_LANE_LABEL, toggleHarmonyLane } from '@/lib/capture-harmony'
 
 const { panelStyle, onDragStart, onResizeStart, isMinimized, toggleMinimize, bringToFront, maximize } = useDraggableResizable({
@@ -66,6 +68,7 @@ const clipMsg = ref('')
 function saveClip() {
   const e = clipEdit.value
   if (!e) return
+  if (e.looper) { saveLoop(e); return }
   const notes = editNotesToClip(frozenNotes.value, e.sixteenthMs, e.originMs, e.steps)
   const clip = notes && { ...notes, follow: e.follow, ...(e.key ? { key: e.key } : {}), ...(e.harmony?.length ? { harmony: [...e.harmony] } : {}) }
   captures.setClip(e.slot, clip)
@@ -75,6 +78,22 @@ function saveClip() {
   clipMsg.value = clip ? `Saved to C${e.slot + 1}: ${clip.steps / 16} bar${clip.steps > 16 ? 's' : ''} · ${clip.notes.length} notes` : `C${e.slot + 1} cleared (no notes left)`
   nextTick(() => drawReviewPianoRoll())
 }
+/** A Looper part open: its notes back into the part (as played: the part's Q quantizes on playback). */
+function saveLoop(e) {
+  const lp = e.looper
+  const looper = useMidiLooper()
+  const loop = editNotesToLoop(frozenNotes.value, e.sixteenthMs, e.steps, lp.sustain)
+  if (loop) looper.setLoop(lp.track, lp.part, loop)
+  else looper.clear(lp.track, lp.part)
+  stopPlayback()
+  deselectNote()
+  captureStore.closeClip()
+  clipMsg.value = loop ? `Saved to Looper ${lp.label}: ${loop.steps / 16} bar${loop.steps > 16 ? 's' : ''} · ${loop.notes.length} notes` : `Looper ${lp.label} cleared (no notes left)`
+  nextTick(() => drawReviewPianoRoll())
+}
+/** The clip open: its name (Capture C3, Looper T1·A) and Save's target. */
+const clipName = computed(() => (clipEdit.value?.looper ? `Looper ${clipEdit.value.looper.label}` : `Capture C${(clipEdit.value?.slot ?? 0) + 1}`))
+const clipTarget = computed(() => (clipEdit.value?.looper ? clipEdit.value.looper.label : `C${(clipEdit.value?.slot ?? 0) + 1}`))
 function cancelClip() {
   stopPlayback()
   deselectNote()
@@ -1354,7 +1373,7 @@ function sendToSequencer() {
 function exportMidi() {
   // a capture clip open: that clip as it would be saved (from its 1, as long as its loop, on its 1/16)
   const e = clipEdit.value
-  if (e) {
+  if (e && !e.looper) {
     const clip = editNotesToClip(frozenNotes.value, e.sixteenthMs, e.originMs, e.steps)
     const bytes = clip && clipsToMidi([clip], 15000 / e.sixteenthMs, e.slot)
     if (bytes) downloadBlob(bytes, `SYCORE_Capture_C${e.slot + 1}.mid`)
@@ -1509,21 +1528,21 @@ onUnmounted(() => {
 
         <!-- A Rig capture clip open (Rig › Captures: right-click a pad) -->
         <div v-if="clipEdit" class="px-5 py-2 border-b border-amber-500/30 bg-amber-950/30 flex items-center gap-3 flex-shrink-0">
-          <span class="text-[10px] font-black uppercase tracking-widest text-amber-300">Capture C{{ clipEdit.slot + 1 }}</span>
+          <span class="text-[10px] font-black uppercase tracking-widest text-amber-300">{{ clipName }}</span>
           <span class="text-[10px] font-mono text-amber-100/70 truncate min-w-0">{{ clipEdit.steps / 16 }} bar{{ clipEdit.steps > 16 ? 's' : '' }} from its 1 · notes as played: quantize (starts and ends), drag (Shift+click / a box: several), Ctrl+click adds, right-click: menu</span>
           <div class="flex-1" />
           <!-- Harmony: the Sequencer lanes this clip drives while it plays (in place of the Chord Prog) -->
-          <div class="flex items-center gap-1 shrink-0" title="Harmony: while it plays, the lanes picked follow this clip's notes (the lowest the root, three or more the chord) instead of the Chord Prog; the clip plays as recorded">
+          <div v-if="!clipEdit.looper" class="flex items-center gap-1 shrink-0" title="Harmony: while it plays, the lanes picked follow this clip's notes (the lowest the root, three or more the chord) instead of the Chord Prog; the clip plays as recorded">
             <span class="text-[10px] font-mono text-amber-100/70">Harmony</span>
             <button v-for="l in HARMONY_LANES" :key="l" @click="captureStore.clipEdit = { ...clipEdit, harmony: toggleHarmonyLane(clipEdit.harmony ?? [], l) }"
               class="px-1.5 py-1 rounded text-[10px] font-bold uppercase border"
               :class="clipEdit.harmony?.includes(l) ? 'bg-amber-500 text-black border-amber-300' : 'bg-neutral-900 text-neutral-500 border-neutral-700'">{{ HARMONY_LANE_LABEL[l] }}</button>
           </div>
-          <button v-if="!clipEdit.harmony?.length" @click="captureStore.clipEdit = { ...clipEdit, follow: !clipEdit.follow }"
+          <button v-if="!clipEdit.looper && !clipEdit.harmony?.length" @click="captureStore.clipEdit = { ...clipEdit, follow: !clipEdit.follow }"
             class="px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest border shrink-0"
             :class="clipEdit.follow ? 'bg-amber-500/20 text-amber-200 border-amber-500/60' : 'bg-neutral-900 text-neutral-500 border-neutral-700'"
             title="Follow: while it plays the clip moves onto the chord — the Chord Prog's, or one played into Live Perf's IN (not while recording) — by scale degree in its key, fitted to the chord. Off: always as recorded (e.g. drums)">Follow {{ clipEdit.follow ? 'on' : 'off' }}</button>
-          <label v-if="clipEdit.follow && !clipEdit.harmony?.length" class="flex items-center gap-1 text-[10px] font-mono text-amber-100/70 shrink-0" title="The key it was played in: Follow moves it from here">
+          <label v-if="!clipEdit.looper && clipEdit.follow && !clipEdit.harmony?.length" class="flex items-center gap-1 text-[10px] font-mono text-amber-100/70 shrink-0" title="The key it was played in: Follow moves it from here">
             Key
             <select :value="clipEdit.key?.root ?? 0" @change="setClipKey({ root: Number($event.target.value) })" class="bg-neutral-900 border border-neutral-700 rounded px-1 py-0.5 text-amber-100">
               <option v-for="(n, i) in CLIP_KEY_NAMES" :key="n" :value="i">{{ n }}</option>
@@ -1534,7 +1553,7 @@ onUnmounted(() => {
           </label>
           <button @click="saveClip"
             class="px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest bg-amber-500 text-black hover:bg-amber-400 shrink-0"
-            :title="`Write these notes to the pad C${clipEdit.slot + 1} (on the 1/16 it plays on; the clip before goes to Session takes › Capt)`">Save to C{{ clipEdit.slot + 1 }}</button>
+            :title="clipEdit.looper ? `Write these notes to the Looper's part ${clipTarget} (as placed here; its Q quantizes on playback)` : `Write these notes to the pad ${clipTarget} (on the 1/16 it plays on; the clip before goes to Session takes › Capt)`">Save to {{ clipTarget }}</button>
           <button @click="cancelClip"
             class="px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest bg-neutral-800 text-neutral-300 border border-neutral-700 hover:bg-neutral-700 shrink-0"
             title="Leave the clip as it is">Cancel</button>
@@ -1854,7 +1873,7 @@ onUnmounted(() => {
               <button v-if="clipEdit"
                 @click="applyClipLength"
                 class="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-amber-500/30 transition-all"
-                :title="`The clip from IN to OUT (whole bars): IN becomes its 1, the notes outside dropped — e.g. IN 1.1.0, OUT 3.1.0 = 2 bars. Then Save to C${clipEdit.slot + 1}`"
+                :title="`The clip from IN to OUT (whole bars): IN becomes its 1, the notes outside dropped — e.g. IN 1.1.0, OUT 3.1.0 = 2 bars. Then Save to ${clipTarget}`"
               >Apply length</button>
               <button v-else
                 @click="cropToRange"

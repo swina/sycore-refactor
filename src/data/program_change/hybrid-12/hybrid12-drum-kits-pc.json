@@ -1,0 +1,68 @@
+{
+  "format": "hybrid12-drum-kits",
+  "version": 1,
+  "device": "HYBRID-12",
+  "exportedAt": "2026-12-13T21:31:28.917Z",
+  "presets": [
+    {
+      "name": "01_Analog_Synth_Kit",
+      "category": "DRUM KIT",
+      "factoryOrUser": "Factory",
+      "bank": "Bank A (Factory)",
+      "slot": "K01",
+      "pc": 0,
+      "isUser": false,
+      "path": "C:\\Users\\swina\\AppData\\Roaming\\com.audiolabs.hybrid12\\kits\\01_Analog_Synth_Kit.kit.json"
+    },
+    {
+      "name": "02_Hybrid_Electro_Kit",
+      "category": "DRUM KIT",
+      "factoryOrUser": "Factory",
+      "bank": "Bank A (Factory)",
+      "slot": "K02",
+      "pc": 1,
+      "isUser": false,
+      "path": "C:\\Users\\swina\\AppData\\Roaming\\com.audiolabs.hybrid12\\kits\\02_Hybrid_Electro_Kit.kit.json"
+    },
+    {
+      "name": "03_Deep_Techno_909_Kit",
+      "category": "DRUM KIT",
+      "factoryOrUser": "Factory",
+      "bank": "Bank A (Factory)",
+      "slot": "K03",
+      "pc": 2,
+      "isUser": false,
+      "path": "C:\\Users\\swina\\AppData\\Roaming\\com.audiolabs.hybrid12\\kits\\03_Deep_Techno_909_Kit.kit.json"
+    },
+    {
+      "name": "04_LoFi_Tape_Dust_Kit",
+      "category": "DRUM KIT",
+      "factoryOrUser": "Factory",
+      "bank": "Bank A (Factory)",
+      "slot": "K04",
+      "pc": 3,
+      "isUser": false,
+      "path": "C:\\Users\\swina\\AppData\\Roaming\\com.audiolabs.hybrid12\\kits\\04_LoFi_Tape_Dust_Kit.kit.json"
+    },
+    {
+      "name": "05_IDM_FM_Glitch_Kit",
+      "category": "DRUM KIT",
+      "factoryOrUser": "Factory",
+      "bank": "Bank A (Factory)",
+      "slot": "K05",
+      "pc": 4,
+      "isUser": false,
+      "path": "C:\\Users\\swina\\AppData\\Roaming\\com.audiolabs.hybrid12\\kits\\05_IDM_FM_Glitch_Kit.kit.json"
+    },
+    {
+      "name": "06_Acid_House_Club_Kit",
+      "category": "DRUM KIT",
+      "factoryOrUser": "Factory",
+      "bank": "Bank A (Factory)",
+      "slot": "K06",
+      "pc": 5,
+      "isUser": false,
+      "path": "C:\\Users\\swina\\AppData\\Roaming\\com.audiolabs.hybrid12\\kits\\06_Acid_House_Club_Kit.kit.json"
+    }
+  ]
+}

@@ -15,6 +15,8 @@ import { useLfoStore } from '@/stores/useLfoStore'
 import { useArpStore, ARP_SUBDIVISIONS } from '@/stores/useArpStore'
 import { ARP_MODES } from '@/lib/arp-patterns'
 import { useNoteLatchStore } from '@/stores/useNoteLatchStore'
+import { useKeyboardSplitStore } from '@/stores/useKeyboardSplitStore'
+import { parseSplitLatchParam } from '@/lib/keyboard-split'
 import { useDrumMachineStore } from '@/stores/useDrumMachineStore'
 import { useChordProgStore } from '@/stores/useChordProgStore'
 import { useAudioMixerStore } from '@/stores/useAudioMixerStore'
@@ -443,6 +445,17 @@ export function applyParamValue(fieldName, val, fromNote = false, stores = {}) {
       } else if (control === 'replace') {
         inst.replace = val > 63
       }
+      return
+    }
+  }
+  // ── Keyboard Split: a split's Latch (kbsplit_latch_<id>@<instance>) — each press flips it
+  //    (a CC button: momentary or toggle, auto-detected; a note: each press) ──
+  {
+    const sl = parseSplitLatchParam(fieldName)
+    if (sl) {
+      const ks = useKeyboardSplitStore()
+      const split = ks.get(sl.key)?.splits.find(x => x.id === sl.id)
+      if (split && buttonEdges.fires(fieldName, val, fromNote, performance.now())) ks.update(sl.id, { latch: !split.latch }, sl.key)
       return
     }
   }

@@ -24,3 +24,25 @@ export function catalogPcAddress(sound: Record<string, any>, cfg: PcBankConfig |
     progNum: idx % 128,
   }
 }
+
+/** The sounds of a catalog data file: a plain array, or an export wrapping them in
+ *  `presets` (e.g. sycore-rs802-presets.json: { format, version, presets: [...] }). */
+export function catalogSounds(json: any): Record<string, any>[] {
+  if (Array.isArray(json)) return json
+  if (Array.isArray(json?.presets)) return json.presets
+  return []
+}
+
+/**
+ * A bank file for a catalog device (Multi Sounds › Load Bank), in the catalog bank's own format
+ * (`cfg`: its program_field, msb / lsb): the sounds as catalogSounds reads them, each with a name
+ * and a whole-number program — others dropped. Throws when the file has none (wrong format).
+ */
+export function parseCatalogBankFile(json: any, cfg: PcBankConfig | null | undefined): Record<string, any>[] {
+  const field = cfg?.program_field ?? 'program'
+  const list = catalogSounds(json)
+  if (!list.length) throw new Error('No presets found: expected an array, or { presets: [...] }')
+  const ok = list.filter(s => s && typeof s.name === 'string' && s.name.trim() && Number.isInteger(Number(s[field])) && s[field] !== '' && s[field] != null)
+  if (!ok.length) throw new Error(`No preset has a name and a "${field}" number: not this device's bank format`)
+  return ok
+}

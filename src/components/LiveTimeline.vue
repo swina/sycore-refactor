@@ -21,7 +21,7 @@ import { useAuthStore }    from '@/stores/useAuthStore'
 import { useDrumMachineStore } from '@/stores/useDrumMachineStore'
 import { usePerformanceSets } from '@/composables/usePerformanceSets'
 import catalogIndex        from '@/data/program_change/program_change.json'
-import { catalogPcAddress } from '@/lib/pc-address'
+import { catalogPcAddress, catalogSounds } from '@/lib/pc-address'
 const _pcDataModules = import.meta.glob('@/data/program_change/**/*.json')
 import { collection, onSnapshot, query, orderBy, addDoc, getDocs, setDoc, deleteDoc, doc, serverTimestamp, db } from '@/lib/idb'
 import { userKey } from '@/lib/userKey'
@@ -1276,7 +1276,7 @@ watch(pcBrowserBank, async (bank) => {
     const key    = Object.keys(_pcDataModules).find(k => k.endsWith(`/${folder}/${filename}`))
     if (!key) { console.warn('[Timeline PC Browser] data file not found:', folder, filename); return }
     const mod    = await _pcDataModules[key]()
-    pcBrowserSounds.value = mod.default ?? mod
+    pcBrowserSounds.value = catalogSounds(mod.default ?? mod)
   } catch (e) {
     console.error('[Timeline PC Browser]', e)
   } finally {

@@ -17,6 +17,7 @@ function exportConfig() {
     routing: JSON.parse(localStorage.getItem(userKey('SYCORE_ADVANCED_MIDI_ROUTING')) || '{}'),
     matrix:  JSON.parse(localStorage.getItem(userKey('S1_MIDI_ROUTING')) || '{}'),
     split:   JSON.parse(localStorage.getItem(userKey('SYCORE_KEYBOARD_SPLIT')) || '{}'),
+    splitInstances: JSON.parse(localStorage.getItem(userKey('SYCORE_KEYBOARD_SPLIT_INSTANCES')) || '{}'),
     smartLatch: {
       active:  localStorage.getItem(userKey('SYCORE_SMARTLATCH_ACTIVE')),
       max:     localStorage.getItem(userKey('SYCORE_SMARTLATCH_MAX')),
@@ -49,6 +50,7 @@ function importConfig(e) {
       if (data.routing) localStorage.setItem(userKey('SYCORE_ADVANCED_MIDI_ROUTING'), JSON.stringify(data.routing))
       if (data.matrix)  localStorage.setItem(userKey('S1_MIDI_ROUTING'), JSON.stringify(data.matrix))
       if (data.split)   localStorage.setItem(userKey('SYCORE_KEYBOARD_SPLIT'), JSON.stringify(data.split))
+      if (data.splitInstances) localStorage.setItem(userKey('SYCORE_KEYBOARD_SPLIT_INSTANCES'), JSON.stringify(data.splitInstances))
       if (data.mappings)localStorage.setItem(userKey('midiMappings'), JSON.stringify(data.mappings))
       if (data.channel) localStorage.setItem(userKey('midiChannel'), data.channel)
       if (data.inChannel) localStorage.setItem(userKey('midiInputChannel'), data.inChannel)
@@ -63,7 +65,7 @@ function importConfig(e) {
 async function resetDefaults() {
   if (!confirm('Reset all MIDI settings to defaults? This clears MIDI Learn and MIDI Actions mappings too, and will reload the page.')) return
   const keys = [
-    'SYCORE_ADVANCED_MIDI_ROUTING', 'S1_MIDI_ROUTING', 'SYCORE_KEYBOARD_SPLIT',
+    'SYCORE_ADVANCED_MIDI_ROUTING', 'S1_MIDI_ROUTING', 'SYCORE_KEYBOARD_SPLIT', 'SYCORE_KEYBOARD_SPLIT_INSTANCES',
     'SYCORE_SMARTLATCH_ACTIVE', 'SYCORE_SMARTLATCH_MAX', 'SYCORE_SMARTLATCH_REPLACE',
     'SYCORE_SMARTLATCH_FADE', 'midiChannel', 'midiInputChannel',
     'midiSendClock', 'midiSyncTransport', 'midiSyncSequencerTransport',

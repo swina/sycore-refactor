@@ -55,3 +55,21 @@ describe('keyboard-split', () => {
   })
   it('note names: C4 = 60', () => { expect(splitNoteName(60)).toBe('C4'); expect(splitNoteName(0)).toBe('C-1') })
 })
+
+describe('split Latch', async () => {
+  const { SplitLatch, splitLatchParam, parseSplitLatchParam, sanitizeSplit } = await import('@/lib/keyboard-split')
+  it('MIDI Learn name round-trip, per instance', () => {
+    expect(parseSplitLatchParam(splitLatchParam('KEYBOARD_SPLIT:2', 's1'))).toEqual({ key: 'KEYBOARD_SPLIT:2', id: 's1' })
+    expect(parseSplitLatchParam('note_latch_enabled')).toBeNull()
+  })
+  it('a key played again: its old notes off first', () => {
+    const l = new SplitLatch()
+    l.on(60, [{ channel: 1, note: 60 }], 4, 'fifo')
+    expect(l.on(60, [{ channel: 1, note: 60 }], 4, 'fifo')).toEqual({ off: [{ channel: 1, note: 60 }], send: true })
+    expect(l.size).toBe(1)
+    expect(l.release()).toEqual([{ channel: 1, note: 60 }])
+  })
+  it('old saves: latch off, Max 8, FIFO', () => {
+    expect(sanitizeSplit({ low: 0, high: 10, channels: [1] }, 0)).toMatchObject({ latch: false, latchMax: 8, latchMode: 'fifo' })
+  })
+})

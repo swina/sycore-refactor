@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { catalogPcAddress } from '@/lib/pc-address'
+import fs from 'node:fs'
+import { catalogPcAddress, catalogSounds, parseCatalogBankFile } from '@/lib/pc-address'
 
 describe('catalogPcAddress', () => {
   const oneBased = { msb: false, lsb: false, program_base: -1 }
@@ -26,5 +27,34 @@ describe('catalogPcAddress', () => {
   it('custom program field, never negative', () => {
     expect(catalogPcAddress({ pc: 5 }, { program_field: 'pc', program_base: 0 }).progNum).toBe(5)
     expect(catalogPcAddress({ program: 0 }, oneBased).progNum).toBe(0)
+  })
+})
+
+describe('catalogSounds + RS-802 export', () => {
+  it('reads a plain array or a { presets } export', () => {
+    expect(catalogSounds([{ name: 'a' }])).toEqual([{ name: 'a' }])
+    expect(catalogSounds({ format: 'x', presets: [{ name: 'b' }] })).toEqual([{ name: 'b' }])
+    expect(catalogSounds({})).toEqual([])
+  })
+  it('RS-802: pc 0 → PC 0, no bank', () => {
+    const cfg = { msb: false, lsb: false, program_field: 'pc', program_base: 0 }
+    expect(catalogPcAddress({ pc: 0 }, cfg)).toEqual({ msb: 0, lsb: 0, progNum: 0 })
+    expect(catalogPcAddress({ pc: 9 }, cfg)).toEqual({ msb: 0, lsb: 0, progNum: 9 })
+  })
+})
+
+describe('parseCatalogBankFile', () => {
+  const cfg = { program_field: 'pc', program_base: 0 }
+  it('reads a wrapped export in the catalog format, drops presets without name or program', () => {
+    const json = { format: 'x', presets: [{ name: 'A', pc: 0 }, { name: 'B', pc: 1 }, { name: '', pc: 2 }, { name: 'C' }] }
+    expect(parseCatalogBankFile(json, cfg).map(s => s.name)).toEqual(['A', 'B'])
+  })
+  it('reads the RS-802 factory file', () => {
+    const json = JSON.parse(fs.readFileSync('src/data/program_change/sycore-rs802/sycore-rs802-presets.json', 'utf8'))
+    expect(parseCatalogBankFile(json, cfg).length).toBe(json.presets.length)
+  })
+  it('throws on another format', () => {
+    expect(() => parseCatalogBankFile({ foo: [] }, cfg)).toThrow()
+    expect(() => parseCatalogBankFile([{ name: 'A', program: 1 }], cfg)).toThrow(/"pc"/)
   })
 })

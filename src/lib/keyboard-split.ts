@@ -13,6 +13,12 @@ export interface KeyboardSplit {
   channels: number[] // 1–16, one or more (several = the same notes on each: a multitimbral layer)
   transpose: number // semitones, −48…+48
   on: boolean
+  /** Latch: its notes held after the key is released (until it is turned off, or pushed out) */
+  latch: boolean
+  /** Latch: the most notes held (keys played), 1–16 */
+  latchMax: number
+  /** Latch full: 'fifo' the oldest goes · 'block' a new key is refused */
+  latchMode: 'fifo' | 'block'
 }
 
 export interface KeyboardSplitState {
@@ -24,6 +30,7 @@ export interface KeyboardSplitState {
 }
 
 export const MAX_SPLITS = 8
+export const LATCH_DEFAULTS = { latch: false, latchMax: 8, latchMode: 'fifo' as 'fifo' | 'block' }
 const clamp = (v: unknown, lo: number, hi: number, d: number) => {
   const n = Math.round(Number(v))
   return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d
@@ -39,8 +46,8 @@ export const newSplitId = () => `s${Date.now().toString(36)}${(_seq++).toString(
 export function defaultKeyboardSplitState(): KeyboardSplitState {
   return {
     splits: [
-      { id: 's1', low: 0, high: 59, channels: [1], transpose: 0, on: true },
-      { id: 's2', low: 60, high: 127, channels: [2], transpose: 0, on: true },
+      { id: 's1', low: 0, high: 59, channels: [1], transpose: 0, on: true, ...LATCH_DEFAULTS },
+      { id: 's2', low: 60, high: 127, channels: [2], transpose: 0, on: true, ...LATCH_DEFAULTS },
     ],
     pitchSplit: 's2',
     modSplit: 's2',
@@ -52,7 +59,7 @@ export function makeSplit(existing: KeyboardSplit[]): KeyboardSplit {
   const used = new Set(existing.flatMap(s => s.channels))
   let ch = 1
   while (used.has(ch) && ch < 16) ch++
-  return { id: newSplitId(), low: 0, high: 127, channels: [ch], transpose: 0, on: true }
+  return { id: newSplitId(), low: 0, high: 127, channels: [ch], transpose: 0, on: true, ...LATCH_DEFAULTS }
 }
 
 /** 1–16 (clamped), deduped, sorted; at least one (CH 1). */
@@ -71,6 +78,9 @@ export function sanitizeSplit(raw: any, i: number): KeyboardSplit {
     channels: sanitizeChannels(Array.isArray(raw?.channels) ? raw.channels : [raw?.channel]),
     transpose: clamp(raw?.transpose, -48, 48, 0),
     on: raw?.on !== false,
+    latch: raw?.latch === true,
+    latchMax: clamp(raw?.latchMax, 1, 16, LATCH_DEFAULTS.latchMax),
+    latchMode: raw?.latchMode === 'block' ? 'block' : 'fifo',
   }
 }
 
@@ -92,6 +102,59 @@ export function splitTargets(splits: KeyboardSplit[], note: number): { channel: 
     for (const c of s.channels) if (!out.some(o => o.channel === c - 1 && o.note === n)) out.push({ channel: c - 1, note: n })
   }
   return out
+}
+
+/** As splitTargets, split by split: [split, its targets] for each split the note falls in (none: left out). */
+export function splitTargetsBySplit(splits: KeyboardSplit[], note: number): [KeyboardSplit, { channel: number; note: number }[]][] {
+  const out: [KeyboardSplit, { channel: number; note: number }[]][] = []
+  const seen = new Set<string>()
+  for (const s of splits) {
+    if (!s.on || note < s.low || note > s.high) continue
+    const n = note + s.transpose
+    if (n < 0 || n > 127) continue
+    const t = s.channels.filter(c => !seen.has(`${c}:${n}`)).map(c => { seen.add(`${c}:${n}`); return { channel: c - 1, note: n } })
+    if (t.length) out.push([s, t])
+  }
+  return out
+}
+
+/** The MIDI Learn name of a split's Latch (instance `key`: KEYBOARD_SPLIT, KEYBOARD_SPLIT:1…). */
+export const splitLatchParam = (key: string, id: string) => `kbsplit_latch_${id}@${key}`
+/** A learned name back to { key, id }, or null. */
+export function parseSplitLatchParam(name: string): { key: string; id: string } | null {
+  const m = /^kbsplit_latch_([^@]+)@(KEYBOARD_SPLIT(?::\d+)?)$/.exec(name)
+  return m ? { id: m[1], key: m[2] } : null
+}
+
+type Target = { channel: number; note: number }
+/**
+ * A split's Latch: the keys held (played note → what it sent), oldest first. on(): what to send off first
+ * (a key played again: its old notes; full with FIFO: the oldest key's) and whether to send this key
+ * (false: BLOCK and full). The key's release is swallowed (it stays held); release(): all of them.
+ */
+export class SplitLatch {
+  private held = new Map<number, Target[]>()
+  on(played: number, targets: Target[], max: number, mode: 'fifo' | 'block'): { off: Target[]; send: boolean } {
+    const off: Target[] = []
+    const again = this.held.get(played)
+    if (again) { off.push(...again); this.held.delete(played) }
+    if (this.held.size >= max) {
+      if (mode === 'block') return { off, send: false }
+      while (this.held.size >= max) {
+        const [k, t] = this.held.entries().next().value as [number, Target[]]
+        this.held.delete(k); off.push(...t)
+      }
+    }
+    this.held.set(played, targets)
+    return { off, send: true }
+  }
+  /** Every note held, and forgets them. */
+  release(): Target[] {
+    const all = [...this.held.values()].flat()
+    this.held.clear()
+    return all
+  }
+  get size() { return this.held.size }
 }
 
 /** The channels (0-based) a wheel goes to: its split's; none when it's missing or off. */

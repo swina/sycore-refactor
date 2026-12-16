@@ -23,7 +23,7 @@ The looper keeps running with the app closed: open it to set it up, play it from
 | **●** | Arm the selected part: it records from the first note you play. Again: stops / disarms it. |
 | **Name** | Yours (e.g. *Chords*, *Bass line*); empty: *Track n*. Shown in the messages and on the Launchpad. |
 | **Type** | **Looper** — the track records and loops. A **sequence** (Drum Machine, Chord Prog, Sequencer, Seq Bass, Seq Arp) — see [A track linked to a sequence](#a-track-linked-to-a-sequence). |
-| **Parts** | **A–H**. Click: select it (the next settings and buttons act on it); double-click: play / stop it. Amber: recorded · green: playing · blinking: starting / stopping on the next bar · red: recording. |
+| **Parts** | **A–H**. Click: select it (the next settings and buttons act on it); double-click: play / stop it; right-click: its notes in the **Piano Roll** (MIDI Capture) to correct — move, delete, add, quantize, Apply length — then **Save to T1·A** writes them back (Cancel leaves it as it was; the pedal is kept). Amber: recorded · green: playing · blinking: starting / stopping on the next bar · red: recording. |
 | **Part: Mode · Bars** | **Beats** 1, 2, 4, 8 or 16 bars: the recording stops by itself at the end. **Free**: it goes on until you press ● again, rounded to whole bars. |
 | **Part: CH** | **Trk**: the track's channel. A channel of its own: another sound of the same module — see [A sound per part](#a-sound-per-part). |
 | **Part: PC** | The preset recorded with the part (lit when there is one): sent when the part starts. Click to turn it off / on. |
@@ -46,6 +46,8 @@ At the top, **Stop all** stops every track at once (the loops stay). SY.CORE's *
 <img src="../../public/help/guides/midi-looper/midi-looper-recording.webp" width="900"/>
 
 While it records, the meter is red and counts the bars (*of 8*, or *free*). Recording a part again replaces its loop; the part playing on its track stops meanwhile.
+
+While a part is armed or recording, the Rig Controller's **Fade In / Fade Out** are off: Play brings every level up to its Max at once and Stop doesn't fade, so you hear what you record at its level.
 
 ## Settings
 
@@ -117,7 +119,8 @@ The **Thru's column** has its empty pads dim red: that is the channel you hear w
 
 | | |
 |---|---|
-| **1–4** (side) | The **bar meter**: the bars played lit green, the bar now blinking green, the last one blinking amber; all off when the loop starts again. 8 bars: an LED per 2. It follows the recording, else the track you touched last, else whatever plays (a Drum Machine pattern, the sequences, the transport, Live) in phrases of 4 bars. |
+| **1–4** (side) | The **bar meter**: the bars played lit green, the bar now blinking green, the last one blinking amber; all off when the loop starts again. 8 bars: an LED per 2. It follows the recording; otherwise whoever started the play: started with the transport's **Play** (or a Drum Machine pattern, the sequences, Live) it counts that clock in phrases of 4 bars, the loops playing or not; started by a Looper part, it follows the track you touched last, else any part playing. |
+| **1–3** (side) **held** + a pad | **Copies a Sequencer lane** into that part: **1 Main**, **2 Bass**, **3 Arp**. The lane's pattern now (its active bank, its Time, Align and Transpose) becomes the part's loop and **replaces** what it had — then it plays, Q, PC and Thru as a recorded part. A pattern that doesn't end on a bar line is repeated until it does (12 steps of 1/16 → 3 bars, at most 16). Every step is copied: Probability, Density, Direction and Fit stay the Sequencer's own. While held, its LED is red. Not on a track linked to a sequence. |
 | **5–7** (side) | **Fill**, **Auto** Fill, **Repeat** (hold) — as on the Rig page. |
 | **Q** (side 8; DJ on the Rig page) | Quantize on playback, on / off, for **one part**: the armed one, else the part you pressed last. Green: it plays on the 1/16 grid; amber: as played. The recording is kept as played — Q off and you hear it as you played it again. In the app: the **Q** button next to PC (the selected part). |
 | **Track** (top 1, Beat elsewhere) | Selects the next track (tracks linked to a sequence are skipped): on screen its first pad gets a red border, the **Thru** moves to it and the Virtual Device follows its part. |

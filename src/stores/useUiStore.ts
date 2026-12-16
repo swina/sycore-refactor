@@ -133,6 +133,8 @@ export const useUiStore = defineStore('ui', () => {
   // Additional Note Latch instance panels (source keys NOTE_LATCH:1, ...),
   // keyed by their source key. The base instance still uses isNoteLatchOpen.
   const noteLatchOpen = ref<Record<string, boolean>>({})
+  // Additional Keyboard Split instance panels (KEYBOARD_SPLIT:1, ...); the base uses isKeyboardSplitOpen.
+  const keyboardSplitOpen = ref<Record<string, boolean>>({})
   const isSequencer2Open   = ref(false)
   const isMidiPortOpen     = ref(false)
   const isMidiMappingOpen  = ref(false)
@@ -480,6 +482,7 @@ export const useUiStore = defineStore('ui', () => {
     isChordRootOpen.value = false
     isMidiLooperOpen.value = false
     noteLatchOpen.value = {}
+    keyboardSplitOpen.value = {}
     isSequencer2Open.value   = false
     isMidiPortOpen.value     = false
     isMidiMappingOpen.value  = false
@@ -805,10 +808,20 @@ export const useUiStore = defineStore('ui', () => {
     noteLatchOpen.value = {}
   }
 
+  // ── Keyboard Split instance panels (KEYBOARD_SPLIT, KEYBOARD_SPLIT:1, ...) ─
+  function isKeyboardSplitInstanceOpen(sourceKey: string): boolean {
+    if (sourceKey === 'KEYBOARD_SPLIT') return isKeyboardSplitOpen.value
+    return keyboardSplitOpen.value[sourceKey] ?? false
+  }
+  function setKeyboardSplitInstanceOpen(sourceKey: string, open: boolean) {
+    if (sourceKey === 'KEYBOARD_SPLIT') { isKeyboardSplitOpen.value = open; return }
+    keyboardSplitOpen.value = { ...keyboardSplitOpen.value, [sourceKey]: open }
+  }
+
   return {
     isAppInitializing,
     isHistoryOpen, isTypesOpen, isKeyboardOpen, isSequencerOpen, isSequencerModalOpen,
-    isArpOpen, isNoteLatchOpen, isKeyboardSplitOpen, isChordRootOpen, isMidiLooperOpen, noteLatchOpen, isSequencer2Open, isMidiPortOpen, isMidiMappingOpen, isProfileOpen,
+    isArpOpen, isNoteLatchOpen, isKeyboardSplitOpen, isChordRootOpen, isMidiLooperOpen, noteLatchOpen, keyboardSplitOpen, isSequencer2Open, isMidiPortOpen, isMidiMappingOpen, isProfileOpen,
     isAuthModalOpen, isAdminPanelOpen, isPushNotificationsOpen, isModuleManagerOpen, isHelpOpen, isManualOpen,
     isSupportOpen, isVisualizerOpen, isCaptureOpen, isAudioCaptureOpen, isRoutingOpen,
     isBackingTrackOpen, isTracksPlayerOpen, isLiveSetOpen, isAppMidiMapperOpen,
@@ -829,6 +842,7 @@ export const useUiStore = defineStore('ui', () => {
     focusedModalKey, openModalKeys, cycleFocusedModal,
     closeAll, toggleMainMenu, toggleSideMenu,
     isNoteLatchInstanceOpen, setNoteLatchInstanceOpen, closeNoteLatchInstances,
+    isKeyboardSplitInstanceOpen, setKeyboardSplitInstanceOpen,
     isPanelOpen, togglePanel, openPanel, closePanel,
     silentPanels, openSilentPanel,
     focusRequest, focusPanel, openPanelIds,

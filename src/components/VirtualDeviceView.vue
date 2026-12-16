@@ -55,7 +55,8 @@ const deviceImage = computed(() => (device.value && deviceImages.value[device.va
 const ws = useWorkspaceStore()
 const showCategories = computed(() => ws.active === 'sound-design')
 // the device shown listed in the picker even when it is not a virtual instrument (a hardware one from Sound Design)
-const deviceOptions = computed(() => (device.value && !vd.devices.includes(device.value) ? [device.value, ...vd.devices] : vd.devices))
+// only the virtual instruments in MIDI Flow (cabled)
+const deviceOptions = computed(() => (device.value && !vd.flowDevices.includes(device.value) ? [device.value, ...vd.flowDevices] : vd.flowDevices))
 
 const channel = computed(() => device.value ? vd.channel(device.value) : 0)
 const channelList = computed(() => device.value ? vd.channels(device.value) : [])
@@ -193,7 +194,7 @@ function openCcTable() {
         <div v-if="deviceOptions.length && !showCategories" class="flex items-center gap-0.5">
           <button v-for="b in [['device_prev', -1, 'Previous'], ['device_next', 1, 'Next']]" :key="b[0]"
             class="relative p-1 rounded hover:bg-white/10 text-neutral-400 hover:text-white disabled:opacity-30"
-            :disabled="vd.devices.length < 2" :title="`${b[2]} virtual instrument (right-click: MIDI Learn of Sounds — one control: a button steps the pads, a knob picks)`"
+            :disabled="vd.flowDevices.length < 2" :title="`${b[2]} virtual instrument (right-click: MIDI Learn of Sounds — one control: a button steps the pads, a knob picks)`"
             @click="vd.stepDevice(b[1])"
             @contextmenu.prevent="learnMenu($event, vdpActionParam(b[0]), `Device ${b[1] < 0 ? '▼' : '▲'}`, true)">
             <component :is="b[1] < 0 ? ChevronDown : ChevronUp" class="w-3.5 h-3.5" />
@@ -217,7 +218,7 @@ function openCcTable() {
     </PanelHeader>
 
     <div v-if="!device" class="flex-1 flex items-center justify-center text-[11px] text-neutral-500 px-6 text-center">
-      No virtual instruments yet — add one in MIDI Devices.
+      No virtual instruments in MIDI Flow — add one in MIDI Devices, then cable it in MIDI Flow.
     </div>
 
     <div v-else class="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-3 pb-3 flex flex-col gap-2">

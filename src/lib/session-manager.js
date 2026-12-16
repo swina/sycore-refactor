@@ -27,6 +27,7 @@ const RAW_KEYS = {
   midiInputRouting:       'SYCORE_INPUT_ROUTING',
   midiOutputRouteFilters: 'SYCORE_OUTPUT_ROUTE_FILTERS',
   midiKeyboardSplit:      'SYCORE_KEYBOARD_SPLIT',
+  midiKeyboardSplitInstances: 'SYCORE_KEYBOARD_SPLIT_INSTANCES',
   midiVirtualInstruments: 'S1_VIRTUAL_INSTRUMENTS',
   midiFlowConfigs:        'SYCORE_MIDI_FLOW_CONFIGS',
   midiFlowLastConfig:     'SYCORE_MIDI_FLOW_LAST_CONFIG',

@@ -1,0 +1,537 @@
+{
+  "format": "sycore-rs802-presets",
+  "version": 3,
+  "exportedAt": "2026-12-11T19:14:19.052Z",
+  "presets": [
+    {
+      "name": "OBLIVION DRONE",
+      "category": "DRONE",
+      "factoryOrUser": "Factory",
+      "bank": "Bank A (Factory)",
+      "slot": "01",
+      "pc": 0,
+      "author": "FACTORY",
+      "description": "Fifth-interval analog drone with glacial 0.14 Hz filter motion and cavernous shimmer.",
+      "isUser": false,
+      "params": {
+        "detune": 44,
+        "cutoff": 1420,
+        "resonance": 3.1,
+        "attack": 2.2,
+        "decay": 6.5,
+        "drive": 24,
+        "lfoRate": 0.14,
+        "reverbMix": 72,
+        "oscMix": 52,
+        "subLevel": 65,
+        "noiseLevel": 14,
+        "osc2Interval": 7,
+        "drift": 48,
+        "lfoDepth": 46,
+        "shimmer": 38,
+        "spaceDecay": 82,
+        "osc1Wave": "saw",
+        "osc2Wave": "tri",
+        "filterType": "lowpass",
+        "lfoTarget": "cutoff",
+        "switch1": false,
+        "switch2": false,
+        "modMatrix": {
+          "pitchWheel": {
+            "dest": "pitch",
+            "amount": 100
+          },
+          "modWheel": {
+            "dest": "cutoff",
+            "amount": 48
+          },
+          "lfo": {
+            "dest": "cutoff",
+            "amount": 46
+          },
+          "adsr": {
+            "dest": "cutoff",
+            "amount": 28
+          }
+        }
+      }
+    },
+    {
+      "name": "TAPE FOG TEXTURE",
+      "category": "TEXTURE",
+      "factoryOrUser": "Factory",
+      "bank": "Bank A (Factory)",
+      "slot": "02",
+      "pc": 1,
+      "author": "FACTORY",
+      "description": "Bandpass-carved pink noise cloud and worn triangle waves drifting like aged reel tape.",
+      "isUser": false,
+      "params": {
+        "detune": 58,
+        "cutoff": 980,
+        "resonance": 5.4,
+        "attack": 1.8,
+        "decay": 5.2,
+        "drive": 34,
+        "lfoRate": 0.22,
+        "reverbMix": 78,
+        "oscMix": 58,
+        "subLevel": 20,
+        "noiseLevel": 54,
+        "osc2Interval": 12,
+        "drift": 74,
+        "lfoDepth": 55,
+        "shimmer": 28,
+        "spaceDecay": 80,
+        "osc1Wave": "tri",
+        "osc2Wave": "sine",
+        "filterType": "bandpass",
+        "lfoTarget": "pitch",
+        "switch1": true,
+        "switch2": false,
+        "modMatrix": {
+          "pitchWheel": {
+            "dest": "pitch",
+            "amount": 100
+          },
+          "modWheel": {
+            "dest": "noiseLevel",
+            "amount": 50
+          },
+          "lfo": {
+            "dest": "pitch",
+            "amount": 32
+          },
+          "adsr": {
+            "dest": "cutoff",
+            "amount": 35
+          }
+        }
+      }
+    },
+    {
+      "name": "SOLARIS CATHEDRAL",
+      "category": "PAD",
+      "factoryOrUser": "Factory",
+      "bank": "Bank A (Factory)",
+      "slot": "03",
+      "pc": 2,
+      "author": "FACTORY",
+      "description": "Cinematic slow-swell polyphonic pad with ethereal octave halo and long reverberant wash.",
+      "isUser": false,
+      "params": {
+        "detune": 50,
+        "cutoff": 2450,
+        "resonance": 2.2,
+        "attack": 3.1,
+        "decay": 8.5,
+        "drive": 12,
+        "lfoRate": 0.18,
+        "reverbMix": 84,
+        "oscMix": 48,
+        "subLevel": 40,
+        "noiseLevel": 10,
+        "osc2Interval": 12,
+        "drift": 42,
+        "lfoDepth": 34,
+        "shimmer": 68,
+        "spaceDecay": 90,
+        "osc1Wave": "saw",
+        "osc2Wave": "sine",
+        "filterType": "lowpass",
+        "lfoTarget": "cutoff",
+        "switch1": true,
+        "switch2": false,
+        "modMatrix": {
+          "pitchWheel": {
+            "dest": "pitch",
+            "amount": 100
+          },
+          "modWheel": {
+            "dest": "shimmer",
+            "amount": 60
+          },
+          "lfo": {
+            "dest": "cutoff",
+            "amount": 34
+          },
+          "adsr": {
+            "dest": "cutoff",
+            "amount": 40
+          }
+        }
+      }
+    },
+    {
+      "name": "SUBTERRANEAN HUM",
+      "category": "SUB",
+      "factoryOrUser": "Factory",
+      "bank": "Bank A (Factory)",
+      "slot": "04",
+      "pc": 3,
+      "author": "FACTORY",
+      "description": "Earth-shaking tectonic sub drone with -1 octave doubling and warm magnetic saturation.",
+      "isUser": false,
+      "params": {
+        "detune": 16,
+        "cutoff": 360,
+        "resonance": 2.4,
+        "attack": 1.5,
+        "decay": 5.8,
+        "drive": 52,
+        "lfoRate": 0.08,
+        "reverbMix": 34,
+        "oscMix": 45,
+        "subLevel": 92,
+        "noiseLevel": 12,
+        "osc2Interval": -12,
+        "drift": 32,
+        "lfoDepth": 38,
+        "shimmer": 0,
+        "spaceDecay": 60,
+        "osc1Wave": "sine",
+        "osc2Wave": "tri",
+        "filterType": "lowpass",
+        "lfoTarget": "cutoff",
+        "switch1": false,
+        "switch2": false,
+        "modMatrix": {
+          "pitchWheel": {
+            "dest": "pitch",
+            "amount": 100
+          },
+          "modWheel": {
+            "dest": "drive",
+            "amount": 65
+          },
+          "lfo": {
+            "dest": "cutoff",
+            "amount": 38
+          },
+          "adsr": {
+            "dest": "cutoff",
+            "amount": 22
+          }
+        }
+      }
+    },
+    {
+      "name": "GLASS HORIZON",
+      "category": "SHIMMER",
+      "factoryOrUser": "Factory",
+      "bank": "Bank A (Factory)",
+      "slot": "05",
+      "pc": 4,
+      "author": "FACTORY",
+      "description": "Highpass crystalline shimmer overtones floating in an infinite spectral space.",
+      "isUser": false,
+      "params": {
+        "detune": 36,
+        "cutoff": 720,
+        "resonance": 3.8,
+        "attack": 2.6,
+        "decay": 9.2,
+        "drive": 6,
+        "lfoRate": 0.28,
+        "reverbMix": 90,
+        "oscMix": 62,
+        "subLevel": 0,
+        "noiseLevel": 26,
+        "osc2Interval": 19,
+        "drift": 52,
+        "lfoDepth": 48,
+        "shimmer": 86,
+        "spaceDecay": 95,
+        "osc1Wave": "sine",
+        "osc2Wave": "pulse",
+        "filterType": "highpass",
+        "lfoTarget": "mix",
+        "switch1": true,
+        "switch2": false,
+        "modMatrix": {
+          "pitchWheel": {
+            "dest": "pitch",
+            "amount": 100
+          },
+          "modWheel": {
+            "dest": "reverbMix",
+            "amount": 45
+          },
+          "lfo": {
+            "dest": "oscMix",
+            "amount": 48
+          },
+          "adsr": {
+            "dest": "shimmer",
+            "amount": 35
+          }
+        }
+      }
+    },
+    {
+      "name": "ABYSSAL CHOIR",
+      "category": "PAD",
+      "factoryOrUser": "Factory",
+      "bank": "Bank A (Factory)",
+      "slot": "06",
+      "pc": 5,
+      "author": "FACTORY",
+      "description": "Vocal formant-style resonant pad blending dual saw and pulse layers with slow breath.",
+      "isUser": false,
+      "params": {
+        "detune": 48,
+        "cutoff": 1150,
+        "resonance": 6.4,
+        "attack": 2.4,
+        "decay": 6,
+        "drive": 22,
+        "lfoRate": 0.32,
+        "reverbMix": 74,
+        "oscMix": 55,
+        "subLevel": 38,
+        "noiseLevel": 16,
+        "osc2Interval": 0,
+        "drift": 45,
+        "lfoDepth": 52,
+        "shimmer": 42,
+        "spaceDecay": 84,
+        "osc1Wave": "pulse",
+        "osc2Wave": "saw",
+        "filterType": "bandpass",
+        "lfoTarget": "cutoff",
+        "switch1": true,
+        "switch2": false,
+        "modMatrix": {
+          "pitchWheel": {
+            "dest": "pitch",
+            "amount": 100
+          },
+          "modWheel": {
+            "dest": "resonance",
+            "amount": 52
+          },
+          "lfo": {
+            "dest": "cutoff",
+            "amount": 52
+          },
+          "adsr": {
+            "dest": "cutoff",
+            "amount": 36
+          }
+        }
+      }
+    },
+    {
+      "name": "STATIC RAIN",
+      "category": "TEXTURE",
+      "factoryOrUser": "Factory",
+      "bank": "Bank A (Factory)",
+      "slot": "07",
+      "pc": 6,
+      "author": "FACTORY",
+      "description": "Generative rain-like atmospheric noise bed with ghostly fifth harmonics pulsing underneath.",
+      "isUser": false,
+      "params": {
+        "detune": 30,
+        "cutoff": 1680,
+        "resonance": 4.2,
+        "attack": 3.5,
+        "decay": 7.5,
+        "drive": 18,
+        "lfoRate": 0.65,
+        "reverbMix": 82,
+        "oscMix": 60,
+        "subLevel": 15,
+        "noiseLevel": 76,
+        "osc2Interval": 7,
+        "drift": 60,
+        "lfoDepth": 62,
+        "shimmer": 46,
+        "spaceDecay": 86,
+        "osc1Wave": "sine",
+        "osc2Wave": "tri",
+        "filterType": "bandpass",
+        "lfoTarget": "amp",
+        "switch1": true,
+        "switch2": false,
+        "modMatrix": {
+          "pitchWheel": {
+            "dest": "cutoff",
+            "amount": 55
+          },
+          "modWheel": {
+            "dest": "lfoRate",
+            "amount": 65
+          },
+          "lfo": {
+            "dest": "amp",
+            "amount": 62
+          },
+          "adsr": {
+            "dest": "noiseLevel",
+            "amount": 32
+          }
+        }
+      }
+    },
+    {
+      "name": "MONOLITH FIFTHS",
+      "category": "DRONE",
+      "factoryOrUser": "Factory",
+      "bank": "Bank A (Factory)",
+      "slot": "08",
+      "pc": 7,
+      "author": "FACTORY",
+      "description": "Monumental 24dB ladder power-fifth drone with analog drive and slow tidal harmonic sweeps.",
+      "isUser": false,
+      "params": {
+        "detune": 32,
+        "cutoff": 880,
+        "resonance": 4.6,
+        "attack": 1.9,
+        "decay": 7,
+        "drive": 58,
+        "lfoRate": 0.1,
+        "reverbMix": 64,
+        "oscMix": 50,
+        "subLevel": 78,
+        "noiseLevel": 10,
+        "osc2Interval": 7,
+        "drift": 36,
+        "lfoDepth": 50,
+        "shimmer": 22,
+        "spaceDecay": 78,
+        "osc1Wave": "saw",
+        "osc2Wave": "pulse",
+        "filterType": "lowpass",
+        "lfoTarget": "cutoff",
+        "switch1": false,
+        "switch2": false,
+        "modMatrix": {
+          "pitchWheel": {
+            "dest": "pitch",
+            "amount": 100
+          },
+          "modWheel": {
+            "dest": "cutoff",
+            "amount": 58
+          },
+          "lfo": {
+            "dest": "cutoff",
+            "amount": 50
+          },
+          "adsr": {
+            "dest": "cutoff",
+            "amount": 30
+          }
+        }
+      }
+    },
+    {
+      "name": "VOID FREEZE",
+      "category": "SHIMMER",
+      "factoryOrUser": "Factory",
+      "bank": "Bank A (Factory)",
+      "slot": "09",
+      "pc": 8,
+      "author": "FACTORY",
+      "description": "Frozen high-decay ambient wash with shimmering octave-up trails and subtle tremolo.",
+      "isUser": false,
+      "params": {
+        "detune": 64,
+        "cutoff": 2900,
+        "resonance": 2,
+        "attack": 4,
+        "decay": 11.5,
+        "drive": 8,
+        "lfoRate": 0.42,
+        "reverbMix": 94,
+        "oscMix": 50,
+        "subLevel": 30,
+        "noiseLevel": 20,
+        "osc2Interval": 12,
+        "drift": 68,
+        "lfoDepth": 36,
+        "shimmer": 92,
+        "spaceDecay": 98,
+        "osc1Wave": "tri",
+        "osc2Wave": "sine",
+        "filterType": "lowpass",
+        "lfoTarget": "amp",
+        "switch1": true,
+        "switch2": false,
+        "modMatrix": {
+          "pitchWheel": {
+            "dest": "pitch",
+            "amount": 100
+          },
+          "modWheel": {
+            "dest": "shimmer",
+            "amount": 55
+          },
+          "lfo": {
+            "dest": "amp",
+            "amount": 36
+          },
+          "adsr": {
+            "dest": "detune",
+            "amount": 30
+          }
+        }
+      }
+    },
+    {
+      "name": "NOCTURNE SWELL",
+      "category": "DARK",
+      "factoryOrUser": "Factory",
+      "bank": "Bank A (Factory)",
+      "slot": "10",
+      "pc": 9,
+      "author": "FACTORY",
+      "description": "Brooding dark analog pad with 4-second rise, subtle vinyl air grit, and deep sub foundation.",
+      "isUser": false,
+      "params": {
+        "detune": 40,
+        "cutoff": 640,
+        "resonance": 3.4,
+        "attack": 4.2,
+        "decay": 8,
+        "drive": 32,
+        "lfoRate": 0.12,
+        "reverbMix": 70,
+        "oscMix": 46,
+        "subLevel": 70,
+        "noiseLevel": 22,
+        "osc2Interval": -5,
+        "drift": 56,
+        "lfoDepth": 40,
+        "shimmer": 16,
+        "spaceDecay": 80,
+        "osc1Wave": "saw",
+        "osc2Wave": "saw",
+        "filterType": "lowpass",
+        "lfoTarget": "cutoff",
+        "switch1": false,
+        "switch2": false,
+        "modMatrix": {
+          "pitchWheel": {
+            "dest": "pitch",
+            "amount": 100
+          },
+          "modWheel": {
+            "dest": "cutoff",
+            "amount": 55
+          },
+          "lfo": {
+            "dest": "cutoff",
+            "amount": 40
+          },
+          "adsr": {
+            "dest": "cutoff",
+            "amount": 46
+          }
+        }
+      }
+    }
+  ]
+}

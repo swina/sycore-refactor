@@ -58,7 +58,7 @@ A sound that is not a MIDI port of its own — a software synth, one part of a m
 - **The name** — click it to rename.
 - **OUTPUT PORT** — the real MIDI port that carries it (a loopMIDI / IAC port, the module's USB port…). **None**: its messages go nowhere. The same setting is on its card in MIDI Flow.
 - **PC TEMPLATE** — as for a device. For a model with known controls (e.g. E-MU Emulator X3), picking it also fills the CC Table.
-- **CC Table** — names for the CCs it answers (e.g. `74` → `Cutoff`): **Add CC**, a number 0–127 and a name; the trash removes a row. The named CCs show up in the [MIDI Controller Designer](./SYCORE_MIDI_CONTROLLER_DESIGNER.md) under `Virtual: <name>`, to put on a knob or fader, and in the Virtual Device.
+- **CC Table** — names for the CCs it answers (e.g. `74` → `Cutoff`): **Add CC**, a number 0–127 and a name; the trash removes a row. **Import** reads a CC mapping file (.json — e.g. the RS-802's `sycore-rs802-midi-cc.json`, or a `ccTable` / `ccMap` / array of `{ cc, name }`): its CCs come first with their names, rows for other CCs are kept; bank select and channel mode CCs (0, 32, 120–127) are skipped. The named CCs show up in the [MIDI Controller Designer](./SYCORE_MIDI_CONTROLLER_DESIGNER.md) under `Virtual: <name>`, to put on a knob or fader, and in the Virtual Device.
 - **Build CC tables from model (n)** — appears when some virtual instruments have a model but no CC table yet: fills them all.
 - **Remove** — deletes it.
 

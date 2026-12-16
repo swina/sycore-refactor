@@ -76,5 +76,29 @@
             "offset": false,
             "bank_size": false
         }
+    },
+    "RS-802" : {
+        "Factory": {
+            "data": "./sycore-rs802/sycore-rs802-presets.json",
+            "msb": false,
+            "lsb": false,
+            "category_field": "category",
+            "program_field": "pc",
+            "program_base": 0,
+            "offset": false,
+            "bank_size": false
+        }
+    },
+    "HYBRID-12" : {
+        "Factory": {
+            "data": "./hybrid-12/hybrid12-drum-kits-pc.json",
+            "msb": false,
+            "lsb": false,
+            "category_field": "category",
+            "program_field": "pc",
+            "program_base": 0,
+            "offset": false,
+            "bank_size": false
+        }
     }
 }

@@ -108,11 +108,23 @@ export const useVirtualDeviceStore = defineStore('virtualDevice', () => {
   const persistCc = debounce(() => save(LS_CC, ccValues.value), 300)
 
   const devices = computed(() => midiStore.virtualInstruments.map(v => v.name))
-  // the device shown: the selected one, else the first virtual instrument ('' when none)
+  /** The virtual instruments in MIDI Flow: cabled in (a cable into it) or out (it feeds something). */
+  const flowDevices = computed(() => {
+    const inFlow = new Set<string>()
+    for (const [src, targets] of Object.entries(midiStore.routingMatrix ?? {})) {
+      if (targets?.length) { inFlow.add(src); for (const t of targets) inFlow.add(t) }
+    }
+    for (const [src, entries] of Object.entries(midiStore.inputRouting ?? {})) if (entries?.length) inFlow.add(src)
+    return devices.value.filter(d => inFlow.has(d))
+  })
+  // the device shown: the selected one if in MIDI Flow, else the first one there ('' when none)
   // (a hardware instrument registered in MIDI Devices too — picked in Sound Design: its presets, channel, sounds)
-  const activeDevice = computed(() =>
-    devices.value.includes(selectedDevice.value) || (selectedDevice.value && midiStore.routingConfig?.registrations?.[selectedDevice.value])
-      ? selectedDevice.value : (devices.value[0] ?? ''))
+  const activeDevice = computed(() => {
+    const sel = selectedDevice.value
+    if (flowDevices.value.includes(sel)) return sel
+    if (sel && !devices.value.includes(sel) && midiStore.routingConfig?.registrations?.[sel]) return sel
+    return flowDevices.value[0] ?? ''
+  })
 
   function ccTable(device: string) {
     return midiStore.virtualInstruments.find(v => v.name === device)?.ccTable ?? []
@@ -139,15 +151,15 @@ export const useVirtualDeviceStore = defineStore('virtualDevice', () => {
 
   /** The combo's virtual instrument: the next / previous one (wraps). */
   function stepDevice(dir: number) {
-    const next = stepIn(devices.value, activeDevice.value, dir)
+    const next = stepIn(flowDevices.value, activeDevice.value, dir)
     if (next != null && next !== activeDevice.value) selectedDevice.value = next
   }
 
   /** The combo learned on a knob: the CC value (0..127) spread over the virtual instruments. */
   function setDeviceFromCc(value: number) {
-    const n = devices.value.length
+    const n = flowDevices.value.length
     if (!n) return
-    const next = devices.value[Math.min(n - 1, Math.floor((value / 128) * n))]
+    const next = flowDevices.value[Math.min(n - 1, Math.floor((value / 128) * n))]
     if (next !== activeDevice.value) selectedDevice.value = next
   }
 
@@ -407,7 +419,7 @@ export const useVirtualDeviceStore = defineStore('virtualDevice', () => {
 
   return {
     stepSound, setSoundFromCc,
-    selectedDevice, ccValues, sounds, browseScope, devices, activeDevice, lastRecalledId, recallSlot, soundAt, stepDevice, setDeviceFromCc,
+    selectedDevice, ccValues, sounds, browseScope, devices, flowDevices, activeDevice, lastRecalledId, recallSlot, soundAt, stepDevice, setDeviceFromCc,
     selectedSlot, selectedSlotOf, selectSlot, lcdThemeId, lcdThemes, lcdThemeOf, setLcdTheme,
     ccTable, isCcMapped, bankOf, channels, channel, setChannel, stepChannel, presetState, stepPreset,
     toggleBrowseScope, categories, categoryIndex, selectCategory, stepCategory, setCategoryFromCc,

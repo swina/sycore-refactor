@@ -53,7 +53,7 @@ Several apps can feed one multipart device, each cable on its own channel: Seque
 | **Chord Root** | the root of the chord held, as a bass note | a chord |
 | **Chord Sequencer** | the chords | a note starts it (panel open) |
 | **Drum Machine** | the drums | a note starts it |
-| **Keyboard Split** | each zone on its channel | a keyboard to split |
+| **Keyboard Split** | each zone on its channel | a keyboard to split (several Keyboard Split nodes possible, each with its own splits) |
 | **Live Perf** | the Rig's captures playing | what the captures record |
 | **Note Latch** | the notes held | the notes to hold (several Note Latch nodes possible) |
 | **Piano Roll** | MIDI Capture's piano roll | — |

@@ -28,7 +28,7 @@ import { FM1_OUTPUT, fm1Firmware } from '@/lib/fm1-bridge'
 import { fm1PartChannels } from '@/lib/fm1-firmwares'
 import catalogIndex from '@/data/program_change/program_change.json'
 import { catalogKeyOf } from '@/constants/pc-templates'
-import { catalogPcAddress } from '@/lib/pc-address'
+import { catalogPcAddress, catalogSounds, parseCatalogBankFile } from '@/lib/pc-address'
 import { createMicroFreakReader, microFreakOutput } from '@/lib/microfreak/reader'
 import { bankFromScan, slotLayoutFromScan } from '@/lib/microfreak/sysex'
 import { mfSlotLayout } from '@/lib/microfreak/layout'
@@ -261,12 +261,14 @@ const userBanks = computed(() => {
   const all = userBanksStore.getBanksForDevice(selectedDeviceName.value)
   const tmpl = selectedReg.value?.pcTemplate
   if (!tmpl) return all.map(b => b.name)
-  const allowedSources = TEMPLATE_BANK_SOURCES[tmpl]
-  if (!allowedSources) return [] // seqtrak has no user-imported banks
+  // a device with a built-in catalog: its banks loaded from a file (Load Bank) too
+  const allowedSources = [...(TEMPLATE_BANK_SOURCES[tmpl] ?? []), ...(catalogDevice.value ? ['catalog'] : [])]
+  if (!allowedSources.length) return [] // seqtrak has no user-imported banks
   return all.filter(b => allowedSources.includes(b.source)).map(b => b.name)
 })
 
-const availableBanks = computed(() => [...catalogBanks.value, ...userBanks.value])
+// a loaded bank named as a catalog bank replaces it (shown once, as a user bank; delete it = the built-in again)
+const availableBanks = computed(() => [...new Set([...catalogBanks.value, ...userBanks.value])])
 
 function isUserBank(bankName) {
   return userBanksStore.hasBank(selectedDeviceName.value, bankName)
@@ -539,13 +541,46 @@ async function scanMicroFreak() {
 
 function stopMicroFreakScan() { mfReader?.stop() }
 
+// ── Load Bank: a catalog device's bank from a file, in that catalog bank's format ──
+const importInputCatalog = ref(null)
+const pendingCatalogBank = ref('')
+// the catalog bank whose format the file is read in: the one selected (or the one it replaced), else the first
+const loadBankTarget = computed(() => {
+  const sel = selectedBank.value
+  const entry = sel && userBanksStore.getBanksForDevice(selectedDeviceName.value).find(b => b.name === sel)
+  if (entry?.source === 'catalog' && entry.catalogBank) return entry.catalogBank
+  return catalogBanks.value.includes(sel) ? sel : (catalogBanks.value[0] ?? '')
+})
+function triggerImportCatalog() {
+  importError.value = ''
+  importInputCatalog.value?.click()
+}
+async function onImportCatalogFile(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file || !catalogDevice.value) return
+  importError.value = ''
+  const target = loadBankTarget.value
+  try {
+    const cfg = catalogIndex[catalogDevice.value][target]
+    pendingPresets.value = parseCatalogBankFile(JSON.parse(await file.text()), cfg)
+    pendingCatalogBank.value = target
+    pendingBankName.value = target // same name: replaces the built-in bank; rename to keep both
+    pendingImportSource.value = 'catalog'
+    showImportRename.value = true
+  } catch (e) {
+    importError.value = `${file.name}: ${e.message ?? 'Failed to parse file.'}`
+  }
+}
+
 function confirmImport() {
   const name = pendingBankName.value.trim() || 'Imported Bank'
   // Apply the bank LSB to every preset so sendCatalogSound sends the correct CC32 value
   if (pendingImportSource.value === 'access-virus' && pendingBankLsb.value > 0) {
     pendingPresets.value = pendingPresets.value.map(p => ({ ...p, lsb: pendingBankLsb.value }))
   }
-  sameTemplateDevices().forEach(dev => userBanksStore.addBank(dev, name, pendingPresets.value, pendingImportSource.value))
+  const catBank = pendingImportSource.value === 'catalog' ? pendingCatalogBank.value : undefined
+  sameTemplateDevices().forEach(dev => userBanksStore.addBank(dev, name, pendingPresets.value, pendingImportSource.value, catBank))
   selectBank(name)
   showImportRename.value = false
   pendingPresets.value   = []
@@ -663,6 +698,11 @@ const bankConfig = computed(() => {
     msb: false, lsb: false, category_field: 'category',
     program_field: 'program', program_base: -1, bankSelect: 's1',
   }
+  // loaded from a file in a catalog bank's format: that bank's config
+  if (userEntry?.source === 'catalog' && catalogDevice.value) {
+    const cat = catalogIndex[catalogDevice.value]
+    return cat[userEntry.catalogBank] ?? Object.values(cat)[0] ?? null
+  }
   if (userEntry?.source === 'arturia') return {
     msb: true, lsb: false, category_field: 'category',
     program_field: 'program', program_base: -1,
@@ -705,7 +745,7 @@ watch([selectedBank, selectedDeviceName, () => (selectedBank.value && isUserBank
     // no-cache: revalidated each time, so an updated catalog file isn't served from the browser cache
     const res = await fetch(`/data/program_change/${folder}/${filename}`, { cache: 'no-cache' })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    sounds.value = await res.json()
+    sounds.value = catalogSounds(await res.json())
   } catch (e) {
     console.error('[DevicePCPanel] Failed to load sounds', e)
     sounds.value = []
@@ -2401,6 +2441,14 @@ function assignToPad(setId, padIdx) {
                     class="hidden"
                     @change="onImportS1File"
                   />
+                  <!-- Hidden file input for a catalog device's bank (Load Bank) -->
+                  <input
+                    ref="importInputCatalog"
+                    type="file"
+                    accept=".json,application/json"
+                    class="hidden"
+                    @change="onImportCatalogFile"
+                  />
                   <!-- Hidden file input for Arturia db.db3 import -->
                   <input
                     ref="importInputArturia"
@@ -2459,6 +2507,16 @@ function assignToPad(setId, padIdx) {
                             Export
                           </button>
                         </template>
+                        <!-- A catalog device (e.g. RS-802): its bank from a file, in the catalog's format -->
+                        <button
+                          v-if="catalogDevice && !isS1Device"
+                          @click="triggerImportCatalog"
+                          class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-violet-500/10 border border-violet-500/25 text-violet-400 hover:bg-violet-500/20 hover:border-violet-500/40 transition-all text-[8px] font-black uppercase tracking-wider"
+                          :title="'Load a ' + catalogDevice + ' bank file (.json, the ' + loadBankTarget + ' bank format). Same name as a built-in bank = replaces it; delete it to get the built-in back'"
+                        >
+                          <Upload class="w-2.5 h-2.5" />
+                          Load Bank
+                        </button>
                         <!-- Emulator X3 import button — explicit template, or (legacy) any virtual instrument -->
                         <button
                           v-if="selectedReg?.pcTemplate === 'emulatorx3' || (!selectedReg?.pcTemplate && midiStore.virtualInstruments.some(v => v.name === selectedDeviceName))"
@@ -2509,7 +2567,7 @@ function assignToPad(setId, padIdx) {
                           @click="triggerImportStandard"
                           :disabled="isImportingStandard"
                           class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-500/25 text-sky-400 hover:bg-sky-500/20 hover:border-sky-500/40 transition-all text-[8px] font-black uppercase tracking-wider disabled:opacity-40"
-                          title="Import a bank from a Standard JSON file — an array of { pc: 1-128, name } entries"
+                          title="Import a bank from a JSON file — an array of { pc, name } entries, or a device export { presets: [...] } (pc 1-128, or 0-127)"
                         >
                           <Loader2 v-if="isImportingStandard" class="w-2.5 h-2.5 animate-spin" />
                           <Braces v-else class="w-2.5 h-2.5" />

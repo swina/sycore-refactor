@@ -21,7 +21,7 @@ export const PC_TEMPLATES: PcTemplateMeta[] = [
   { id: 'roland-s1',  label: 'Roland S-1 Sound Engine',   description: "SY.CORE's own internal Sound Library / preset browser." },
   { id: 'emulatorx3', label: 'E-MU Emulator X3',          description: 'Import an Emulator X3 preset/sample listing (.txt export).' },
   { id: 'seqtrak',    label: 'Yamaha SEQTRAK',            description: 'Built-in AWM2/DX/Drums/Sampler banks.' },
-  { id: 'json',       label: 'Standard JSON',             description: 'Import a generic bank from a { pc, name } JSON array.' },
+  { id: 'json',       label: 'Standard JSON',             description: 'Import a bank from a { pc, name } JSON array or a device export { presets }.' },
   { id: 'kawai-k1',   label: "Kawai K1 (NILS' KAWAY)",    description: 'Import a Kawai K1 SysEx bank dump (.syx).' },
   { id: 'access-virus', label: 'Access Virus',              description: 'Import an Access Virus SysEx bank dump (.syx) — 128 programs, extracts names from the @-prefixed field.' },
   { id: 'sycore-fmos', label: 'SY.CORE FMOS (FM-1)',     description: "SY.CORE's own FM-1 firmware: every engine's factory presets (Bank Select = engine, then Program Change)." },

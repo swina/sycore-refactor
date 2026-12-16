@@ -24,6 +24,22 @@ describe('useVirtualDeviceStore', () => {
   })
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); pcBrowse.value = { device: '', channel: 0, bank: '', index: -1, total: 0, categories: [] } })
 
+  it('the device combo: only the virtual instruments in MIDI Flow (cabled)', () => {
+    const midi = useMidiStore()
+    midi.addVirtualInstrument('JD-800')
+    midi.addVirtualInstrument('Juno')
+    const vd = useVirtualDeviceStore()
+    expect(vd.flowDevices).toEqual([])
+    expect(vd.activeDevice).toBe('')
+    midi.routingMatrix = { KEYBOARD_SPLIT: ['Juno'] } as any
+    expect(vd.flowDevices).toEqual(['Juno'])
+    vd.selectedDevice = 'JD-800'          // not in MIDI Flow: the first one that is
+    expect(vd.activeDevice).toBe('Juno')
+    midi.routingMatrix = { KEYBOARD_SPLIT: ['Juno'], 'JD-800': ['X3'] } as any
+    expect(vd.flowDevices).toEqual(['X3', 'JD-800', 'Juno'])
+    expect(vd.activeDevice).toBe('JD-800')
+  })
+
   it('lists the mapped channels and keeps the selected one among them', () => {
     const vd = useVirtualDeviceStore()
     expect(vd.channels('X3')).toEqual([2, 3, 4, 7])
